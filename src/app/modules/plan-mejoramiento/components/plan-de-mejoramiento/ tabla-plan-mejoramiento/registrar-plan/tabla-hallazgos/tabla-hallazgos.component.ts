@@ -92,6 +92,8 @@ export class TablaHallazgosComponent implements OnInit {
   @Input() planMejoramientoId!: string;
   @Input() auditoria!: Auditoria;
   @Input() soloLectura = false;
+  /** Muestra «Exportar matriz» aunque la tabla sea de solo lectura (Ver Plan, #959) */
+  @Input() permitirExportar = false;
   // Modo revisión del auditor: habilita dictaminar (aprobar/rechazar) cada acción
   @Input() modoRevision = false;
   // Vista de Ver Plan: columnas de dictamen y resumen por hallazgo (con o sin modoRevision)
@@ -493,6 +495,8 @@ export class TablaHallazgosComponent implements OnInit {
       fecha_inicio:         resultado.accion.fechaInicio,
       fecha_fin:            resultado.accion.fechaFin,
       estado_id:            ESTADO_ACCION.PENDIENTE_REVISION,
+      // Cargue de evidencias habilitado desde la creación (#959); el auditor puede bloquearlo después
+      en_revision:          true,
       creado_por_id:        this.usuarioId,
       creado_por_rol:       this.role,
       activo:               true,
@@ -609,6 +613,7 @@ export class TablaHallazgosComponent implements OnInit {
     const data: DatosModalObservacionAccion = {
       hallazgo: {
         indice:      fila.hallazgoIndice,
+        titulo:      fila.hallazgoTitulo,
         descripcion: fila.hallazgoDescripcion,
         causa:       accion.causa,
       },

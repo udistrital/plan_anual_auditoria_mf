@@ -190,7 +190,7 @@ export class RegistrarPlanComponent implements OnInit {
     ]);
     this.usuarioId = await this.userService.getPersonaId();
     this.parametrosUtilsService.getFuentesPlanMejoramiento().subscribe({
-      next: (data) => { this.fuentes = data; },
+      next: (data) => { this.fuentes = data; this.aplicarFuentePorDefecto(); },
     });
     this.cargarAuditoria();
   }
@@ -235,6 +235,7 @@ export class RegistrarPlanComponent implements OnInit {
             } else {
               this.soloLectura = !this.estadosEditables.includes(plan.estado_id);
               this.cargando = false;
+              this.aplicarFuentePorDefecto();
             }
           } else {
             this.crearPlanMejoramiento();
@@ -286,6 +287,7 @@ export class RegistrarPlanComponent implements OnInit {
       next: () => {
         this.estadoPlanId = environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.CREANDO_PLAN_MEJORAMIENTO;
         this.cargando = false;
+        this.aplicarFuentePorDefecto();
       },
       error: () => { this.cargando = false; }
     });
@@ -346,6 +348,22 @@ export class RegistrarPlanComponent implements OnInit {
         this.hallazgosFormulados = numerados.filter(h => conAcciones.has(h.id)).length;
         this.hallazgosPendientes = numerados.filter(h => !conAcciones.has(h.id)).map(h => h.numero);
       });
+  }
+
+  /**
+   * Un plan sin fuente guardada parte con «Auditoría Interna» (#959). Nunca sobrescribe
+   * una fuente ya registrada ni se aplica en solo lectura. Se invoca cuando llegan las
+   * fuentes y cuando el plan queda cargado (el orden de ambas respuestas no está garantizado).
+   */
+  private aplicarFuentePorDefecto(): void {
+    if (this.soloLectura || !this.planMejoramientoId) return;
+    if (this.fuenteSeleccionada !== null || !this.fuentes.length) return;
+    const normalizar = (texto: string) =>
+      (texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    const porDefecto = this.fuentes.find(f => normalizar(f.Nombre) === 'auditoria interna');
+    if (!porDefecto) return;
+    this.fuenteSeleccionada = porDefecto.Id;
+    this.guardarFuente();
   }
 
   guardarFuente(): void {

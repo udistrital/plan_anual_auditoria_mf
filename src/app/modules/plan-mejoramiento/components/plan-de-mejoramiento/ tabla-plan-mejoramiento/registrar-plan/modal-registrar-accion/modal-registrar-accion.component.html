@@ -22,7 +22,11 @@
       <div class="seccion-cuerpo">
         <div class="hallazgo">
           <span class="chip-hallazgo">Hallazgo {{ data.hallazgo.indice }}</span>
-          <app-descripcion-hallazgo class="valor mb-0" [valor]="data.hallazgo.descripcion"></app-descripcion-hallazgo>
+          @if (data.hallazgo.titulo) {
+            <span class="valor mb-0">{{ data.hallazgo.titulo }}</span>
+          } @else {
+            <app-descripcion-hallazgo class="valor mb-0" [valor]="data.hallazgo.descripcion"></app-descripcion-hallazgo>
+          }
         </div>
         <mat-form-field appearance="outline" class="ancho-completo">
           <mat-label>Causa del hallazgo</mat-label>
