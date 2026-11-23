@@ -47,6 +47,31 @@ export async function simularDependenciasAuditoria(page: Page, auditoriaId: stri
   });
 }
 
-/** Marca el plan como en Creando para que Registrar plan quede en modo edición. */
+/** Id de fuente que se asigna al plan simulado cuando no trae una (E2E_FUENTE_SIMULADA). */
+const FUENTE_SIMULADA = Number(process.env['E2E_FUENTE_SIMULADA'] || 1);
+
+/**
+ * Marca el plan como en Creando para que Registrar plan quede en modo edición. Si el plan no trae fuente se le asigna
+ * una: sin ella la aplicación guarda «Auditoría Interna» por defecto (#959) y dispara un PUT que el seguro @lectura aborta.
+ */
 export const planEnCreando = (data: any) =>
-  Array.isArray(data) ? data.map((plan) => ({ ...plan, estado_id: ESTADO_CREANDO })) : data;
+  Array.isArray(data)
+    ? data.map((plan) => ({ ...plan, estado_id: ESTADO_CREANDO, fuente: plan.fuente ?? FUENTE_SIMULADA }))
+    : data;
+
+/** Plan en Creando sin fuente guardada: la aplicación debe preseleccionar «Auditoría Interna» (#959). */
+export const planSinFuente = (data: any) =>
+  Array.isArray(data) ? data.map((plan) => ({ ...plan, estado_id: ESTADO_CREANDO, fuente: null })) : data;
+
+/** Plan en Creando con la fuente indicada: la aplicación no debe sobrescribirla (#959). */
+export const planConFuente = (fuente: number) => (data: any) =>
+  Array.isArray(data) ? data.map((plan) => ({ ...plan, estado_id: ESTADO_CREANDO, fuente })) : data;
+
+/** Consulta del catálogo de fuentes del plan (parametro?query=TipoParametroId:…). */
+export const GET_FUENTES = /\/parametro\?query=TipoParametroId/;
+
+/** PUT que guarda la fuente del plan (la única «escritura» que se espera al preseleccionar la fuente por defecto). */
+export const PUT_PLAN = /^PUT .*\/plan-mejoramiento\/[0-9a-f]{24}$/;
+
+/** Escrituras bloqueadas sin el PUT de la fuente por defecto, para escenarios que no simulan el plan. */
+export const sinPutDeFuente = (bloqueadas: string[]) => bloqueadas.filter((e) => !PUT_PLAN.test(e));

@@ -14,6 +14,8 @@ export class FormularPlanPage extends BasePage {
   readonly filasHallazgo: Locator;
   /** Filas de acción (las que tienen celda de la columna Causa). */
   readonly filasAccion: Locator;
+  /** Select de la fuente del plan (tarjeta «Información del plan»; #959). */
+  readonly selectFuente: Locator;
 
   constructor(page: Page) {
     super(page);
@@ -23,6 +25,7 @@ export class FormularPlanPage extends BasePage {
     this.filasAccion = page
       .locator('tr.mat-mdc-row')
       .filter({ has: page.locator('td.mat-column-causa'), hasNot: page.locator('td[colspan]') });
+    this.selectFuente = page.locator('mat-form-field.campo-fuente mat-select');
   }
 
   async abrir(auditoriaId: string) {
@@ -81,6 +84,8 @@ export class ModalAccionDialog extends BasePage {
   readonly botonVincular: Locator;
   readonly chipsApoyo: Locator;
   readonly estadoFormulario: Locator;
+  /** Bloque «Hallazgo N» + título (o descripción de respaldo) de la sección 1 (#959). */
+  readonly textoHallazgo: Locator;
 
   constructor(page: Page) {
     super(page);
@@ -103,6 +108,7 @@ export class ModalAccionDialog extends BasePage {
     this.botonVincular = this.dialogo.getByRole('button', { name: /Vincular dependencia/ });
     this.chipsApoyo = this.dialogo.locator('.chip-dependencia');
     this.estadoFormulario = this.dialogo.locator('.estado-formulario');
+    this.textoHallazgo = this.dialogo.locator('.seccion-cuerpo .hallazgo').first();
   }
 
   /**

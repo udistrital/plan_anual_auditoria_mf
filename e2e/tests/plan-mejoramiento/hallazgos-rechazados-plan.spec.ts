@@ -1,6 +1,7 @@
 // spec: e2e/specs/hallazgos-rechazados-plan.plan.md
 import { test, expect } from '../../core/fixtures';
 import { HallazgosPlanPage } from '../../pages/hallazgos-plan.page';
+import { sinPutDeFuente } from './formulacion';
 
 /**
  * Auditorías de pruebas con hallazgos rechazados en el preinforme y plan de mejoramiento. Por defecto, la única de
@@ -45,6 +46,7 @@ for (const auditoriaId of AUDITORIAS) {
       await testInfo.attach('registrar plan sin hallazgos rechazados', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
     });
 
-    expect(escriturasBloqueadas).toEqual([]);
+    // Si el plan real está en Creando y sin fuente, la aplicación guarda «Auditoría Interna» (#959): ese PUT es lo único permitido
+    expect(sinPutDeFuente(escriturasBloqueadas)).toEqual([]);
   });
 }
