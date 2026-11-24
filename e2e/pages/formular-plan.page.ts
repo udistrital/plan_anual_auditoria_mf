@@ -86,6 +86,9 @@ export class ModalAccionDialog extends BasePage {
   readonly estadoFormulario: Locator;
   /** Bloque «Hallazgo N» + título (o descripción de respaldo) de la sección 1 (#959). */
   readonly textoHallazgo: Locator;
+  /** Inicio del plan (solo lectura) y fecha límite de ejecución (editable, 12 meses como máximo), #959. */
+  readonly fechaInicio: Locator;
+  readonly fechaLimite: Locator;
 
   constructor(page: Page) {
     super(page);
@@ -109,6 +112,8 @@ export class ModalAccionDialog extends BasePage {
     this.chipsApoyo = this.dialogo.locator('.chip-dependencia');
     this.estadoFormulario = this.dialogo.locator('.estado-formulario');
     this.textoHallazgo = this.dialogo.locator('.seccion-cuerpo .hallazgo').first();
+    this.fechaInicio = this.dialogo.getByRole('textbox', { name: 'Fecha inicio' });
+    this.fechaLimite = this.dialogo.getByRole('textbox', { name: /Fecha límite de ejecución/ });
   }
 
   /**

@@ -59,6 +59,13 @@ export const planEnCreando = (data: any) =>
     ? data.map((plan) => ({ ...plan, estado_id: ESTADO_CREANDO, fuente: plan.fuente ?? FUENTE_SIMULADA }))
     : data;
 
+/** AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.APROBADO_PLAN_MEJORAMIENTO del environment de pruebas (E2E_ESTADO_APROBADO). */
+const ESTADO_APROBADO = Number(process.env['E2E_ESTADO_APROBADO'] || 7084);
+
+/** Marca el plan como aprobado (ya no se puede modificar su fecha de inicio). */
+export const planAprobado = (data: any) =>
+  Array.isArray(data) ? data.map((plan) => ({ ...plan, estado_id: ESTADO_APROBADO })) : data;
+
 /** Plan en Creando sin fuente guardada: la aplicación debe preseleccionar «Auditoría Interna» (#959). */
 export const planSinFuente = (data: any) =>
   Array.isArray(data) ? data.map((plan) => ({ ...plan, estado_id: ESTADO_CREANDO, fuente: null })) : data;
@@ -75,3 +82,20 @@ export const PUT_PLAN = /^PUT .*\/plan-mejoramiento\/[0-9a-f]{24}$/;
 
 /** Escrituras bloqueadas sin el PUT de la fuente por defecto, para escenarios que no simulan el plan. */
 export const sinPutDeFuente = (bloqueadas: string[]) => bloqueadas.filter((e) => !PUT_PLAN.test(e));
+
+/** Inicio (apertura) simulado del plan: 01/12/2026, a mediodía UTC para que sea el mismo día en cualquier zona horaria. */
+export const INICIO_PLAN_SIMULADO = '2026-12-01T17:00:00.000Z';
+
+/**
+ * Simula el inicio del plan en `GET plan-mejoramiento/{id}` (el que consulta el modal de la acción al abrirse).
+ * `simularGet` no sirve porque esa respuesta trae un objeto y no una lista. @simulado.
+ */
+export async function simularInicioPlan(page: Page, apertura: string = INICIO_PLAN_SIMULADO) {
+  await page.route(/\/plan-mejoramiento\/[0-9a-f]{24}(\?|$)/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const respuesta = await route.fetch();
+    const cuerpo = await respuesta.json().catch(() => null);
+    if (!cuerpo?.Data || Array.isArray(cuerpo.Data)) return route.fulfill({ response: respuesta });
+    await route.fulfill({ response: respuesta, json: { ...cuerpo, Data: { ...cuerpo.Data, fecha_apertura: apertura } } });
+  });
+}
