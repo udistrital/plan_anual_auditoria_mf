@@ -276,6 +276,8 @@ export const environment = {
 
   DIAS_REVISION_PREINFORME: 3,
   DIAS_FORMULACION_PLAN: 5,
-  DIAS_REVISION_PLAN_AUDITOR: 3,
+  // La fecha límite de ejecución de una acción no supera el inicio del plan más estos meses (#959)
+  MESES_MAXIMOS_EJECUCION: 12,
+  DIAS_REVISION_PLAN_AUDITOR: 5,
   DEPENDENCIA_OCI_ID: 32,
 };

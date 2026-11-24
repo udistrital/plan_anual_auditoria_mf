@@ -145,6 +145,20 @@
               }
             </div>
           </div>
+          <div class="col-lg-3 col-md-6 col-12">
+            <div class="dato">
+              <span class="etiqueta">Inicio del plan</span>
+              <span class="valor d-flex align-items-center gap-1">
+                {{ (fechaInicioPlan | date:'dd/MM/yyyy') || '—' }}
+                @if (puedeModificarFechaInicio) {
+                  <button mat-icon-button type="button" aria-label="Modificar fecha de inicio del plan"
+                    matTooltip="Modificar fecha de inicio" (click)="cambiarFechaInicio()">
+                    <mat-icon>edit_calendar</mat-icon>
+                  </button>
+                }
+              </span>
+            </div>
+          </div>
           <div class="col-lg-2 col-md-4 col-6">
             <div class="dato">
               <span class="etiqueta">Fechas auditoría</span>

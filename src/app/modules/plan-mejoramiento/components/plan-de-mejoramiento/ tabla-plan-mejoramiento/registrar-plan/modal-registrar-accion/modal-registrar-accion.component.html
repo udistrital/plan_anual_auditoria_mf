@@ -132,7 +132,7 @@
           </div>
         </div>
 
-        <!-- Fechas autocalculadas (solo lectura) -->
+        <!-- Inicio del plan (solo lectura) y fecha límite de ejecución (la elige la dependencia) -->
         <div class="row align-items-start">
           <div class="col-md-4 col-12">
             <mat-form-field appearance="outline" class="ancho-completo">
@@ -141,18 +141,30 @@
               <mat-datepicker-toggle matSuffix [for]="pickerInicio" disabled></mat-datepicker-toggle>
               <mat-datepicker #pickerInicio disabled></mat-datepicker>
               @if (!form.getRawValue().fechaInicio) {
-                <mat-hint>Se calculará al registrar el informe final</mat-hint>
+                <mat-hint>Aún no hay fecha de inicio del plan</mat-hint>
+              } @else {
+                <mat-hint>Inicio del plan</mat-hint>
               }
             </mat-form-field>
           </div>
           <div class="col-md-4 col-12">
             <mat-form-field appearance="outline" class="ancho-completo">
-              <mat-label>Fecha fin</mat-label>
-              <input matInput [matDatepicker]="pickerFin" formControlName="fechaFin" readonly />
-              <mat-datepicker-toggle matSuffix [for]="pickerFin" disabled></mat-datepicker-toggle>
-              <mat-datepicker #pickerFin disabled></mat-datepicker>
-              @if (!form.getRawValue().fechaFin) {
-                <mat-hint>Se calculará al registrar el informe final</mat-hint>
+              <mat-label>Fecha límite de ejecución *</mat-label>
+              <input matInput [matDatepicker]="pickerFin" formControlName="fechaFin" readonly
+                [min]="fechaMinima" [max]="fechaMaxima" (click)="pickerFin.open()" />
+              <mat-datepicker-toggle matSuffix [for]="pickerFin" [disabled]="!fechaMinima"></mat-datepicker-toggle>
+              <mat-datepicker #pickerFin></mat-datepicker>
+              @if (!fechaMinima) {
+                <mat-hint>Se habilita cuando el plan tenga fecha de inicio</mat-hint>
+              } @else if (!form.get('fechaFin')?.invalid) {
+                <mat-hint>Hasta {{ mesesMaximos }} meses desde el inicio</mat-hint>
+              }
+              @if (form.get('fechaFin')?.hasError('required')) {
+                <mat-error>Seleccione la fecha límite</mat-error>
+              } @else if (form.get('fechaFin')?.hasError('matDatepickerMin')) {
+                <mat-error>No puede ser anterior al inicio del plan</mat-error>
+              } @else if (form.get('fechaFin')?.hasError('matDatepickerMax')) {
+                <mat-error>No puede superar {{ mesesMaximos }} meses desde el inicio</mat-error>
               }
             </mat-form-field>
           </div>
@@ -166,7 +178,7 @@
             </div>
           </div>
         </div>
-        <small class="texto-secundario">Las fechas se calculan a partir de la aprobación del informe final.</small>
+        <small class="texto-secundario">La fecha de inicio es la del plan; la fecha límite de ejecución no puede superar {{ mesesMaximos }} meses desde ese inicio.</small>
       </div>
     </section>
 

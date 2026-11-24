@@ -13,6 +13,7 @@ import { ModalVerDocumentoComponent } from 'src/app/shared/elements/components/d
 import { DatosModalRechazoPlan, ModalRechazoPlanComponent } from './modal-rechazo-plan/modal-rechazo-plan.component';
 import { DatosModalAprobacionPlan, ModalAprobacionPlanComponent } from './modal-aprobacion-plan/modal-aprobacion-plan.component';
 import { DatosAsignarEjecutoresPlan, DependenciaPlan, ModalAsignarEjecutoresPlanComponent } from './modal-asignar-ejecutores-plan/modal-asignar-ejecutores-plan.component';
+import { DatosModalFechaInicioPlan, ModalFechaInicioPlanComponent } from './modal-fecha-inicio-plan/modal-fecha-inicio-plan.component';
 import { DocumentosAuditoriaPlanService } from '../../../services/documentos-auditoria-plan.service';
 
 const ESTADO_PLAN = environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO;
@@ -105,6 +106,8 @@ export class VerPlanComponent implements OnInit {
   };
 
   fuenteNombre = '';
+  /** Inicio (apertura) del plan, ISO */
+  fechaInicioPlan: string | null = null;
 
   // ─── Encabezado y avance del dictamen ────────────────────────────────────────
 
@@ -225,6 +228,60 @@ export class VerPlanComponent implements OnInit {
     });
   }
 
+  /**
+   * Solo la Jefatura de Control Interno modifica la fecha de inicio, y solo mientras el plan no está aprobado
+   * (#959). Ocultar el botón no es el control: el MID vuelve a validar el rol, el estado y el rango.
+   */
+  get puedeModificarFechaInicio(): boolean {
+    const estados = environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO;
+    const modificables = [
+      estados.SIN_PLAN_MEJORAMIENTO,
+      estados.CREANDO_PLAN_MEJORAMIENTO,
+      estados.REVISION_PLAN_MEJORAMIENTO_AUDITOR,
+      estados.RECHAZADO_PLAN_MEJORAMIENTO,
+    ];
+    return (
+      !!this.planMejoramientoId &&
+      this.estadoPlanId !== null &&
+      modificables.includes(this.estadoPlanId) &&
+      this.rolService.tieneRol(environment.ROL.JEFE)
+    );
+  }
+
+  /** Abre el modal y, al confirmar, guarda la nueva fecha de inicio por el MID. */
+  cambiarFechaInicio(): void {
+    if (!this.puedeModificarFechaInicio) return;
+
+    const data: DatosModalFechaInicioPlan = {
+      expediente: this.auditoria?.consecutivo_OCI,
+      fechaActual: this.fechaInicioPlan,
+    };
+    this.dialog
+      .open(ModalFechaInicioPlanComponent, { width: '560px', maxWidth: '95vw', data, autoFocus: false })
+      .afterClosed()
+      .subscribe((nueva: Date | null) => {
+        if (!nueva) return;
+        this.planAuditoriaMid
+          .put(`plan-mejoramiento/${this.planMejoramientoId}`, {
+            fecha_apertura: nueva.toISOString(),
+            usuario_id: this.usuarioId,
+            usuario_rol: this.role,
+          })
+          .subscribe({
+            next: () => {
+              this.fechaInicioPlan = nueva.toISOString();
+              this.alertService.showSuccessAlert('La fecha de inicio del plan se actualizó.', 'Guardado');
+            },
+            error: (error) => {
+              // Un 400 trae el motivo (día no hábil o fechas límite que quedarían fuera del rango de 12 meses)
+              const detalle = error?.error?.message;
+              const motivo = error?.status === 400 && detalle ? (Array.isArray(detalle) ? detalle.join(' ') : String(detalle)) : null;
+              this.alertService.showErrorAlert(motivo ?? 'No se pudo actualizar la fecha de inicio del plan.');
+            },
+          });
+      });
+  }
+
   mostrarAccionesRevision(): boolean {
     // Aprobar/Rechazar solo cuando el plan está pendiente de revisión del auditor.
     if (this.estadoPlanId !== environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.REVISION_PLAN_MEJORAMIENTO_AUDITOR) {
@@ -286,6 +343,7 @@ export class VerPlanComponent implements OnInit {
             this.planEstadoId = plan.estado_id ?? null;
             this.estadoPlanId = plan.estado_id ?? null;
             this.fuenteNombre = this.fuentes[plan.fuente] ?? '';
+            this.fechaInicioPlan = plan.fecha_apertura ?? null;
             this.cargarEstadosAcciones();
             this.cargarAuditoresPlan();
           }

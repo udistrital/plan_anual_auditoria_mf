@@ -6,7 +6,7 @@ import { AlertService } from 'src/app/shared/services/alert.service';
 import { RolService } from 'src/app/core/services/rol.service';
 import { UserService } from 'src/app/core/services/user.service';
 import { ParametrosUtilsService, Parametro } from 'src/app/shared/services/parametros.service';
-import { esDiaHabil, sumarDiasHabiles } from 'src/app/shared/utils/dias-habiles.util';
+import { esDiaHabil, fechasPlanDesdeAprobacion } from 'src/app/shared/utils/dias-habiles.util';
 import { environment } from 'src/environments/environment';
 import { Auditoria } from 'src/app/shared/data/models/auditoria';
 import { MatDialog } from '@angular/material/dialog';
@@ -219,19 +219,20 @@ export class RegistrarPlanComponent implements OnInit {
             this.cargarDatosEncabezado();
 
             if (!plan.fecha_apertura) {
-              // Cascarón creado automáticamente: completar fechas y registrar estado 7082
-              const fechaApertura = new Date();
-              const fechaLimite = sumarDiasHabiles(fechaApertura, 8).toISOString();
-              this.fechaLimite = fechaLimite;
-              this.planAuditoriaService
-                .put(`plan-mejoramiento/${plan._id}`, {
-                  fecha_apertura: fechaApertura.toISOString(),
-                  fecha_limite:   fechaLimite,
-                })
-                .subscribe({
-                  next: () => this.registrarEstadoInicial(plan._id),
-                  error: () => { this.cargando = false; }
-                });
+              // Cascarón antiguo sin fechas (los nuevos ya las traen desde la aprobación del informe): completar
+              // fechas y registrar estado 7082
+              this.calcularFechasIniciales().then(({ fechaApertura, fechaLimite }) => {
+                this.fechaLimite = fechaLimite.toISOString();
+                this.planAuditoriaService
+                  .put(`plan-mejoramiento/${plan._id}`, {
+                    fecha_apertura: fechaApertura.toISOString(),
+                    fecha_limite:   fechaLimite.toISOString(),
+                  })
+                  .subscribe({
+                    next: () => this.registrarEstadoInicial(plan._id),
+                    error: () => { this.cargando = false; }
+                  });
+              });
             } else {
               this.soloLectura = !this.estadosEditables.includes(plan.estado_id);
               this.cargando = false;
@@ -245,14 +246,33 @@ export class RegistrarPlanComponent implements OnInit {
       });
   }
 
-  private crearPlanMejoramiento(): void {
-    const fechaApertura = new Date();
+  /**
+   * Inicio y plazo de formulación de un plan sin fechas (#959): primer día hábil posterior a la aprobación del
+   * informe final y `DIAS_FORMULACION_PLAN` días hábiles desde el día siguiente. Si no se puede leer la fecha
+   * de aprobación del informe se usa el día de hoy.
+   */
+  private async calcularFechasIniciales(): Promise<{ fechaApertura: Date; fechaLimite: Date }> {
+    let aprobacion = new Date();
+    try {
+      const res: any = await firstValueFrom(
+        this.planAuditoriaService.get(`informe?query=auditoria_id:${this.auditoriaId},activo:true&fields=fecha_aprobacion_informe`)
+      );
+      const fecha = res?.Data?.[0]?.fecha_aprobacion_informe;
+      if (fecha && !isNaN(new Date(fecha).getTime())) aprobacion = new Date(fecha);
+    } catch {
+      // sin fecha de aprobación se parte de hoy
+    }
+    return fechasPlanDesdeAprobacion(aprobacion, environment.DIAS_FORMULACION_PLAN);
+  }
+
+  private async crearPlanMejoramiento(): Promise<void> {
+    const { fechaApertura, fechaLimite } = await this.calcularFechasIniciales();
     const body = {
       auditoria_id:       this.auditoriaId,
       vigencia_id:        this.auditoria?.vigencia_id,
       tipo_evaluacion_id: this.auditoria?.tipo_evaluacion_id,
       fecha_apertura:     fechaApertura.toISOString(),
-      fecha_limite:       sumarDiasHabiles(fechaApertura, 8).toISOString(),
+      fecha_limite:       fechaLimite.toISOString(),
       estado_id:          environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.CREANDO_PLAN_MEJORAMIENTO,
       activo:             true,
     };

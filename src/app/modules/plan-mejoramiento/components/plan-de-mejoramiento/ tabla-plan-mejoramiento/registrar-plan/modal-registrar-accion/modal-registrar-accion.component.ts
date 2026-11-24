@@ -6,7 +6,8 @@ import { OikosService } from 'src/app/core/services/oikos.service';
 import { AlertService } from 'src/app/shared/services/alert.service';
 import { AccionPlan, ResultadoModalAccion } from '../tabla-hallazgos/tabla-hallazgos.component';
 import { Auditoria } from 'src/app/shared/data/models/auditoria';
-import { sumarDiasHabiles } from 'src/app/shared/utils/dias-habiles.util';
+import { fechasPlanDesdeAprobacion, sumarMeses } from 'src/app/shared/utils/dias-habiles.util';
+import { environment } from 'src/environments/environment';
 
 export interface DatosModalAccion {
   hallazgo: any;
@@ -14,6 +15,8 @@ export interface DatosModalAccion {
   auditoria: Auditoria;
   planMejoramientoId: string;
   fechaAprobacionInforme: string | null;
+  /** Inicio (apertura) del plan: es la fecha de inicio de toda acción (#959) */
+  fechaInicioPlan?: string | null;
 }
 
 export interface Dependencia {
@@ -102,21 +105,46 @@ export class ModalRegistrarAccionComponent implements OnInit {
       nombreIndicador:  [''],
       formulaIndicador: [''],
       meta:             [''],
+      // El inicio es el del plan; la fecha límite de ejecución la elige la dependencia dentro del rango (#959)
       fechaInicio:      [{ value: fechaInicio, disabled: true }],
-      fechaFin:         [{ value: fechaFin,    disabled: true }],
+      fechaFin:         [fechaFin, Validators.required],
     });
   }
 
+  /** Inicio del plan y fecha límite propuesta (6 meses, sin pasar del máximo de 12 meses). */
   private calcularFechas(): { fechaInicio: Date | null; fechaFin: Date | null } {
-    const iso = this.data.fechaAprobacionInforme;
-    if (!iso) return { fechaInicio: null, fechaFin: null };
-    const base = new Date(iso);
-    if (isNaN(base.getTime())) return { fechaInicio: null, fechaFin: null };
-    const fechaInicio = sumarDiasHabiles(base, 8);
-    const fechaFin = new Date(fechaInicio);
-    fechaFin.setDate(fechaFin.getDate() + 180);
-    return { fechaInicio, fechaFin };
+    const fechaInicio = this.inicioDelPlan();
+    if (!fechaInicio) return { fechaInicio: null, fechaFin: null };
+    const propuesta = new Date(fechaInicio);
+    propuesta.setDate(propuesta.getDate() + 180);
+    const maxima = sumarMeses(fechaInicio, environment.MESES_MAXIMOS_EJECUCION);
+    return { fechaInicio, fechaFin: propuesta > maxima ? maxima : propuesta };
   }
+
+  /** Apertura del plan; si el plan aún no la trae, el primer día hábil posterior a la aprobación del informe. */
+  private inicioDelPlan(): Date | null {
+    const desdeAprobacion = (iso: string | null | undefined): Date | null => {
+      const aprobacion = iso ? new Date(iso) : null;
+      return aprobacion && !isNaN(aprobacion.getTime())
+        ? fechasPlanDesdeAprobacion(aprobacion, environment.DIAS_FORMULACION_PLAN).fechaApertura
+        : null;
+    };
+    const apertura = this.data.fechaInicioPlan ? new Date(this.data.fechaInicioPlan) : null;
+    return apertura && !isNaN(apertura.getTime()) ? apertura : desdeAprobacion(this.data.fechaAprobacionInforme);
+  }
+
+  /** Primer día que se puede elegir como fecha límite: el inicio del plan. */
+  get fechaMinima(): Date | null {
+    return this.form?.getRawValue().fechaInicio ?? null;
+  }
+
+  /** Último día que se puede elegir: el inicio del plan más `MESES_MAXIMOS_EJECUCION` meses. */
+  get fechaMaxima(): Date | null {
+    const inicio = this.fechaMinima;
+    return inicio ? sumarMeses(new Date(inicio), environment.MESES_MAXIMOS_EJECUCION) : null;
+  }
+
+  readonly mesesMaximos = environment.MESES_MAXIMOS_EJECUCION;
 
   // dependencia_id puede llegar como número o como arreglo
   private get idsDependenciasAuditoria(): number[] {
@@ -190,7 +218,8 @@ export class ModalRegistrarAccionComponent implements OnInit {
 
   private poblarForm(): void {
     const a = this.data.accion!;
-    const fechaInicio = a.fechaInicioISO ? new Date(a.fechaInicioISO) : this.form.getRawValue().fechaInicio;
+    // El inicio es el del plan; si el plan no lo trae se conserva el de la acción
+    const fechaInicio = this.form.getRawValue().fechaInicio ?? (a.fechaInicioISO ? new Date(a.fechaInicioISO) : null);
     const fechaFin    = a.fechaFinISO    ? new Date(a.fechaFinISO)    : this.form.getRawValue().fechaFin;
     this.form.patchValue({
       causa:            a.causa ?? '',

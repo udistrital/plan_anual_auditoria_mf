@@ -5,6 +5,7 @@ import { firstValueFrom } from "rxjs";
 import { ModalRechazoAuditoriaEjecucionComponent } from "./modal-rechazo-auditoria/modal-rechazo-auditoria.component";
 import { MatDialog } from "@angular/material/dialog";
 import { environment } from "src/environments/environment";
+import { fechasPlanDesdeAprobacion } from "src/app/shared/utils/dias-habiles.util";
 
 //Servicios
 import { RolService } from "src/app/core/services/rol.service";
@@ -276,9 +277,11 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
 
       let selladoConFallos = false;
       if (estados.includes(environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE)) {
-        await this.guardarFechaAprobacionInformeFinal();
+        // Un solo instante para el informe y el plan: el inicio y el plazo del plan salen de la misma aprobación
+        const aprobacion = new Date();
+        await this.guardarFechaAprobacionInformeFinal(aprobacion);
         selladoConFallos = !(await this.sellarNumeracionHallazgos());
-        await this.crearCascaronPlanMejoramiento();
+        await this.crearCascaronPlanMejoramiento(aprobacion);
       }
 
       const mensaje = this.estadoAuditoriaId === environment.AUDITORIA_ESTADO.EJECUCION.REVISION_INFORME_FINAL_JEFE
@@ -297,7 +300,7 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
     }
   }
 
-  private async guardarFechaAprobacionInformeFinal(): Promise<void> {
+  private async guardarFechaAprobacionInformeFinal(aprobacion: Date): Promise<void> {
     try {
       const res: any = await firstValueFrom(
         this.planAuditoriaService.get(`informe?query=auditoria_id:${this.auditoriaId}`)
@@ -306,7 +309,7 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
       if (!informeId) return;
       await firstValueFrom(
         this.planAuditoriaService.put(`informe/${informeId}`, {
-          fecha_aprobacion_informe: new Date().toISOString(),
+          fecha_aprobacion_informe: aprobacion.toISOString(),
         })
       );
     } catch {
@@ -334,7 +337,11 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
     }
   }
 
-  private async crearCascaronPlanMejoramiento(): Promise<void> {
+  /**
+   * Crea el plan «cascarón» al aprobar el informe final (#959): inicia el primer día hábil posterior a la
+   * aprobación y el plazo de formulación son `DIAS_FORMULACION_PLAN` días hábiles desde el día siguiente.
+   */
+  private async crearCascaronPlanMejoramiento(aprobacion: Date): Promise<void> {
     try {
       const planExistente: any = await firstValueFrom(
         this.planAuditoriaService.get(`plan-mejoramiento?query=auditoria_id:${this.auditoriaId},activo:true`)
@@ -345,12 +352,15 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
         this.planAuditoriaMid.get(`auditoria/${this.auditoriaId}`)
       );
       const auditoria = auditoriaRes?.Data;
+      const { fechaApertura, fechaLimite } = fechasPlanDesdeAprobacion(aprobacion, environment.DIAS_FORMULACION_PLAN);
 
       const planRes: any = await firstValueFrom(
         this.planAuditoriaService.post('plan-mejoramiento', {
           auditoria_id:       this.auditoriaId,
           vigencia_id:        auditoria?.vigencia_id,
           tipo_evaluacion_id: auditoria?.tipo_evaluacion_id,
+          fecha_apertura:     fechaApertura.toISOString(),
+          fecha_limite:       fechaLimite.toISOString(),
           estado_id:          environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.SIN_PLAN_MEJORAMIENTO,
           activo:             true,
         })

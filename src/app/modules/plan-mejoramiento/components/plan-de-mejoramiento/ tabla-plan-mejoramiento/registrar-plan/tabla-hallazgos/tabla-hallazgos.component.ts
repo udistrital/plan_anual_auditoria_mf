@@ -433,9 +433,20 @@ export class TablaHallazgosComponent implements OnInit {
 
   // ─── Modal ───────────────────────────────────────────────────────────────────
 
-  abrirModalRegistrarAccion(hallazgo: HallazgoTabla | undefined, accion?: AccionPlan): void {
+  /** Inicio (apertura) vigente del plan; se consulta al abrir el modal porque la Jefatura OCI puede cambiarlo. */
+  private async obtenerInicioPlan(): Promise<string | null> {
+    try {
+      const res: any = await firstValueFrom(this.planAuditoriaService.get(`plan-mejoramiento/${this.planMejoramientoId}`));
+      return res?.Data?.fecha_apertura ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  async abrirModalRegistrarAccion(hallazgo: HallazgoTabla | undefined, accion?: AccionPlan): Promise<void> {
     if (!hallazgo) return;
 
+    const fechaInicioPlan = await this.obtenerInicioPlan();
     const dialogRef = this.dialog.open(ModalRegistrarAccionComponent, {
       width: '1000px',
       data: {
@@ -444,6 +455,7 @@ export class TablaHallazgosComponent implements OnInit {
         auditoria: this.auditoria,
         planMejoramientoId: this.planMejoramientoId,
         fechaAprobacionInforme: this.fechaAprobacionInforme,
+        fechaInicioPlan,
       },
     });
 
@@ -502,7 +514,8 @@ export class TablaHallazgosComponent implements OnInit {
       activo:               true,
     };
 
-    this.planAuditoriaService.post('accion-mejora', body).subscribe({
+    // Por el MID: valida la fecha límite de ejecución (máximo 12 meses desde el inicio del plan) y fija el inicio
+    this.planAuditoriaMid.post('accion-mejora', body).subscribe({
       next: (res: any) => {
         const accionId = res.Data._id;
         this.guardarResponsables(accionId, resultado.responsablesNuevos, (fallidos) => {
@@ -529,8 +542,15 @@ export class TablaHallazgosComponent implements OnInit {
           );
         });
       },
-      error: () => this.alertService.showErrorAlert('Error al guardar la acción de mejora.'),
+      error: (error) => this.alertService.showErrorAlert(this.mensajeValidacion(error, 'Error al guardar la acción de mejora.')),
     });
+  }
+
+  /** Un 400 del MID trae el motivo (p. ej. la fecha límite fuera de rango): se le muestra a la persona. */
+  private mensajeValidacion(error: any, porDefecto: string): string {
+    const detalle = error?.error?.message;
+    if (error?.status === 400 && detalle) return Array.isArray(detalle) ? detalle.join(' ') : String(detalle);
+    return porDefecto;
   }
 
   private actualizarAccion(resultado: ResultadoModalAccion, accionAnterior: AccionPlan): void {
@@ -550,7 +570,7 @@ export class TablaHallazgosComponent implements OnInit {
     // Si la acción venía RECHAZADA, al corregirla vuelve a PENDIENTE_REVISION
     const veniaRechazada = accionAnterior.estadoId === ESTADO_ACCION.RECHAZADA;
 
-    this.planAuditoriaService
+    this.planAuditoriaMid
       .put(`accion-mejora/${accionAnterior.accionId}`, body as any)
       .subscribe({
         next: () => {
@@ -578,7 +598,7 @@ export class TablaHallazgosComponent implements OnInit {
             }
           );
         },
-        error: () => this.alertService.showErrorAlert('Error al actualizar la acción de mejora.'),
+        error: (error) => this.alertService.showErrorAlert(this.mensajeValidacion(error, 'Error al actualizar la acción de mejora.')),
       });
   }
 
