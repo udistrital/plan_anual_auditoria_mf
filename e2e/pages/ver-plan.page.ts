@@ -15,9 +15,36 @@ export class VerPlanPage extends BasePage {
   /** Inicio del plan y el botón con el que la Jefatura OCI lo modifica (#959). */
   readonly inicioDelPlan: Locator;
   readonly botonModificarInicio: Locator;
+  /** Barra inferior: «Ver formato» siempre; los otros dos solo con el plan en revisión del auditor (#906). */
+  readonly botonVerFormato: Locator;
+  readonly botonDevolver: Locator;
+  readonly botonAprobar: Locator;
+  readonly botonVerExpediente: Locator;
+  readonly botonVerEjecutores: Locator;
+  /** «Avance del dictamen OCI»: porcentaje y contadores de conformes / no conformes / sin revisar. */
+  readonly avanceDictamen: Locator;
+  readonly contadores: Locator;
+  /** Botones «Dictaminar» / «Cambiar dictamen» / «Ver dictamen» de la columna Acción OCI. */
+  readonly botonesDictaminar: Locator;
+  readonly botonesCambiarDictamen: Locator;
+  readonly botonesVerDictamen: Locator;
+  readonly chipsEstadoDictamen: Locator;
 
   constructor(page: Page) {
     super(page);
+    this.botonVerFormato = page.getByRole('button', { name: /Ver formato/ });
+    // Tras cerrar un modal con una alerta abierta el <main> del root queda aria-hidden y getByRole no encuentra
+    // estos botones: se ubican por CSS y texto (hallazgo de accesibilidad: abrir la alerta en afterClosed()).
+    this.botonDevolver = page.locator('.barra-acciones button', { hasText: 'Devolver con observaciones' });
+    this.botonAprobar = page.locator('.barra-acciones button', { hasText: 'Aprobar plan de mejoramiento' });
+    this.botonVerExpediente = page.getByRole('button', { name: /Ver expediente completo/ });
+    this.botonVerEjecutores = page.getByRole('button', { name: /Ver ejecutores/ });
+    this.avanceDictamen = page.locator('.avance');
+    this.contadores = page.locator('.contadores');
+    this.botonesDictaminar = page.locator('button.boton-dictamen').filter({ hasText: /^\s*Dictaminar\s*$/ });
+    this.botonesCambiarDictamen = page.locator('button.boton-dictamen').filter({ hasText: /^\s*Cambiar dictamen\s*$/ });
+    this.botonesVerDictamen = page.locator('button.boton-dictamen').filter({ hasText: /^\s*Ver dictamen\s*$/ });
+    this.chipsEstadoDictamen = page.locator('td.mat-column-estadoDictamen .estado-chip');
     this.titulo = page.getByRole('heading', { name: /(Ver Plan|Revisión y Evaluación del Plan) de Mejoramiento|Revisión y Evaluación del Plan de Mejoramiento/ });
     this.filasHallazgo = page.locator('tr.mat-mdc-row').filter({ has: page.locator('td[colspan]') });
     this.botonExportarMatriz = page.getByRole('button', { name: /Exportar matriz/ });
