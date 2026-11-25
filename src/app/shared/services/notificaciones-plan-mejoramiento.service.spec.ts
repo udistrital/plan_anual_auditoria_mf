@@ -278,6 +278,38 @@ describe('NotificacionesPlanMejoramientoService: Fase 5', () => {
       expect(notificaciones.enviarNotificacionPlantilla).not.toHaveBeenCalled();
     });
 
+    it('dos avisos casi simultáneos iguales salen una sola vez aunque la bitácora aún esté vacía', async () => {
+      const { servicio, notificaciones } = crear();
+      const entrada = { evento: 'cargue_bloqueado' as const, planId: PLAN, accionId: 'acc-1', accionCode: '1' };
+      await Promise.all([servicio.notificar(entrada), servicio.notificar(entrada), servicio.notificar(entrada)]);
+      expect(notificaciones.enviarNotificacionPlantilla).toHaveBeenCalledTimes(1);
+    });
+
+    it('si el envío no fue exitoso se libera la reserva y se puede reintentar', async () => {
+      const { servicio, notificaciones } = crear({ envio: of({ Status: 500 }) });
+      const entrada = { evento: 'cargue_bloqueado' as const, planId: PLAN, accionId: 'acc-1', accionCode: '1' };
+      await servicio.notificar(entrada);
+      await servicio.notificar(entrada);
+      expect(notificaciones.enviarNotificacionPlantilla).toHaveBeenCalledTimes(2);
+    });
+
+    it('con las notificaciones deshabilitadas (el envío no emite) tampoco queda reservada', async () => {
+      const { servicio, notificaciones } = crear({ envio: EMPTY });
+      const entrada = { evento: 'cargue_habilitado' as const, planId: PLAN, accionId: 'acc-1', accionCode: '1' };
+      await servicio.notificar(entrada);
+      await servicio.notificar(entrada);
+      expect(notificaciones.enviarNotificacionPlantilla).toHaveBeenCalledTimes(2);
+    });
+
+    it('acciones con otros destinatarios no se agrupan entre sí', async () => {
+      const { servicio, notificaciones } = crear({ responsables: [{ dependencia_id: 55 }] });
+      await servicio.notificar({ evento: 'cargue_bloqueado', planId: PLAN, accionId: 'acc-1', accionCode: '1' });
+      const otra = crear({ responsables: [{ dependencia_id: 66 }] });
+      await otra.servicio.notificar({ evento: 'cargue_bloqueado', planId: PLAN, accionId: 'acc-2', accionCode: '2' });
+      expect(notificaciones.enviarNotificacionPlantilla).toHaveBeenCalledTimes(1);
+      expect(otra.notificaciones.enviarNotificacionPlantilla).toHaveBeenCalledTimes(1);
+    });
+
     it('sí envía si la anterior fue de otro día o de otros destinatarios', async () => {
       const ayer = new Date(Date.now() - 36 * 3600 * 1000).toISOString();
       const bitacora = [
@@ -288,5 +320,19 @@ describe('NotificacionesPlanMejoramientoService: Fase 5', () => {
       await servicio.notificar({ evento: 'cargue_habilitado', planId: PLAN, accionId: 'acc-1', accionCode: '1' });
       expect(notificaciones.enviarNotificacionPlantilla).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('un arreglo de dependencias acotado vacío no se amplía a todas las de la auditoría', async () => {
+    const { servicio, notificaciones } = crear();
+    await servicio.notificar({ evento: 'hallazgo_remitido', planId: PLAN, auditoriaId: AUDITORIA, dependenciaIds: [], findingNumber: '1' });
+    expect(notificaciones.enviarNotificacionPlantilla).not.toHaveBeenCalled();
+  });
+
+  it('si no se encuentra la auditoría del plan no consulta ni envía', async () => {
+    const { servicio, notificaciones, planAuditoria, planAuditoriaMid } = crear();
+    planAuditoria.get.mockImplementation((url: string) => (url.startsWith('plan-mejoramiento/') ? of({ Data: null }) : of({ Data: [] })));
+    await servicio.notificar({ evento: 'aprobacion_plan', planId: PLAN });
+    expect(planAuditoriaMid.get).not.toHaveBeenCalled();
+    expect(notificaciones.enviarNotificacionPlantilla).not.toHaveBeenCalled();
   });
 });

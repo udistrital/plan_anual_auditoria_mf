@@ -73,6 +73,12 @@ export interface EntradaNotificacionPlan {
  */
 @Injectable({ providedIn: 'root' })
 export class NotificacionesPlanMejoramientoService {
+  /**
+   * Notificaciones por acción ya reservadas en esta sesión (plan, tipo, día y destinatarios). La bitácora solo se escribe
+   * cuando el envío termina, así que sin esto dos avisos seguidos pasarían la consulta de la bitácora antes de que el primero se registre.
+   */
+  private readonly enviadasEnSesion = new Set<string>();
+
   constructor(
     private readonly planAuditoriaMid: PlanAnualAuditoriaMid,
     private readonly planAuditoria: PlanAnualAuditoriaService,
@@ -99,6 +105,10 @@ export class NotificacionesPlanMejoramientoService {
     const audiencia = definicion.audiencia;
 
     const auditoriaId = entrada.auditoriaId ?? (await this.auditoriaDelPlan(planId));
+    if (!auditoriaId) {
+      console.warn(`[Notificaciones plan de mejoramiento] «${evento}»: no se encontró la auditoría del plan ${planId}: no se envía.`);
+      return;
+    }
     const [auditoriaRes, remitente]: [any, any] = await Promise.all([
       firstValueFrom(this.planAuditoriaMid.get(`auditoria/${auditoriaId}`)),
       // El nombre de quien envía es accesorio: si Terceros tarda, se usa el rol y el correo sale igual
@@ -127,9 +137,17 @@ export class NotificacionesPlanMejoramientoService {
       return;
     }
 
-    if (definicion.porAccion && (await this.yaSalioHoy(planId, definicion.tipoNotificacion, destinatarios.ToAddresses))) {
-      console.debug(`[Notificaciones plan de mejoramiento] «${evento}» ya salió hoy para estos destinatarios: no se repite.`);
-      return;
+    let reserva: string | null = null;
+    if (definicion.porAccion) {
+      const clave = [planId, definicion.tipoNotificacion, formatearFechaBogota(new Date()), [...destinatarios.ToAddresses].map((c) => c.toLowerCase()).sort().join(',')].join('|');
+      // La reserva va antes de cualquier espera para que dos llamadas casi simultáneas no pasen las dos
+      const yaReservada = this.enviadasEnSesion.has(clave);
+      this.enviadasEnSesion.add(clave);
+      if (yaReservada || (await this.yaSalioHoy(planId, definicion.tipoNotificacion, destinatarios.ToAddresses))) {
+        console.debug(`[Notificaciones plan de mejoramiento] «${evento}» ya salió hoy para estos destinatarios: no se repite.`);
+        return;
+      }
+      reserva = clave;
     }
 
     const contexto: ContextoPlantillaPlan = {
@@ -150,12 +168,18 @@ export class NotificacionesPlanMejoramientoService {
     const variables = definicion.variables(contexto);
 
     // Con las notificaciones deshabilitadas el servicio no emite nada: no hay respuesta ni bitácora.
+    // Si el envío no salió (deshabilitado, sin respuesta 200 o con error) se libera la reserva para poder reintentar
     const respuesta: any = await lastValueFrom(
       this.notificacionesService.enviarNotificacionPlantilla(destinatarios, definicion.plantilla, variables),
       { defaultValue: null },
-    );
+    ).catch((error) => {
+      if (reserva) this.enviadasEnSesion.delete(reserva);
+      throw error;
+    });
     if (respuesta?.Status == 200) {
       this.registrar(entrada, definicion.plantilla, definicion.tipoNotificacion, destinatarios, variables);
+    } else if (reserva) {
+      this.enviadasEnSesion.delete(reserva);
     }
   }
 
@@ -174,7 +198,8 @@ export class NotificacionesPlanMejoramientoService {
     modo: boolean | 'accion',
     datosDependencias: any[],
   ): Promise<number[]> {
-    if (entrada.dependenciaIds?.length) return [...new Set(entrada.dependenciaIds.map(Number))];
+    // Un arreglo acotado vacío (o con ids inválidos) significa «ninguna», no «todas las de la auditoría»
+    if (entrada.dependenciaIds) return [...new Set(entrada.dependenciaIds.map(Number).filter(Boolean))];
     if (modo === 'accion' && entrada.accionId) {
       const res: any = await firstValueFrom(
         this.planAuditoria.get(`responsable-accion?query=accion_mejora_id:${entrada.accionId},activo:true&limit=0`),
