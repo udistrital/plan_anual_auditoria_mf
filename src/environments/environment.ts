@@ -120,6 +120,16 @@ export const environment = {
     BccAddresses: []
   },
 
+  /**
+   * Destinatarios fijos de las notificaciones del flujo del Plan de Mejoramiento (#959).
+   * Se suman a los dinámicos (dependencia, ejecutores, auditores). Vacío a propósito: sin buzones de prueba.
+   */
+  NOTIFICACION_PLAN_MEJORAMIENTO_DESTINATARIOS: {
+    ToAddresses: [] as string[],
+    CcAddresses: [] as string[],
+    BccAddresses: [] as string[],
+  },
+
   VIGENCIAS: {
     TIPO_PARAMETRO_ID: 121,
   },

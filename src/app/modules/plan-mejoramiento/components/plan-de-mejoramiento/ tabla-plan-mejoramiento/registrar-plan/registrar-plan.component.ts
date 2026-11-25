@@ -14,6 +14,7 @@ import { ModalVerDocumentoComponent } from 'src/app/shared/elements/components/d
 import { catchError, firstValueFrom, forkJoin, of, Subscription, switchMap } from 'rxjs';
 import { NuxeoService } from 'src/app/core/services/nuxeo.service';
 import { ReferenciaPdfService } from 'src/app/core/services/referencia-pdf.service';
+import { NotificacionesPlanMejoramientoService } from 'src/app/shared/services/notificaciones-plan-mejoramiento.service';
 import { DatosAsignarEjecutoresPlan, DependenciaPlan, ModalAsignarEjecutoresPlanComponent } from '../../ver-plan/modal-asignar-ejecutores-plan/modal-asignar-ejecutores-plan.component';
 
 @Component({
@@ -175,6 +176,7 @@ export class RegistrarPlanComponent implements OnInit {
     private readonly planAnualAuditoriaMid: PlanAnualAuditoriaMid,
     private readonly parametrosUtilsService: ParametrosUtilsService,
     private readonly nuxeoService: NuxeoService,
+    private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -455,6 +457,13 @@ export class RegistrarPlanComponent implements OnInit {
       this.planAuditoriaService.post('plan-mejoramiento-estado', body).subscribe({
         next: () => {
           this.enviando = false;
+          // NOT-006: aviso a los auditores del plan (inactivo con NOTIFICACIONES_HABILITADAS en false)
+          void this.notificacionesPlan.notificar({
+            evento: 'envio_plan_revision',
+            planId: this.planMejoramientoId!,
+            auditoriaId: this.auditoriaId,
+            rol: this.role,
+          });
           this.alertService.showSuccessAlert(
             'El plan fue enviado al auditor para revisión.',
             'Enviado'

@@ -6,6 +6,7 @@ import { Subscription } from 'rxjs';
 import { PlanAnualAuditoriaMid } from 'src/app/core/services/plan-anual-auditoria-mid.service';
 import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-auditoria.service';
 import { AlertService } from 'src/app/shared/services/alert.service';
+import { NotificacionesPlanMejoramientoService } from 'src/app/shared/services/notificaciones-plan-mejoramiento.service';
 import { RolService } from 'src/app/core/services/rol.service';
 import { UserService } from 'src/app/core/services/user.service';
 import { environment } from 'src/environments/environment';
@@ -305,6 +306,7 @@ export class VerPlanComponent implements OnInit {
     private readonly rolService: RolService,
     private readonly userService: UserService,
     private readonly documentosAuditoriaPlan: DocumentosAuditoriaPlanService,
+    private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -445,6 +447,13 @@ export class VerPlanComponent implements OnInit {
       // El MID genera el no_accion de cada acción y luego registra el estado APROBADO
       this.planAuditoriaMid.post(`plan-mejoramiento/${this.planMejoramientoId}/aprobar`, body).subscribe({
         next: () => {
+          // NOT-008: aviso a la dependencia y a sus ejecutores (inactivo con NOTIFICACIONES_HABILITADAS en false)
+          void this.notificacionesPlan.notificar({
+            evento: 'aprobacion_plan',
+            planId: this.planMejoramientoId,
+            auditoriaId: this.auditoriaId,
+            rol: this.role,
+          });
           this.alertService.showSuccessAlert('El plan de mejoramiento ha sido aprobado.', 'Aprobado')
             .then(() => this.regresar());
         },
@@ -480,6 +489,7 @@ export class VerPlanComponent implements OnInit {
 
     const data: DatosModalRechazoPlan = {
       planMejoramientoId: this.planMejoramientoId,
+      auditoriaId:        this.auditoriaId,
       usuarioId:          this.usuarioId,
       role:               this.role,
       expediente:         this.expediente,

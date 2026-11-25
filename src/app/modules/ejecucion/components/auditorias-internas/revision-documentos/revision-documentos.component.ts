@@ -18,6 +18,7 @@ import { NuxeoService } from "src/app/core/services/nuxeo.service";
 import { DescargaService } from "src/app/shared/services/descarga.service";
 import { NotificacionesService, DestinatariosEmail, VariablesSolicitud } from "src/app/shared/services/notificaciones.service";
 import { NotificacionRegistroCrudService } from "src/app/core/services/notificacion-registro-crud.service";
+import { NotificacionesPlanMejoramientoService } from "src/app/shared/services/notificaciones-plan-mejoramiento.service";
 import { PLANTILLA_SOLICITUD_NOMBRE } from "src/app/core/services/notificaciones-mid.service";
 import { TercerosService } from "src/app/shared/services/terceros.service";
 import { TercerosCrudService } from "src/app/core/services/terceros-crud.service";
@@ -108,6 +109,7 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
     private readonly descargaService: DescargaService,
     private readonly notificacionesService: NotificacionesService,
     private readonly notificacionRegistroCrudService: NotificacionRegistroCrudService,
+    private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
     private readonly tercerosService: TercerosService,
     private readonly tercerosCrudService: TercerosCrudService,
     private readonly firmaDocumentoService: FirmaDocumentoService,
@@ -380,6 +382,15 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
           activo:                 true,
         })
       );
+
+      // NOT-001: aviso a auditores y dependencias de que el plan quedó habilitado (inactivo con NOTIFICACIONES_HABILITADAS en false)
+      void this.notificacionesPlan.notificar({
+        evento: 'aprobacion_informe_final',
+        planId,
+        auditoriaId: this.auditoriaId,
+        rol: this.role,
+        fechaLimite,
+      });
     } catch {
       // no bloquea el flujo de aprobación del informe
     }

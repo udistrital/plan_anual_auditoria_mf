@@ -35,7 +35,7 @@ interface CuerpoTemplatedEmail {
       /** Data structure for email recipient addresses */
       Destination: DestinatariosEmail;
       /** Data for replacing placeholders in the email template */
-      ReplacementTemplateData: VariablesSolicitud | VariablesRechazo | VariablesCartaRepresentacion;
+      ReplacementTemplateData: VariablesSolicitud | VariablesRechazo | VariablesCartaRepresentacion | VariablesPlantilla;
       // TODO: Attatchments member for the email
     }
   ]
@@ -89,6 +89,9 @@ export interface VariablesRechazo {
   /** Date the rejection was sent */
   fecha_envio: string;
 }
+
+/** Variables de una plantilla propia (p. ej. `SISIFO_PM_*`): los nombres los define cada plantilla. */
+export type VariablesPlantilla = Record<string, string>;
 
 export interface VariablesCartaRepresentacion {
   /**Dependencia auditada que firmó */
@@ -200,6 +203,38 @@ export class NotificacionesService {
 
     if (!this.notificacionesHabilitadas) {
       console.log('[Notificaciones] DESHABILITADAS - enviarNotificacionCartaRepresentacion payload:', cuerpo);
+      return new Observable(o => o.complete());
+    }
+
+    return this.notificacionesMidService.post(TEMPLATED_EMAIL_ENDPOINT, cuerpo);
+  }
+
+  /**
+   * Envía un correo con una plantilla propia identificada por su nombre en SES (p. ej. `SISIFO_PM_PLAN_APROBADO`).
+   * Con las notificaciones deshabilitadas no envía nada y deja el payload en consola.
+   * @param {DestinatariosEmail} destinatarios Destinatarios (To, CC, BCC).
+   * @param {string} plantilla Nombre de la plantilla registrada en SES.
+   * @param {VariablesPlantilla} variables Valores de las variables de la plantilla.
+   * @returns {Observable<any>} Respuesta del servicio de correo.
+   */
+  public enviarNotificacionPlantilla(
+    destinatarios: DestinatariosEmail,
+    plantilla: string,
+    variables: VariablesPlantilla
+  ): Observable<any> {
+    const cuerpo: CuerpoTemplatedEmail = {
+      Source: this.remitenteEmail,
+      Template: plantilla,
+      Destinations: [
+        {
+          Destination: destinatarios,
+          ReplacementTemplateData: variables
+        }
+      ]
+    };
+
+    if (!this.notificacionesHabilitadas) {
+      console.log('[Notificaciones] DESHABILITADAS - enviarNotificacionPlantilla payload:', cuerpo);
       return new Observable(o => o.complete());
     }
 
