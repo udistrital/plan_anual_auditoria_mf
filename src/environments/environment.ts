@@ -33,16 +33,19 @@ export const environment = {
   NOMBRE_ARCHIVO_DESCARGA_AUDITORIAS: "Auditorias_PAA",
 
   // ── Notificaciones ─────────────────────────────────────────────────────────────
-  // Interruptores: el general apaga todo; el de prueba redirige todo envío a los correos indicados; el de por acción
+  // Interruptores: el general (true = activas) apaga todo; el de prueba redirige todo envío a los correos indicados; el de por acción
   // apaga solo las notificaciones por acción.
 
-  NOTIFICACIONES_HABILITADAS: false,
+  NOTIFICACIONES_HABILITADAS: true,
   /**
-   * Correos de prueba (p. ej. un buzón de yopmail). Si trae al menos uno, TODAS las notificaciones salen solo hacia ellos
-   * (se reemplazan To, CC y BCC) y nadie más las recibe. Vacío = destinatarios reales. Úsese al probar con
-   * `NOTIFICACIONES_HABILITADAS: true`; no versionar con valores.
+   * Correos de prueba (buzones públicos de yopmail). Mientras tenga al menos un correo, TODAS las notificaciones salen solo
+   * hacia ellos (se reemplazan To, CC y BCC) y nadie más las recibe; si ninguno es un correo válido, no se envía nada.
+   * Para enviar a los destinatarios reales, déjela vacía (`[]`).
    */
-  NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA: [] as string[],
+  NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA: [
+    "sisifo-pm-pruebas-959@yopmail.com",
+    "pruebaspaa26@yopmail.com",
+  ],
 
   /**
    * Desactivación rápida de las notificaciones del Plan de Mejoramiento que se disparan **por acción** (#959: NOT-003 apoyo
