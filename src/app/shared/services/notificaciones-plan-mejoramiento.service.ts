@@ -93,7 +93,6 @@ export class NotificacionesPlanMejoramientoService {
     const contexto: ContextoPlantillaPlan = {
       auditCode: codigoAuditoria(auditoria),
       auditName: auditoria?.titulo ?? '',
-      planCode: codigoAuditoria(auditoria),
       dependencyName: nombresDeDependencias(auditoria?.datos_dependencias),
       auditorName: remitente?.NombreCompleto ?? etiquetaRolRemitente(entrada.rol),
       reviewComments: entrada.observaciones ?? '',

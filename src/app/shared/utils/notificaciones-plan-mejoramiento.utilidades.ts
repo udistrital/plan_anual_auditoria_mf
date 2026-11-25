@@ -30,8 +30,6 @@ export interface ContextoPlantillaPlan {
   /** Código OCI de la auditoría (`consecutivo_OCI`). */
   auditCode: string;
   auditName: string;
-  /** Provisional: el plan aún no tiene código propio, se usa el de la auditoría (pendiente del analista). */
-  planCode: string;
   dependencyName: string;
   /** Quien ejecuta la acción (auditor); si Terceros no lo identifica, su rol. */
   auditorName: string;
@@ -69,7 +67,7 @@ export const NOTIFICACIONES_PLAN: Record<EventoNotificacionPlan, DefinicionNotif
     tipoNotificacion: 'plan_mejoramiento_envio_revision',
     audiencia: { dependencias: false, ejecutores: false, auditores: 'plan' },
     variables: (c) => ({
-      plan_code: c.planCode,
+      audit_code: c.auditCode,
       audit_name: c.auditName,
       dependency_name: c.dependencyName,
     }),
@@ -80,7 +78,7 @@ export const NOTIFICACIONES_PLAN: Record<EventoNotificacionPlan, DefinicionNotif
     tipoNotificacion: 'plan_mejoramiento_rechazo',
     audiencia: { dependencias: true, ejecutores: true, auditores: false },
     variables: (c) => ({
-      plan_code: c.planCode,
+      audit_code: c.auditCode,
       audit_name: c.auditName,
       auditor_name: c.auditorName,
       review_comments: c.reviewComments,
@@ -92,7 +90,7 @@ export const NOTIFICACIONES_PLAN: Record<EventoNotificacionPlan, DefinicionNotif
     tipoNotificacion: 'plan_mejoramiento_aprobacion',
     audiencia: { dependencias: true, ejecutores: true, auditores: false },
     variables: (c) => ({
-      plan_code: c.planCode,
+      audit_code: c.auditCode,
       audit_name: c.auditName,
       auditor_name: c.auditorName,
     }),

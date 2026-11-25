@@ -70,7 +70,7 @@ test(
       expect(cuerpo.Template).toBe('SISIFO_PM_PLAN_ENVIADO_REVISION');
       expect(destino.Destination.ToAddresses).toEqual([AUDITOR_SIMULADO]);
       expect(destino.ReplacementTemplateData).toEqual({
-        plan_code: 'OCI-SIM-019',
+        audit_code: 'OCI-SIM-019',
         audit_name: 'Auditoría simulada',
         dependency_name: 'Dependencia simulada',
       });

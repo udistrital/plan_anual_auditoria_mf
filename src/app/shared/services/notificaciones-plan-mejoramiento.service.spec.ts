@@ -57,7 +57,7 @@ describe('NotificacionesPlanMejoramientoService', () => {
     const [destinatarios, plantilla, variables] = (notificaciones.enviarNotificacionPlantilla.mock.calls as any[][])[0];
     expect(destinatarios.ToAddresses).toEqual(['u1@udistrital.edu.co', 'u3@udistrital.edu.co']);
     expect(plantilla).toBe('SISIFO_PM_PLAN_ENVIADO_REVISION');
-    expect(variables).toEqual({ plan_code: 'OCI-019', audit_name: 'Auditoría de Contratación', dependency_name: 'Administración Ambiental' });
+    expect(variables).toEqual({ audit_code: 'OCI-019', audit_name: 'Auditoría de Contratación', dependency_name: 'Administración Ambiental' });
 
     const [bitacora] = (registro.post.mock.calls as any[][])[0];
     expect(bitacora.referencia_id).toBe(PLAN);
@@ -74,7 +74,7 @@ describe('NotificacionesPlanMejoramientoService', () => {
     expect(destinatarios.ToAddresses).toEqual(['jefe@u.co', 'asist@u.co', 'dep@u.co', 'u20@udistrital.edu.co']);
     expect(destinatarios.ToAddresses).not.toContain('u99@udistrital.edu.co');
     expect(plantilla).toBe('SISIFO_PM_PLAN_RECHAZADO');
-    expect(variables).toEqual({ plan_code: 'OCI-019', audit_name: 'Auditoría de Contratación', auditor_name: 'Ana Pérez', review_comments: 'Falta la acción 3' });
+    expect(variables).toEqual({ audit_code: 'OCI-019', audit_name: 'Auditoría de Contratación', auditor_name: 'Ana Pérez', review_comments: 'Falta la acción 3' });
   });
 
   it('NOT-001 va a la dependencia y a los auditores de la auditoría, con el plazo de formulación', async () => {

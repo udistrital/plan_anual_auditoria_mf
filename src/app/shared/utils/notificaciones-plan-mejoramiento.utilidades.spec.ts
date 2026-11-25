@@ -10,9 +10,8 @@ import {
 } from './notificaciones-plan-mejoramiento.utilidades';
 
 const ctx: ContextoPlantillaPlan = {
-  auditCode: '019',
+  auditCode: 'OCI-019',
   auditName: 'Sistema de Gestión Ambiental',
-  planCode: 'PM-019',
   dependencyName: 'Administración Ambiental',
   auditorName: 'Ana Pérez',
   reviewComments: 'Falta la acción 3',
@@ -23,9 +22,9 @@ const ctx: ContextoPlantillaPlan = {
 describe('notificaciones del plan de mejoramiento: plantillas propias', () => {
   const casos: Array<[EventoNotificacionPlan, string, string[]]> = [
     ['aprobacion_informe_final', 'SISIFO_PM_INFORME_FINAL_APROBADO', ['audit_code', 'audit_name', 'business_days', 'due_date']],
-    ['envio_plan_revision', 'SISIFO_PM_PLAN_ENVIADO_REVISION', ['plan_code', 'audit_name', 'dependency_name']],
-    ['rechazo_plan', 'SISIFO_PM_PLAN_RECHAZADO', ['plan_code', 'audit_name', 'auditor_name', 'review_comments']],
-    ['aprobacion_plan', 'SISIFO_PM_PLAN_APROBADO', ['plan_code', 'audit_name', 'auditor_name']],
+    ['envio_plan_revision', 'SISIFO_PM_PLAN_ENVIADO_REVISION', ['audit_code', 'audit_name', 'dependency_name']],
+    ['rechazo_plan', 'SISIFO_PM_PLAN_RECHAZADO', ['audit_code', 'audit_name', 'auditor_name', 'review_comments']],
+    ['aprobacion_plan', 'SISIFO_PM_PLAN_APROBADO', ['audit_code', 'audit_name', 'auditor_name']],
   ];
 
   it.each(casos)('%s usa la plantilla %s con las variables del catálogo', (evento, plantilla, variables) => {
@@ -36,7 +35,7 @@ describe('notificaciones del plan de mejoramiento: plantillas propias', () => {
 
   it('NOT-001 informa el plazo de formulación', () => {
     const v = NOTIFICACIONES_PLAN.aprobacion_informe_final.variables(ctx);
-    expect(v).toEqual({ audit_code: '019', audit_name: 'Sistema de Gestión Ambiental', business_days: '5', due_date: '2 de diciembre de 2026' });
+    expect(v).toEqual({ audit_code: 'OCI-019', audit_name: 'Sistema de Gestión Ambiental', business_days: '5', due_date: '2 de diciembre de 2026' });
   });
 
   it('NOT-007 lleva las observaciones y el nombre del auditor', () => {
