@@ -5,13 +5,6 @@ export const environment = {
     "https://autenticacion.portaloas.udistrital.edu.co/apioas/autenticacion_mid/v1/",
   NOTIFICACIONES_MID_SERVICE:
     "https://autenticacion.portaloas.udistrital.edu.co/apioas/notificacion_mid/v1/",
-  NOTIFICACIONES_HABILITADAS: false,
-  /**
-   * Correos de prueba (p. ej. un buzón de yopmail). Si trae al menos uno, TODAS las notificaciones salen solo hacia ellos
-   * (se reemplazan To, CC y BCC) y nadie más las recibe. Vacío = destinatarios reales. Úsese al probar con
-   * `NOTIFICACIONES_HABILITADAS: true`; no versionar con valores.
-   */
-  NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA: [] as string[],
   ORIGEN_CORREO_NOTIFICACIONES:
     "sisifonotificaciones@udistrital.edu.co",
   GESTOR_DOCUMENTAL_SERVICE:
@@ -34,6 +27,28 @@ export const environment = {
 
   /** Name for the bulk download file of audits. Excludes file extension. */
   NOMBRE_ARCHIVO_DESCARGA_AUDITORIAS: "Auditorias_PAA",
+
+  // ── Notificaciones ─────────────────────────────────────────────────────────────
+  // Interruptores: el general apaga todo; el de prueba redirige todo envío a los correos indicados; el de por acción
+  // apaga solo las notificaciones por acción.
+
+  NOTIFICACIONES_HABILITADAS: false,
+  /**
+   * Correos de prueba (p. ej. un buzón de yopmail). Si trae al menos uno, TODAS las notificaciones salen solo hacia ellos
+   * (se reemplazan To, CC y BCC) y nadie más las recibe. Vacío = destinatarios reales. Úsese al probar con
+   * `NOTIFICACIONES_HABILITADAS: true`; no versionar con valores.
+   */
+  NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA: [] as string[],
+
+  /**
+   * Desactivación rápida de las notificaciones del Plan de Mejoramiento que se disparan **por acción** (#959: NOT-003 apoyo
+   * vinculado, NOT-009 y NOT-010 cargue bloqueado/habilitado y NOT-011 calificación). Pueden generar muchos correos: con
+   * `false` no se envía ninguna de las cuatro. Solo aplica con `NOTIFICACIONES_HABILITADAS` en true; las demás
+   * notificaciones del plan dependen solo de ese interruptor general.
+   */
+  NOTIFICACIONES_POR_ACCION_HABILITADAS: true,
+
+  // Destinatarios fijos de cada notificación (se suman a los dinámicos)
 
   /**
    * Destination emails for audit plan notifications.
@@ -127,14 +142,7 @@ export const environment = {
     CcAddresses: [] as string[],
     BccAddresses: [] as string[],
   },
-
-  /**
-   * Desactivación rápida de las notificaciones del Plan de Mejoramiento que se disparan **por acción** (#959: NOT-003 apoyo
-   * vinculado, NOT-009 y NOT-010 cargue bloqueado/habilitado y NOT-011 calificación). Pueden generar muchos correos: con
-   * `false` no se envía ninguna de las cuatro. Solo aplica con `NOTIFICACIONES_HABILITADAS` en true; las demás
-   * notificaciones del plan dependen solo de ese interruptor general.
-   */
-  NOTIFICACIONES_POR_ACCION_HABILITADAS: true,
+  // ───────────────────────────────────────────────────────────────────────────────
 
   VIGENCIAS: {
     TIPO_PARAMETRO_ID: 100,
