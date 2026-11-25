@@ -1,5 +1,7 @@
 import {
   codigoAuditoria,
+  mismoDiaBogota,
+  mismosCorreos,
   ContextoPlantillaPlan,
   correosDeDependencias,
   etiquetaRolRemitente,
@@ -13,6 +15,12 @@ const ctx: ContextoPlantillaPlan = {
   auditCode: 'OCI-019',
   auditName: 'Sistema de Gestión Ambiental',
   dependencyName: 'Administración Ambiental',
+  accionCode: '2.1.3-1',
+  findingNumber: '2.1.3',
+  supportDependencyName: 'Oficina de Planeación',
+  compliancePercentage: '85',
+  oldDate: '1 de diciembre de 2026',
+  newDate: '3 de diciembre de 2026',
   auditorName: 'Ana Pérez',
   reviewComments: 'Falta la acción 3',
   businessDays: '5',
@@ -25,6 +33,14 @@ describe('notificaciones del plan de mejoramiento: plantillas propias', () => {
     ['envio_plan_revision', 'SISIFO_PM_PLAN_ENVIADO_REVISION', ['audit_code', 'audit_name', 'dependency_name']],
     ['rechazo_plan', 'SISIFO_PM_PLAN_RECHAZADO', ['audit_code', 'audit_name', 'auditor_name', 'review_comments']],
     ['aprobacion_plan', 'SISIFO_PM_PLAN_APROBADO', ['audit_code', 'audit_name', 'auditor_name']],
+    ['auditor_asignado', 'SISIFO_PM_AUDITOR_ASIGNADO', ['audit_code', 'audit_name']],
+    ['ejecutor_asignado', 'SISIFO_PM_EJECUTOR_ASIGNADO', ['audit_code', 'audit_name', 'dependency_name']],
+    ['hallazgo_remitido', 'SISIFO_PM_HALLAZGO_REMITIDO', ['finding_number', 'audit_code', 'audit_name']],
+    ['inicio_plan_modificado', 'SISIFO_PM_INICIO_PLAN_MODIFICADO', ['audit_code', 'audit_name', 'old_date', 'new_date']],
+    ['dependencia_apoyo', 'SISIFO_PM_DEPENDENCIA_APOYO', ['support_dependency_name', 'accion_code', 'finding_number', 'audit_code', 'audit_name']],
+    ['cargue_bloqueado', 'SISIFO_PM_CARGUE_BLOQUEADO', ['accion_code', 'auditor_name', 'audit_code', 'audit_name']],
+    ['cargue_habilitado', 'SISIFO_PM_CARGUE_HABILITADO', ['accion_code', 'auditor_name', 'audit_code', 'audit_name']],
+    ['calificacion_registrada', 'SISIFO_PM_CALIFICACION_REGISTRADA', ['accion_code', 'compliance_percentage', 'audit_code', 'audit_name']],
   ];
 
   it.each(casos)('%s usa la plantilla %s con las variables del catálogo', (evento, plantilla, variables) => {
@@ -109,5 +125,30 @@ describe('notificaciones del plan de mejoramiento: etiqueta del remitente', () =
     expect(etiquetaRolRemitente('JEFE_DEPENDENCIA')).toBe('Dependencia Auditada');
     expect(etiquetaRolRemitente('ASISTENTE_DEPENDENCIA')).toBe('Dependencia Auditada');
     expect(etiquetaRolRemitente(null)).toBe('Dependencia Auditada');
+  });
+});
+
+describe('notificaciones del plan de mejoramiento: por acción y agrupación', () => {
+  it('solo las cuatro por acción tienen interruptor propio y agrupación diaria', () => {
+    const agrupadas = Object.entries(NOTIFICACIONES_PLAN).filter(([, d]) => d.porAccion).map(([e]) => e).sort();
+    expect(agrupadas).toEqual(['calificacion_registrada', 'cargue_bloqueado', 'cargue_habilitado', 'dependencia_apoyo']);
+  });
+
+  it('los eventos por acción toman las dependencias responsables de la acción', () => {
+    for (const evento of ['cargue_bloqueado', 'cargue_habilitado', 'calificacion_registrada'] as const) {
+      expect(NOTIFICACIONES_PLAN[evento].audiencia.dependencias).toBe('accion');
+    }
+  });
+
+  it('mismoDiaBogota compara el día calendario de Bogotá, no el de UTC', () => {
+    // 23:30 del 1/12 en Bogotá ya es 2/12 en UTC
+    expect(mismoDiaBogota(new Date('2026-12-02T04:30:00Z'), new Date('2026-12-01T15:00:00Z'))).toBe(true);
+    expect(mismoDiaBogota(new Date('2026-12-02T06:00:00Z'), new Date('2026-12-01T15:00:00Z'))).toBe(false);
+    expect(mismoDiaBogota(new Date('x'), new Date())).toBe(false);
+  });
+
+  it('mismosCorreos ignora el orden, las mayúsculas y los repetidos', () => {
+    expect(mismosCorreos(['B@u.co', 'a@u.co', 'a@u.co'], ['a@u.co', 'b@u.co'])).toBe(true);
+    expect(mismosCorreos(['a@u.co'], ['a@u.co', 'b@u.co'])).toBe(false);
   });
 });

@@ -5,6 +5,7 @@ import { catchError } from "rxjs/operators";
 import { PlanAnualAuditoriaService } from "src/app/core/services/plan-anual-auditoria.service";
 import { PlanAnualAuditoriaMid } from "src/app/core/services/plan-anual-auditoria-mid.service";
 import { AlertService } from "src/app/shared/services/alert.service";
+import { NotificacionesPlanMejoramientoService } from "src/app/shared/services/notificaciones-plan-mejoramiento.service";
 import { AutenticacionMidService } from "src/app/core/services/autenticacion-mid.service";
 import { FormControl } from "@angular/forms";
 import { Auditor } from "src/app/shared/data/models/auditoria-auditor";
@@ -59,7 +60,8 @@ export class ModalAsignacionAuditoresComponent implements OnInit {
     private readonly planAuditoriaService: PlanAnualAuditoriaService,
     private readonly planAuditoriaMid: PlanAnualAuditoriaMid,
     private readonly alertService: AlertService,
-    private readonly autenticacionMidService: AutenticacionMidService
+    private readonly autenticacionMidService: AutenticacionMidService,
+    private readonly notificacionesPlan: NotificacionesPlanMejoramientoService
   ) {}
 
   ngOnInit(): void {
@@ -281,7 +283,18 @@ export class ModalAsignacionAuditoresComponent implements OnInit {
     }
 
     forkJoin(operaciones$).subscribe({
-      next: () => {
+      next: (resultados) => {
+        // NOT-002: aviso a los auditores recién asignados al plan que no estaban en la auditoría (inactivo con NOTIFICACIONES_HABILITADAS en false)
+        const asignados = auditoresNuevos.filter((_, i) => resultados[i] !== null).map((a) => Number(a.id));
+        if (asignados.length) {
+          void this.notificacionesPlan.notificar({
+            evento: 'auditor_asignado',
+            planId,
+            rol: this.data.role,
+            auditorIds: asignados,
+            excluirAuditoresDeLaAuditoria: true,
+          });
+        }
         this.alertService.showSuccessAlert(
           "Auditores del plan asignados correctamente.",
           "Guardado exitoso"

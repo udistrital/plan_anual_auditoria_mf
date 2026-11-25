@@ -122,6 +122,14 @@ export const environment = {
     BccAddresses: [] as string[],
   },
 
+  /**
+   * Desactivación rápida de las notificaciones del Plan de Mejoramiento que se disparan **por acción** (#959: NOT-003 apoyo
+   * vinculado, NOT-009 y NOT-010 cargue bloqueado/habilitado y NOT-011 calificación). Pueden generar muchos correos: con
+   * `false` no se envía ninguna de las cuatro. Solo aplica con `NOTIFICACIONES_HABILITADAS` en true; las demás
+   * notificaciones del plan dependen solo de ese interruptor general.
+   */
+  NOTIFICACIONES_POR_ACCION_HABILITADAS: true,
+
   VIGENCIAS: {
     TIPO_PARAMETRO_ID: 100,
   },

@@ -365,7 +365,11 @@ export class ModalRegistrarAccionComponent implements OnInit {
     elegidos.forEach((lider, dependenciaId) => {
       const guardado = guardados.get(dependenciaId);
       if (!guardado) {
-        responsablesNuevos.push({ dependencia_id: dependenciaId, dependencia_lider: lider });
+        responsablesNuevos.push({
+          dependencia_id: dependenciaId,
+          dependencia_lider: lider,
+          nombre: this.responsablesAgregados.find(r => r.id === dependenciaId)?.nombre,
+        });
       } else if (!!guardado.dependencia_lider !== lider) {
         responsablesActualizar.push({ _id: guardado._id, dependencia_lider: lider });
       }

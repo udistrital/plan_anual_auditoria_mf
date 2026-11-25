@@ -1,4 +1,5 @@
 import { EMPTY, NEVER, of, throwError } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { NotificacionesPlanMejoramientoService } from './notificaciones-plan-mejoramiento.service';
 
 const PLAN = 'plan-1';
@@ -13,7 +14,7 @@ const auditoria = {
   ],
 };
 
-function crear(opciones: { envio?: any; auditoriaFalla?: boolean } = {}) {
+function crear(opciones: { envio?: any; auditoriaFalla?: boolean; bitacora?: any[]; responsables?: any[] } = {}) {
   const planAuditoriaMid = {
     get: jest.fn((url: string): any => {
       if (url.startsWith('auditoria/')) return opciones.auditoriaFalla ? throwError(() => new Error('caído')) : of({ Data: auditoria });
@@ -22,7 +23,12 @@ function crear(opciones: { envio?: any; auditoriaFalla?: boolean } = {}) {
     }),
   };
   const planAuditoria = {
-    get: jest.fn(() => of({ Data: [{ auditor_id: 7 }] })),
+    get: jest.fn((url: string): any => {
+      if (url.startsWith('plan-mejoramiento/')) return of({ Data: { auditoria_id: AUDITORIA } });
+      if (url.startsWith('responsable-accion')) return of({ Data: opciones.responsables ?? [{ dependencia_id: 10 }] });
+      if (url.startsWith('notificacion')) return of({ Data: opciones.bitacora ?? [] });
+      return of({ Data: [{ auditor_id: 7 }] });
+    }),
     planilla: jest.fn(() =>
       of({ Data: [{ plan_mejoramiento_id: PLAN, ejecutores: [{ usuario_id: 20 }] }, { plan_mejoramiento_id: 'otro', ejecutores: [{ usuario_id: 99 }] }] }),
     ),
@@ -30,6 +36,7 @@ function crear(opciones: { envio?: any; auditoriaFalla?: boolean } = {}) {
   const terceros = {
     getAuthenticatedUserTerceroIdentification: jest.fn(() => of({ NombreCompleto: 'Ana Pérez' })),
     getTerceroById: jest.fn((id: number) => of({ UsuarioWSO2: `u${id}@udistrital.edu.co` })),
+    getCorreosDependencia: jest.fn((id: number) => of([`jefe-${id}@u.co`, `asist-${id}@u.co`])),
   };
   const notificaciones = {
     enviarNotificacionPlantilla: jest.fn((..._args: any[]) => opciones.envio ?? of({ Status: 200 })),
@@ -134,5 +141,152 @@ describe('NotificacionesPlanMejoramientoService', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('NotificacionesPlanMejoramientoService: Fase 5', () => {
+  const original = environment.NOTIFICACIONES_POR_ACCION_HABILITADAS;
+  beforeEach(() => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    jest.spyOn(console, 'debug').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    environment.NOTIFICACIONES_POR_ACCION_HABILITADAS = original;
+    jest.restoreAllMocks();
+  });
+  const llamada = (n: any) => (n.enviarNotificacionPlantilla.mock.calls as any[][])[0];
+
+  it('NOT-002 avisa solo a los auditores recién asignados que no estaban en la auditoría', async () => {
+    const { servicio, notificaciones } = crear();
+    // la auditoría ya tiene al auditor 7: queda fuera; el 8 es nuevo
+    await servicio.notificar({ evento: 'auditor_asignado', planId: PLAN, rol: 'AUDITOR_EXPERTO', auditorIds: [7, 8], excluirAuditoresDeLaAuditoria: true });
+    const [destinatarios, plantilla, variables] = llamada(notificaciones);
+    expect(destinatarios.ToAddresses).toEqual(['u8@udistrital.edu.co']);
+    expect(plantilla).toBe('SISIFO_PM_AUDITOR_ASIGNADO');
+    expect(variables).toEqual({ audit_code: 'OCI-019', audit_name: 'Auditoría de Contratación' });
+  });
+
+  it('si todos los auditores asignados ya estaban en la auditoría, no envía', async () => {
+    const { servicio, notificaciones } = crear();
+    await servicio.notificar({ evento: 'auditor_asignado', planId: PLAN, auditorIds: [7], excluirAuditoresDeLaAuditoria: true });
+    expect(notificaciones.enviarNotificacionPlantilla).not.toHaveBeenCalled();
+  });
+
+  it('el ejecutor asignado recibe el aviso y los demás ejecutores no', async () => {
+    const { servicio, notificaciones } = crear();
+    await servicio.notificar({ evento: 'ejecutor_asignado', planId: PLAN, ejecutorUsuarioIds: [20] });
+    const [destinatarios, plantilla, variables] = llamada(notificaciones);
+    expect(destinatarios.ToAddresses).toEqual(['u20@udistrital.edu.co']);
+    expect(plantilla).toBe('SISIFO_PM_EJECUTOR_ASIGNADO');
+    expect(variables['dependency_name']).toBe('Administración Ambiental');
+  });
+
+  it('NOT-004 va a los jefes y asistentes de la dependencia destino, consultados en Terceros', async () => {
+    const { servicio, notificaciones, terceros } = crear();
+    await servicio.notificar({ evento: 'hallazgo_remitido', planId: PLAN, dependenciaIds: [99], findingNumber: '2.1.3' });
+    const [destinatarios, plantilla, variables] = llamada(notificaciones);
+    expect(terceros.getCorreosDependencia).toHaveBeenCalledWith(99);
+    expect(destinatarios.ToAddresses).toEqual(['jefe-99@u.co', 'asist-99@u.co']);
+    expect(plantilla).toBe('SISIFO_PM_HALLAZGO_REMITIDO');
+    expect(variables).toEqual({ finding_number: '2.1.3', audit_code: 'OCI-019', audit_name: 'Auditoría de Contratación' });
+  });
+
+  it('una dependencia que ya viene en la auditoría usa esos correos y no consulta Terceros', async () => {
+    const { servicio, notificaciones, terceros } = crear();
+    await servicio.notificar({ evento: 'hallazgo_remitido', planId: PLAN, dependenciaIds: [10], findingNumber: '1.1' });
+    expect(terceros.getCorreosDependencia).not.toHaveBeenCalled();
+    expect(llamada(notificaciones)[0].ToAddresses).toEqual(['jefe@u.co', 'asist@u.co', 'dep@u.co']);
+  });
+
+  it('NOT-018 va a la dependencia, sus ejecutores y los auditores del plan, con las fechas', async () => {
+    const { servicio, notificaciones } = crear();
+    await servicio.notificar({
+      evento: 'inicio_plan_modificado',
+      planId: PLAN,
+      auditoriaId: AUDITORIA,
+      fechaAnterior: new Date('2026-12-01T12:00:00-05:00'),
+      fechaNueva: new Date('2026-12-03T12:00:00-05:00'),
+    });
+    const [destinatarios, plantilla, variables] = llamada(notificaciones);
+    expect(destinatarios.ToAddresses).toEqual(['jefe@u.co', 'asist@u.co', 'dep@u.co', 'u20@udistrital.edu.co', 'u1@udistrital.edu.co', 'u3@udistrital.edu.co']);
+    expect(plantilla).toBe('SISIFO_PM_INICIO_PLAN_MODIFICADO');
+    expect(variables['old_date']).toContain('diciembre de 2026');
+    expect(variables['new_date']).not.toBe(variables['old_date']);
+  });
+
+  it('sin auditoría informada la toma del plan', async () => {
+    const { servicio, planAuditoria, planAuditoriaMid } = crear();
+    await servicio.notificar({ evento: 'aprobacion_plan', planId: PLAN });
+    expect(planAuditoria.get).toHaveBeenCalledWith(`plan-mejoramiento/${PLAN}`);
+    expect(planAuditoriaMid.get).toHaveBeenCalledWith(`auditoria/${AUDITORIA}`);
+  });
+
+  describe('por acción (un interruptor rápido para las cuatro)', () => {
+    it('con NOTIFICACIONES_POR_ACCION_HABILITADAS en false las cuatro se apagan sin consultar nada', async () => {
+      environment.NOTIFICACIONES_POR_ACCION_HABILITADAS = false;
+      const { servicio, notificaciones, planAuditoriaMid, planAuditoria } = crear();
+      for (const evento of ['dependencia_apoyo', 'cargue_bloqueado', 'cargue_habilitado', 'calificacion_registrada'] as const) {
+        await servicio.notificar({ evento, planId: PLAN, accionId: 'acc-1', accionCode: '1', dependenciaIds: [10] });
+      }
+      expect(notificaciones.enviarNotificacionPlantilla).not.toHaveBeenCalled();
+      expect(planAuditoriaMid.get).not.toHaveBeenCalled();
+      expect(planAuditoria.get).not.toHaveBeenCalled();
+    });
+
+    it('el interruptor por acción no afecta a las demás notificaciones', async () => {
+      environment.NOTIFICACIONES_POR_ACCION_HABILITADAS = false;
+      const { servicio, notificaciones } = crear();
+      await servicio.notificar({ evento: 'aprobacion_plan', planId: PLAN, auditoriaId: AUDITORIA });
+      expect(notificaciones.enviarNotificacionPlantilla).toHaveBeenCalledTimes(1);
+    });
+
+    it('encendidas, NOT-009 va a las dependencias responsables de la acción y a sus ejecutores', async () => {
+      const { servicio, notificaciones, planAuditoria } = crear({ responsables: [{ dependencia_id: 10 }, { dependencia_id: 55 }] });
+      await servicio.notificar({ evento: 'cargue_bloqueado', planId: PLAN, accionId: 'acc-1', accionCode: '2.1.3-1', rol: 'AUDITOR' });
+      expect(planAuditoria.get).toHaveBeenCalledWith('responsable-accion?query=accion_mejora_id:acc-1,activo:true&limit=0');
+      const [destinatarios, plantilla, variables] = llamada(notificaciones);
+      expect(destinatarios.ToAddresses).toEqual(expect.arrayContaining(['jefe@u.co', 'jefe-55@u.co', 'u20@udistrital.edu.co']));
+      expect(plantilla).toBe('SISIFO_PM_CARGUE_BLOQUEADO');
+      expect(variables['accion_code']).toBe('2.1.3-1');
+    });
+
+    it('NOT-011 envía la calificación de la acción', async () => {
+      const { servicio, notificaciones } = crear();
+      await servicio.notificar({ evento: 'calificacion_registrada', planId: PLAN, accionId: 'acc-1', accionCode: '3', calificacion: 85 });
+      const [, plantilla, variables] = llamada(notificaciones);
+      expect(plantilla).toBe('SISIFO_PM_CALIFICACION_REGISTRADA');
+      expect(variables).toEqual({ accion_code: '3', compliance_percentage: '85', audit_code: 'OCI-019', audit_name: 'Auditoría de Contratación' });
+    });
+
+    it('NOT-003 va solo a la dependencia de apoyo vinculada, con su nombre', async () => {
+      const { servicio, notificaciones } = crear();
+      await servicio.notificar({
+        evento: 'dependencia_apoyo', planId: PLAN, dependenciaIds: [77], accionCode: '2', findingNumber: '1.1', supportDependencyName: 'Oficina de Planeación',
+      });
+      const [destinatarios, , variables] = llamada(notificaciones);
+      expect(destinatarios.ToAddresses).toEqual(['jefe-77@u.co', 'asist-77@u.co']);
+      expect(variables['support_dependency_name']).toBe('Oficina de Planeación');
+      expect(variables['accion_code']).toBe('2');
+      expect(variables['finding_number']).toBe('1.1');
+    });
+
+    it('no repite el mismo día la misma notificación para los mismos destinatarios', async () => {
+      const hoy = new Date().toISOString();
+      const bitacora = [{ fecha_envio: hoy, metadato: { tipo_notificacion: 'plan_mejoramiento_cargue_habilitado', destinatarios_to: ['U20@udistrital.edu.co', 'dep@u.co', 'asist@u.co', 'jefe@u.co'] } }];
+      const { servicio, notificaciones } = crear({ bitacora });
+      await servicio.notificar({ evento: 'cargue_habilitado', planId: PLAN, accionId: 'acc-1', accionCode: '1' });
+      expect(notificaciones.enviarNotificacionPlantilla).not.toHaveBeenCalled();
+    });
+
+    it('sí envía si la anterior fue de otro día o de otros destinatarios', async () => {
+      const ayer = new Date(Date.now() - 36 * 3600 * 1000).toISOString();
+      const bitacora = [
+        { fecha_envio: ayer, metadato: { tipo_notificacion: 'plan_mejoramiento_cargue_habilitado', destinatarios_to: ['jefe@u.co', 'asist@u.co', 'dep@u.co', 'u20@udistrital.edu.co'] } },
+        { fecha_envio: new Date().toISOString(), metadato: { tipo_notificacion: 'plan_mejoramiento_cargue_habilitado', destinatarios_to: ['otra@u.co'] } },
+      ];
+      const { servicio, notificaciones } = crear({ bitacora });
+      await servicio.notificar({ evento: 'cargue_habilitado', planId: PLAN, accionId: 'acc-1', accionCode: '1' });
+      expect(notificaciones.enviarNotificacionPlantilla).toHaveBeenCalledTimes(1);
+    });
   });
 });

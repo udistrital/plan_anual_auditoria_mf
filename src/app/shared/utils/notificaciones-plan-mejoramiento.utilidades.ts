@@ -13,13 +13,25 @@ export type EventoNotificacionPlan =
   | 'aprobacion_informe_final' // NOT-001
   | 'envio_plan_revision' // NOT-006
   | 'rechazo_plan' // NOT-007
-  | 'aprobacion_plan'; // NOT-008
+  | 'aprobacion_plan' // NOT-008
+  | 'auditor_asignado' // NOT-002
+  | 'ejecutor_asignado' // propuesta fuera del catálogo
+  | 'hallazgo_remitido' // NOT-004
+  | 'inicio_plan_modificado' // NOT-018 (propuesta fuera del catálogo)
+  | 'dependencia_apoyo' // NOT-003 (por acción)
+  | 'cargue_bloqueado' // NOT-009 (por acción)
+  | 'cargue_habilitado' // NOT-010 (por acción)
+  | 'calificacion_registrada'; // NOT-011 (por acción)
+// NOT-005 (rechazo de remisión) no se implementa: no existe la pantalla; solo está su plantilla.
 
 /** Quién recibe cada evento. */
 export interface AudienciaNotificacion {
-  /** Jefe(s), asistente(s) y correo de la(s) dependencia(s) auditada(s). */
-  dependencias: boolean;
-  /** Ejecutores asignados al plan por la dependencia. */
+  /**
+   * Jefe(s), asistente(s) y correo de la(s) dependencia(s). `true`: las auditadas; `'accion'`: las responsables de la
+   * acción (líder y apoyo). La entrada puede acotarlas a unas dependencias concretas.
+   */
+  dependencias: boolean | 'accion';
+  /** Ejecutores asignados al plan (de las dependencias que correspondan); la entrada puede acotarlos a unos usuarios. */
   ejecutores: boolean;
   /** `auditoria`: auditores asignados a la auditoría (aún no hay auditores del plan); `plan`: auditores del plan. */
   auditores: 'auditoria' | 'plan' | false;
@@ -31,6 +43,17 @@ export interface ContextoPlantillaPlan {
   auditCode: string;
   auditName: string;
   dependencyName: string;
+  /** Número de la acción (`no_accion`; antes de la aprobación, su posición en el hallazgo). */
+  accionCode: string;
+  /** Número del hallazgo (índice que se ve en la tabla del plan). */
+  findingNumber: string;
+  /** Nombre de la dependencia de apoyo vinculada. */
+  supportDependencyName: string;
+  /** Calificación de la acción (0 a 100). */
+  compliancePercentage: string;
+  /** Fecha de inicio del plan antes y después del cambio, ya formateadas. */
+  oldDate: string;
+  newDate: string;
   /** Quien ejecuta la acción (auditor); si Terceros no lo identifica, su rol. */
   auditorName: string;
   reviewComments: string;
@@ -44,6 +67,12 @@ export interface DefinicionNotificacionPlan {
   /** Valor guardado en la bitácora `notificacion` (`metadato.tipo_notificacion`). */
   tipoNotificacion: string;
   audiencia: AudienciaNotificacion;
+  /**
+   * Notificaciones que se disparan por acción y pueden salir muchas veces: las apaga de golpe
+   * `NOTIFICACIONES_POR_ACCION_HABILITADAS` y, si ese mismo plan ya recibió hoy la misma notificación para los mismos
+   * destinatarios, no se vuelve a enviar.
+   */
+  porAccion?: boolean;
   /** Variables de la plantilla, con los nombres del catálogo del analista. */
   variables: (contexto: ContextoPlantillaPlan) => Record<string, string>;
 }
@@ -94,6 +123,72 @@ export const NOTIFICACIONES_PLAN: Record<EventoNotificacionPlan, DefinicionNotif
       audit_name: c.auditName,
       auditor_name: c.auditorName,
     }),
+  },
+  // NOT-002
+  auditor_asignado: {
+    plantilla: 'SISIFO_PM_AUDITOR_ASIGNADO',
+    tipoNotificacion: 'plan_mejoramiento_auditor_asignado',
+    audiencia: { dependencias: false, ejecutores: false, auditores: 'plan' },
+    variables: (c) => ({ audit_code: c.auditCode, audit_name: c.auditName }),
+  },
+  // Ejecutor asignado a un plan (propuesta fuera del catálogo)
+  ejecutor_asignado: {
+    plantilla: 'SISIFO_PM_EJECUTOR_ASIGNADO',
+    tipoNotificacion: 'plan_mejoramiento_ejecutor_asignado',
+    audiencia: { dependencias: false, ejecutores: true, auditores: false },
+    variables: (c) => ({ audit_code: c.auditCode, audit_name: c.auditName, dependency_name: c.dependencyName }),
+  },
+  // NOT-004
+  hallazgo_remitido: {
+    plantilla: 'SISIFO_PM_HALLAZGO_REMITIDO',
+    tipoNotificacion: 'plan_mejoramiento_hallazgo_remitido',
+    audiencia: { dependencias: true, ejecutores: false, auditores: false },
+    variables: (c) => ({ finding_number: c.findingNumber, audit_code: c.auditCode, audit_name: c.auditName }),
+  },
+  // NOT-018 (propuesta fuera del catálogo)
+  inicio_plan_modificado: {
+    plantilla: 'SISIFO_PM_INICIO_PLAN_MODIFICADO',
+    tipoNotificacion: 'plan_mejoramiento_inicio_modificado',
+    audiencia: { dependencias: true, ejecutores: true, auditores: 'plan' },
+    variables: (c) => ({ audit_code: c.auditCode, audit_name: c.auditName, old_date: c.oldDate, new_date: c.newDate }),
+  },
+  // NOT-003 (por acción)
+  dependencia_apoyo: {
+    plantilla: 'SISIFO_PM_DEPENDENCIA_APOYO',
+    tipoNotificacion: 'plan_mejoramiento_dependencia_apoyo',
+    audiencia: { dependencias: true, ejecutores: false, auditores: false },
+    porAccion: true,
+    variables: (c) => ({
+      support_dependency_name: c.supportDependencyName,
+      accion_code: c.accionCode,
+      finding_number: c.findingNumber,
+      audit_code: c.auditCode,
+      audit_name: c.auditName,
+    }),
+  },
+  // NOT-009 (por acción)
+  cargue_bloqueado: {
+    plantilla: 'SISIFO_PM_CARGUE_BLOQUEADO',
+    tipoNotificacion: 'plan_mejoramiento_cargue_bloqueado',
+    audiencia: { dependencias: 'accion', ejecutores: true, auditores: false },
+    porAccion: true,
+    variables: (c) => ({ accion_code: c.accionCode, auditor_name: c.auditorName, audit_code: c.auditCode, audit_name: c.auditName }),
+  },
+  // NOT-010 (por acción)
+  cargue_habilitado: {
+    plantilla: 'SISIFO_PM_CARGUE_HABILITADO',
+    tipoNotificacion: 'plan_mejoramiento_cargue_habilitado',
+    audiencia: { dependencias: 'accion', ejecutores: true, auditores: false },
+    porAccion: true,
+    variables: (c) => ({ accion_code: c.accionCode, auditor_name: c.auditorName, audit_code: c.auditCode, audit_name: c.auditName }),
+  },
+  // NOT-011 (por acción)
+  calificacion_registrada: {
+    plantilla: 'SISIFO_PM_CALIFICACION_REGISTRADA',
+    tipoNotificacion: 'plan_mejoramiento_calificacion_registrada',
+    audiencia: { dependencias: 'accion', ejecutores: true, auditores: false },
+    porAccion: true,
+    variables: (c) => ({ accion_code: c.accionCode, compliance_percentage: c.compliancePercentage, audit_code: c.auditCode, audit_name: c.auditName }),
   },
 };
 
@@ -149,4 +244,18 @@ export function etiquetaRolRemitente(rol: string | null | undefined): string {
   if (rol === environment.ROL.AUDITOR) return 'Auditor (a)';
   if (rol === environment.ROL.JEFE_DEPENDENCIA || rol === environment.ROL.ASISTENTE_DEPENDENCIA) return 'Dependencia Auditada';
   return rolRemitentePorRol[rol] ?? 'Dependencia Auditada';
+}
+
+/** ¿Las dos fechas caen el mismo día calendario de Bogotá? */
+export function mismoDiaBogota(a: Date, b: Date): boolean {
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return false;
+  return formatearFechaBogota(a) === formatearFechaBogota(b);
+}
+
+/** ¿Las dos listas tienen los mismos correos, sin importar el orden ni las mayúsculas? */
+export function mismosCorreos(a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean {
+  const normalizar = (lista: ReadonlyArray<string>) => unirCorreos(lista).map((c) => c.toLowerCase()).sort();
+  const x = normalizar(a);
+  const y = normalizar(b);
+  return x.length === y.length && x.every((correo, i) => correo === y[i]);
 }

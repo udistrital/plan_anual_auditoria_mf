@@ -270,6 +270,15 @@ export class VerPlanComponent implements OnInit {
           })
           .subscribe({
             next: () => {
+              // NOT-018: aviso del cambio de inicio a la dependencia, sus ejecutores y los auditores (inactivo con NOTIFICACIONES_HABILITADAS en false)
+              void this.notificacionesPlan.notificar({
+                evento: 'inicio_plan_modificado',
+                planId: this.planMejoramientoId,
+                auditoriaId: this.auditoriaId,
+                rol: this.role,
+                fechaAnterior: this.fechaInicioPlan ?? undefined,
+                fechaNueva: nueva,
+              });
               this.fechaInicioPlan = nueva.toISOString();
               this.alertService.showSuccessAlert('La fecha de inicio del plan se actualizó.', 'Guardado');
             },

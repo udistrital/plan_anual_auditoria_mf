@@ -13,6 +13,8 @@ import {
   etiquetaRolRemitente,
   EventoNotificacionPlan,
   formatearFechaBogota,
+  mismoDiaBogota,
+  mismosCorreos,
   nombresDeDependencias,
   NOTIFICACIONES_PLAN,
   REFERENCIA_TIPO_PLAN_MEJORAMIENTO,
@@ -26,13 +28,38 @@ export interface EntradaNotificacionPlan {
   evento: EventoNotificacionPlan;
   /** Plan de mejoramiento al que corresponde el evento (referencia de la bitácora). */
   planId: string;
-  auditoriaId: string;
+  /** Si no se conoce, se toma del plan. */
+  auditoriaId?: string;
   /** Rol de quien ejecuta la acción (`environment.ROL.*`); sirve de nombre si Terceros no lo identifica. */
   rol?: string | null;
+
+  // ── Destinatarios acotados (reemplazan a los de la audiencia del evento) ──
+  /** Solo estas dependencias (p. ej. la de apoyo vinculada o la destino de una remisión). */
+  dependenciaIds?: number[];
+  /** Solo estos auditores (ids de tercero). */
+  auditorIds?: number[];
+  /** `auditor_asignado`: no avisar a quienes ya están asignados a la auditoría. */
+  excluirAuditoresDeLaAuditoria?: boolean;
+  /** Solo estos ejecutores (ids de tercero). */
+  ejecutorUsuarioIds?: number[];
+  /** Eventos por acción: acción de la que se toman las dependencias responsables. */
+  accionId?: string;
+
+  // ── Datos del mensaje ──
   /** `rechazo_plan`: observaciones del auditor. */
   observaciones?: string;
   /** `aprobacion_informe_final`: fecha límite de formulación del plan. */
   fechaLimite?: Date;
+  /** Eventos por acción: número de la acción y del hallazgo. */
+  accionCode?: string;
+  findingNumber?: string;
+  /** `dependencia_apoyo`: nombre de la dependencia vinculada. */
+  supportDependencyName?: string;
+  /** `calificacion_registrada`: calificación de la acción (0 a 100). */
+  calificacion?: number;
+  /** `inicio_plan_modificado`: inicio del plan antes y después. */
+  fechaAnterior?: Date | string;
+  fechaNueva?: Date | string;
 }
 
 /**
@@ -40,8 +67,9 @@ export interface EntradaNotificacionPlan {
  * fue exitoso y nunca interrumpe el flujo: cualquier error se registra con `console.warn`.
  *
  * Cada evento usa su plantilla propia de SES (`SISIFO_PM_*`), definida con sus variables en `NOTIFICACIONES_PLAN`.
- * Usa el interruptor `NOTIFICACIONES_HABILITADAS` de `NotificacionesService`: apagado, no envía nada y
- * muestra el payload en consola, igual que las demás notificaciones del MF.
+ * Manda el interruptor general `NOTIFICACIONES_HABILITADAS` (de `NotificacionesService`: apagado no envía nada y deja
+ * el payload en consola). Solo las que se disparan por acción tienen además `NOTIFICACIONES_POR_ACCION_HABILITADAS`
+ * para apagarlas rápido, porque pueden generar muchos correos.
  */
 @Injectable({ providedIn: 'root' })
 export class NotificacionesPlanMejoramientoService {
@@ -62,21 +90,30 @@ export class NotificacionesPlanMejoramientoService {
   }
 
   private async enviar(entrada: EntradaNotificacionPlan): Promise<void> {
-    const { evento, planId, auditoriaId } = entrada;
+    const { evento, planId } = entrada;
     const definicion = NOTIFICACIONES_PLAN[evento];
+    if (definicion.porAccion && !environment.NOTIFICACIONES_POR_ACCION_HABILITADAS) {
+      console.debug(`[Notificaciones plan de mejoramiento] «${evento}» es por acción y está desactivada (NOTIFICACIONES_POR_ACCION_HABILITADAS): no se envía.`);
+      return;
+    }
     const audiencia = definicion.audiencia;
 
+    const auditoriaId = entrada.auditoriaId ?? (await this.auditoriaDelPlan(planId));
     const [auditoriaRes, remitente]: [any, any] = await Promise.all([
       firstValueFrom(this.planAuditoriaMid.get(`auditoria/${auditoriaId}`)),
       // El nombre de quien envía es accesorio: si Terceros tarda, se usa el rol y el correo sale igual
       firstValueFrom(this.tercerosService.getAuthenticatedUserTerceroIdentification().pipe(timeout(TIEMPO_MAXIMO_REMITENTE_MS))).catch(() => null),
     ]);
     const auditoria = auditoriaRes?.Data;
+    const datosDependencias: any[] = auditoria?.datos_dependencias ?? [];
+
+    // Dependencias a las que va el evento: las acotadas, las de la acción o todas las auditadas
+    const idsDependencias = await this.dependenciasDestino(entrada, audiencia.dependencias, datosDependencias);
 
     const [correosDependencia, correosEjecutores, correosAuditores] = await Promise.all([
-      audiencia.dependencias ? correosDeDependencias(auditoria?.datos_dependencias) : [],
-      audiencia.ejecutores ? this.correosEjecutores(planId, auditoria?.datos_dependencias) : [],
-      audiencia.auditores ? this.correosAuditores(audiencia.auditores, planId, auditoriaId) : [],
+      audiencia.dependencias ? this.correosDeDependenciasPorId(idsDependencias, datosDependencias, !entrada.dependenciaIds && audiencia.dependencias === true) : [],
+      audiencia.ejecutores ? this.correosEjecutores(entrada, idsDependencias, datosDependencias) : [],
+      audiencia.auditores || entrada.auditorIds ? this.correosAuditores(entrada, audiencia.auditores || 'plan', auditoriaId) : [],
     ]);
 
     const fijos = environment.NOTIFICACION_PLAN_MEJORAMIENTO_DESTINATARIOS;
@@ -90,14 +127,25 @@ export class NotificacionesPlanMejoramientoService {
       return;
     }
 
+    if (definicion.porAccion && (await this.yaSalioHoy(planId, definicion.tipoNotificacion, destinatarios.ToAddresses))) {
+      console.debug(`[Notificaciones plan de mejoramiento] «${evento}» ya salió hoy para estos destinatarios: no se repite.`);
+      return;
+    }
+
     const contexto: ContextoPlantillaPlan = {
       auditCode: codigoAuditoria(auditoria),
       auditName: auditoria?.titulo ?? '',
-      dependencyName: nombresDeDependencias(auditoria?.datos_dependencias),
+      dependencyName: nombresDeDependencias(datosDependencias),
+      accionCode: entrada.accionCode ?? '',
+      findingNumber: entrada.findingNumber ?? '',
+      supportDependencyName: entrada.supportDependencyName ?? '',
+      compliancePercentage: entrada.calificacion != null ? String(entrada.calificacion) : '',
+      oldDate: this.fechaLarga(entrada.fechaAnterior),
+      newDate: this.fechaLarga(entrada.fechaNueva),
       auditorName: remitente?.NombreCompleto ?? etiquetaRolRemitente(entrada.rol),
       reviewComments: entrada.observaciones ?? '',
       businessDays: String(environment.DIAS_FORMULACION_PLAN),
-      dueDate: entrada.fechaLimite ? formatearFechaBogota(entrada.fechaLimite, true) : '',
+      dueDate: this.fechaLarga(entrada.fechaLimite),
     };
     const variables = definicion.variables(contexto);
 
@@ -111,31 +159,85 @@ export class NotificacionesPlanMejoramientoService {
     }
   }
 
-  /** Correos de los auditores: del plan, o de la auditoría cuando el plan aún no tiene auditores. */
-  private async correosAuditores(fuente: 'auditoria' | 'plan', planId: string, auditoriaId: string): Promise<string[]> {
-    const respuesta: any =
-      fuente === 'plan'
-        ? await firstValueFrom(
-            this.planAuditoriaMid.get(`plan-mejoramiento-auditor?query=plan_mejoramiento_id:${planId},activo:true&limit=0`),
-          )
-        : await firstValueFrom(
-            this.planAuditoria.get(`auditor?query=auditoria_id:${auditoriaId},asignado:true,activo:true&limit=0`),
-          );
-    const ids = (respuesta?.Data ?? []).filter((a: any) => a?.asignado !== false).map((a: any) => a.auditor_id);
+  private fechaLarga(fecha: Date | string | undefined): string {
+    return fecha ? formatearFechaBogota(new Date(fecha), true) : '';
+  }
+
+  private async auditoriaDelPlan(planId: string): Promise<string> {
+    const plan: any = await firstValueFrom(this.planAuditoria.get(`plan-mejoramiento/${planId}`));
+    return plan?.Data?.auditoria_id;
+  }
+
+  /** Ids de las dependencias a las que va el evento (vacío cuando solo importan las auditadas por defecto). */
+  private async dependenciasDestino(
+    entrada: EntradaNotificacionPlan,
+    modo: boolean | 'accion',
+    datosDependencias: any[],
+  ): Promise<number[]> {
+    if (entrada.dependenciaIds?.length) return [...new Set(entrada.dependenciaIds.map(Number))];
+    if (modo === 'accion' && entrada.accionId) {
+      const res: any = await firstValueFrom(
+        this.planAuditoria.get(`responsable-accion?query=accion_mejora_id:${entrada.accionId},activo:true&limit=0`),
+      ).catch(() => null);
+      return [...new Set<number>((res?.Data ?? []).map((r: any) => Number(r?.dependencia_id)).filter(Boolean))];
+    }
+    return [...new Set(datosDependencias.map((d) => Number(d?.dependencia_id)).filter(Boolean))];
+  }
+
+  /**
+   * Correos de jefes y asistentes. Las dependencias que ya vienen en los datos de la auditoría usan esos correos
+   * (incluido el de la dependencia y el complementario); las demás se consultan en Terceros por dependencia y cargo.
+   */
+  private async correosDeDependenciasPorId(ids: number[], datosDependencias: any[], todasLasAuditadas: boolean): Promise<string[]> {
+    if (todasLasAuditadas) return correosDeDependencias(datosDependencias);
+    const listas = await Promise.all(
+      ids.map(async (id) => {
+        const conocida = datosDependencias.filter((d) => Number(d?.dependencia_id) === id);
+        if (conocida.length) return correosDeDependencias(conocida);
+        return firstValueFrom(this.tercerosService.getCorreosDependencia(id)).catch(() => [] as string[]);
+      }),
+    );
+    return unirCorreos(...listas);
+  }
+
+  /** Correos de los auditores: los acotados, los del plan, o los de la auditoría cuando el plan aún no tiene auditores. */
+  private async correosAuditores(entrada: EntradaNotificacionPlan, fuente: 'auditoria' | 'plan', auditoriaId: string): Promise<string[]> {
+    let ids: number[];
+    if (entrada.auditorIds) {
+      ids = entrada.auditorIds;
+    } else {
+      const respuesta: any =
+        fuente === 'plan'
+          ? await firstValueFrom(
+              this.planAuditoriaMid.get(`plan-mejoramiento-auditor?query=plan_mejoramiento_id:${entrada.planId},activo:true&limit=0`),
+            )
+          : await firstValueFrom(
+              this.planAuditoria.get(`auditor?query=auditoria_id:${auditoriaId},asignado:true,activo:true&limit=0`),
+            );
+      ids = (respuesta?.Data ?? []).filter((a: any) => a?.asignado !== false).map((a: any) => a.auditor_id);
+    }
+    if (entrada.excluirAuditoresDeLaAuditoria) {
+      const deLaAuditoria: any = await firstValueFrom(
+        this.planAuditoria.get(`auditor?query=auditoria_id:${auditoriaId},asignado:true,activo:true&limit=0`),
+      ).catch(() => null);
+      const yaAsignados = new Set<number>((deLaAuditoria?.Data ?? []).map((a: any) => Number(a?.auditor_id)));
+      ids = ids.filter((id) => !yaAsignados.has(Number(id)));
+    }
     return this.correosDeTerceros(ids);
   }
 
-  /** Correos de los ejecutores que cada dependencia auditada asignó a este plan. */
-  private async correosEjecutores(planId: string, datosDependencias: any[] | undefined): Promise<string[]> {
-    const idsDependencias = [...new Set((datosDependencias ?? []).map((d) => Number(d?.dependencia_id)).filter(Boolean))];
+  /** Correos de los ejecutores: los acotados o los que las dependencias asignaron a este plan. */
+  private async correosEjecutores(entrada: EntradaNotificacionPlan, idsDependencias: number[], datosDependencias: any[]): Promise<string[]> {
+    if (entrada.ejecutorUsuarioIds) return this.correosDeTerceros(entrada.ejecutorUsuarioIds);
+    const dependencias = idsDependencias.length ? idsDependencias : datosDependencias.map((d) => Number(d?.dependencia_id)).filter(Boolean);
     const porDependencia = await Promise.all(
-      idsDependencias.map((dependenciaId) =>
+      [...new Set(dependencias)].map((dependenciaId) =>
         firstValueFrom(this.planAuditoria.planilla(`ejecutor-dependencia/dependencia/${dependenciaId}/planes`)).catch(() => null),
       ),
     );
     const usuarios = porDependencia.flatMap((res: any) =>
       ((res?.Data ?? []) as any[])
-        .filter((plan) => plan?.plan_mejoramiento_id === planId)
+        .filter((plan) => plan?.plan_mejoramiento_id === entrada.planId)
         .flatMap((plan) => (plan?.ejecutores ?? []) as any[])
         .map((ejecutor) => ejecutor?.usuario_id),
     );
@@ -148,6 +250,20 @@ export class NotificacionesPlanMejoramientoService {
       unicos.map((id) => firstValueFrom(this.tercerosService.getTerceroById(id)).catch(() => null)),
     );
     return unirCorreos(terceros.map((t: any) => t?.UsuarioWSO2));
+  }
+
+  /** ¿Ya hay en la bitácora de este plan una notificación igual (mismo tipo y mismos destinatarios) de hoy? */
+  private async yaSalioHoy(planId: string, tipoNotificacion: string, destinatarios: string[]): Promise<boolean> {
+    const res: any = await firstValueFrom(
+      this.planAuditoria.get(`notificacion?query=referencia_id:${planId}&sortby=fecha_envio&order=desc&limit=50`),
+    ).catch(() => null);
+    const hoy = new Date();
+    return ((res?.Data ?? []) as any[]).some(
+      (n) =>
+        n?.metadato?.tipo_notificacion === tipoNotificacion &&
+        mismoDiaBogota(new Date(n?.fecha_envio), hoy) &&
+        mismosCorreos(n?.metadato?.destinatarios_to ?? [], destinatarios),
+    );
   }
 
   private registrar(
