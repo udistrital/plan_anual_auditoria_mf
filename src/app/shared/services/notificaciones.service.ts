@@ -121,9 +121,11 @@ export class NotificacionesService {
   private readonly notificacionesHabilitadas: boolean = environment['NOTIFICACIONES_HABILITADAS'] ?? true;
   /** Sender email address used for notifications */
   /** Con correos aquí, todo envío va solo a ellos (ver `NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA` en `environment`). */
-  private readonly destinatariosDePrueba: string[] = (environment['NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA'] ?? []).filter(
-    (c: string) => typeof c === 'string' && c.includes('@')
-  );
+  private readonly configuradosDePrueba: unknown[] = environment['NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA'] ?? [];
+
+  private readonly destinatariosDePrueba: string[] = this.configuradosDePrueba.filter(
+    (c): c is string => typeof c === 'string' && c.trim().includes('@')
+  ).map((c) => c.trim());
 
   private readonly remitenteEmail: string = environment['ORIGEN_CORREO_NOTIFICACIONES'];
 
@@ -251,6 +253,11 @@ export class NotificacionesService {
    * ningún tercero reciba nada (los datos de la plantilla no cambian).
    */
   private enviarCuerpo(cuerpo: CuerpoTemplatedEmail): Observable<any> {
+    // Falla cerrado: si se configuró algo pero ningún valor es un correo, no se envía (jamás a los destinatarios reales)
+    if (this.configuradosDePrueba.length > 0 && this.destinatariosDePrueba.length === 0) {
+      console.error('[Notificaciones] NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA no tiene ningún correo válido: no se envía.');
+      return new Observable(o => o.complete());
+    }
     if (this.destinatariosDePrueba.length > 0) {
       cuerpo.Destinations[0].Destination = { ToAddresses: [...this.destinatariosDePrueba], CcAddresses: [], BccAddresses: [] };
     }

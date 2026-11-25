@@ -32,9 +32,29 @@ describe('NotificacionesService · destinatarios de prueba', () => {
     expect(destino.ReplacementTemplateData).toEqual({ a: '1' });
   });
 
-  it('ignora valores que no son correos y, si no queda ninguno, no cambia los destinatarios', () => {
+  it('ignora los valores que no son correos y usa solo los válidos', () => {
+    const { servicio, mid } = crear(['', 'sin-arroba', ' buzon@yopmail.com ']);
+    servicio.enviarNotificacionPlantilla(reales, 'SISIFO_PM_X', {}).subscribe();
+    expect((mid.post.mock.calls as any[][])[0][1].Destinations[0].Destination.ToAddresses).toEqual(['buzon@yopmail.com']);
+  });
+
+  it.each(['enviarNotificacionSolicitud', 'enviarNotificacionRechazo', 'enviarNotificacionCartaRepresentacion'] as const)(
+    '%s (notificaciones de Programación, Planeación y Ejecución) también sale solo a los correos de prueba',
+    (metodo) => {
+      const { servicio, mid } = crear(['uno@yopmail.com', 'dos@yopmail.com']);
+      (servicio as any)[metodo](reales, {}).subscribe();
+      expect(mid.post).toHaveBeenCalledTimes(1);
+      expect((mid.post.mock.calls as any[][])[0][1].Destinations[0].Destination).toEqual({
+        ToAddresses: ['uno@yopmail.com', 'dos@yopmail.com'],
+        CcAddresses: [],
+        BccAddresses: [],
+      });
+    },
+  );
+
+  it('si se configuró algo pero ningún valor es un correo, NO envía (nunca a los destinatarios reales)', () => {
     const { servicio, mid } = crear(['', 'sin-arroba']);
     servicio.enviarNotificacionPlantilla(reales, 'SISIFO_PM_X', {}).subscribe();
-    expect((mid.post.mock.calls as any[][])[0][1].Destinations[0].Destination).toEqual(reales);
+    expect(mid.post).not.toHaveBeenCalled();
   });
 });
