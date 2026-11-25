@@ -1,17 +1,18 @@
 // spec: e2e/specs/mejoras-plan-mejoramiento-959.plan.md
 import { test, expect } from '../../core/fixtures';
 import { FormularPlanPage } from '../../pages/formular-plan.page';
+import { capturarCorreosSimulados, destinatariosEsperados } from './correos';
 import { AUDITORIA_FORMULACION, GET_PLAN, planEnCreando } from './formulacion';
 
 const CORREO_EJECUTOR = 'ejecutor.simulado@udistrital.edu.co';
 
 /**
  * Notificación «ejecutor asignado a un plan» (#959, Fase 5): al asignar un ejecutor desde Registrar plan se arma el correo
- * para ese ejecutor y, con `NOTIFICACIONES_HABILITADAS: false`, no sale nada: el payload queda en la consola. El panel de
- * ejecutores, la escritura y las consultas de la notificación se simulan a nivel de página (@simulado): no se escribe en el ambiente.
+ * para ese ejecutor. El correo se intercepta en la página (no sale nada) y se lee su payload. El panel de ejecutores, la
+ * escritura y las consultas de la notificación se simulan a nivel de página (@simulado): no se escribe en el ambiente.
  */
 test(
-  'asignar un ejecutor al plan arma la notificación para ese ejecutor y no envía correo (deshabilitadas)',
+  'asignar un ejecutor al plan arma la notificación para ese ejecutor y no envía correo (correo interceptado)',
   { tag: ['@plan-mejoramiento', '@jefe-dependencia', '@lectura', '@simulado'] },
   async ({ page, escriturasBloqueadas, simularGet }, testInfo) => {
     await simularGet(GET_PLAN, planEnCreando);
@@ -52,11 +53,7 @@ test(
       await crudo(route, { Id: 99, NombreCompleto: 'Jefe de dependencia simulado' });
     });
 
-    const payloads: any[] = [];
-    page.on('console', async (mensaje) => {
-      if (!mensaje.text().includes('DESHABILITADAS - enviarNotificacionPlantilla')) return;
-      payloads.push(await mensaje.args()[1]?.jsonValue().catch(() => null));
-    });
+    const payloads = await capturarCorreosSimulados(page); // el correo se intercepta en la página: no sale nada
 
     const plan = new FormularPlanPage(page);
     await test.step('abre Registrar plan de un plan en Creando (simulado)', () => plan.abrir(AUDITORIA_FORMULACION));
@@ -76,18 +73,18 @@ test(
       await expect.poll(() => asignacion?.ejecutor_dependencia_id).toBe('ed-simulado');
     });
 
-    await test.step('con las notificaciones deshabilitadas queda el payload en la consola, sin enviar correo', async () => {
+    await test.step('el MF arma el correo y se intercepta en la página, sin enviarlo', async () => {
       await expect.poll(() => payloads.length, { timeout: 30_000 }).toBeGreaterThan(0);
       const cuerpo = payloads[0];
       const destino = cuerpo.Destinations[0];
       expect(cuerpo.Template).toBe('SISIFO_PM_EJECUTOR_ASIGNADO');
-      expect(destino.Destination.ToAddresses).toEqual([CORREO_EJECUTOR]);
+      expect(destino.Destination.ToAddresses).toEqual(destinatariosEsperados([CORREO_EJECUTOR]));
       expect(destino.ReplacementTemplateData).toEqual({
         audit_code: 'OCI-SIM-019',
         audit_name: 'Auditoría simulada',
         dependency_name: 'Dependencia simulada',
       });
-      await testInfo.attach('payload de la notificación del ejecutor asignado (consola)', { body: JSON.stringify(cuerpo, null, 2), contentType: 'application/json' });
+      await testInfo.attach('payload de la notificación del ejecutor asignado (interceptado)', { body: JSON.stringify(cuerpo, null, 2), contentType: 'application/json' });
       await expect(page.locator('.swal2-popup')).toBeVisible();
       await page.waitForTimeout(700); // termina la animación del aviso
       await page.screenshot({ path: testInfo.outputPath('ejecutor-asignado.png') });

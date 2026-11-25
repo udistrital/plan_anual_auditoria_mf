@@ -1,17 +1,18 @@
 // spec: e2e/specs/mejoras-plan-mejoramiento-959.plan.md
 import { test, expect } from '../../core/fixtures';
 import { FormularPlanPage } from '../../pages/formular-plan.page';
+import { capturarCorreosSimulados, destinatariosEsperados } from './correos';
 import { AUDITORIA_FORMULACION, GET_PLAN, planEnCreando } from './formulacion';
 
 const AUDITOR_SIMULADO = 'auditor.simulado@udistrital.edu.co';
 
 /**
- * NOT-006 (#959): al enviar el plan a revisión se arma el correo para los auditores del plan. Con
- * `NOTIFICACIONES_HABILITADAS: false` no sale ningún correo: el payload queda en la consola. Las escrituras, los
- * auditores y las consultas de quien envía se simulan a nivel de página (@simulado): no se escribe nada en el ambiente.
+ * NOT-006 (#959): al enviar el plan a revisión se arma el correo para los auditores del plan. El correo se intercepta en la
+ * página (no sale nada) y se lee su payload. Las escrituras, los auditores y las consultas de quien envía se simulan a nivel
+ * de página (@simulado): no se escribe nada en el ambiente. El envío real está en `ciclo-plan-mejoramiento.spec.ts`.
  */
 test(
-  'enviar el plan a revisión arma la notificación para los auditores y no envía correo (deshabilitadas)',
+  'enviar el plan a revisión arma la notificación para los auditores y no envía correo (correo interceptado)',
   { tag: ['@plan-mejoramiento', '@jefe-dependencia', '@lectura', '@simulado'] },
   async ({ page, escriturasBloqueadas, simularGet }, testInfo) => {
     await simularGet(GET_PLAN, planEnCreando);
@@ -45,11 +46,7 @@ test(
       await crudo(route, { Id: 99, NombreCompleto: 'Jefe de dependencia simulado' });
     });
 
-    const payloads: any[] = [];
-    page.on('console', async (mensaje) => {
-      if (!mensaje.text().includes('DESHABILITADAS - enviarNotificacionPlantilla')) return;
-      payloads.push(await mensaje.args()[1]?.jsonValue().catch(() => null));
-    });
+    const payloads = await capturarCorreosSimulados(page); // el correo se intercepta en la página: no sale nada
 
     const plan = new FormularPlanPage(page);
     await test.step('abre Registrar plan de un plan en Creando (simulado)', () => plan.abrir(AUDITORIA_FORMULACION));
@@ -63,18 +60,18 @@ test(
       await expect.poll(() => estadoEnviado?.estado_id).toBeTruthy();
     });
 
-    await test.step('con las notificaciones deshabilitadas queda el payload en la consola, sin enviar correo', async () => {
+    await test.step('el MF arma el correo y se intercepta en la página, sin enviarlo', async () => {
       await expect.poll(() => payloads.length, { timeout: 30_000 }).toBeGreaterThan(0);
       const cuerpo = payloads[0];
       const destino = cuerpo.Destinations[0];
       expect(cuerpo.Template).toBe('SISIFO_PM_PLAN_ENVIADO_REVISION');
-      expect(destino.Destination.ToAddresses).toEqual([AUDITOR_SIMULADO]);
+      expect(destino.Destination.ToAddresses).toEqual(destinatariosEsperados([AUDITOR_SIMULADO]));
       expect(destino.ReplacementTemplateData).toEqual({
         audit_code: 'OCI-SIM-019',
         audit_name: 'Auditoría simulada',
         dependency_name: 'Dependencia simulada',
       });
-      await testInfo.attach('payload de la notificación NOT-006 (consola)', {
+      await testInfo.attach('payload de la notificación NOT-006 (interceptado)', {
         body: JSON.stringify(cuerpo, null, 2),
         contentType: 'application/json',
       });

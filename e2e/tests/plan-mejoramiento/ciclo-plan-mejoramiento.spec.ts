@@ -14,7 +14,7 @@ const ESTADO_APROBADO = Number(process.env['E2E_ESTADO_APROBADO'] || 7084);
  * Ciclo del plan de mejoramiento entre los tres roles, con escrituras reales en la vigencia dedicada de E2E: el auditado
  * envía el plan con dos acciones, el auditor dictamina una conforme y otra no conforme y devuelve el plan, el auditado lo
  * reenvía, y el auditor cambia el dictamen de la no conforme y aprueba el plan. Cada corrida crea su propia auditoría (con
- * marcador) y la borra al terminar; los correos no salen (`NOTIFICACIONES_HABILITADAS: false`).
+ * marcador) y la borra al terminar; los correos salen solo a los buzones de prueba (`NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA`), no a terceros.
  *
  * Las dos acciones se siembran por el CRUD: el gateway de pruebas aún no tiene registrados `POST/PUT accion-mejora` del MID
  * (#959 F2, responde 405), por donde las crea y edita la interfaz. Formular y editar la acción desde el modal se cubre con
