@@ -120,6 +120,11 @@ export class NotificacionesService {
 
   private readonly notificacionesHabilitadas: boolean = environment['NOTIFICACIONES_HABILITADAS'] ?? true;
   /** Sender email address used for notifications */
+  /** Con correos aquí, todo envío va solo a ellos (ver `NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA` en `environment`). */
+  private readonly destinatariosDePrueba: string[] = (environment['NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA'] ?? []).filter(
+    (c: string) => typeof c === 'string' && c.includes('@')
+  );
+
   private readonly remitenteEmail: string = environment['ORIGEN_CORREO_NOTIFICACIONES'];
 
   /**
@@ -148,7 +153,7 @@ export class NotificacionesService {
       return new Observable(o => o.complete());
     }
 
-    return this.notificacionesMidService.post(TEMPLATED_EMAIL_ENDPOINT, cuerpo);
+    return this.enviarCuerpo(cuerpo);
   }
 
   /**
@@ -177,7 +182,7 @@ export class NotificacionesService {
       return new Observable(o => o.complete());
     }
 
-    return this.notificacionesMidService.post(TEMPLATED_EMAIL_ENDPOINT, cuerpo);
+    return this.enviarCuerpo(cuerpo);
   }
 
   /**
@@ -206,7 +211,7 @@ export class NotificacionesService {
       return new Observable(o => o.complete());
     }
 
-    return this.notificacionesMidService.post(TEMPLATED_EMAIL_ENDPOINT, cuerpo);
+    return this.enviarCuerpo(cuerpo);
   }
 
   /**
@@ -238,6 +243,17 @@ export class NotificacionesService {
       return new Observable(o => o.complete());
     }
 
+    return this.enviarCuerpo(cuerpo);
+  }
+
+  /**
+   * Único punto de salida de los correos. Si hay destinatarios de prueba, reemplaza To, CC y BCC de cada destino para que
+   * ningún tercero reciba nada (los datos de la plantilla no cambian).
+   */
+  private enviarCuerpo(cuerpo: CuerpoTemplatedEmail): Observable<any> {
+    if (this.destinatariosDePrueba.length > 0) {
+      cuerpo.Destinations[0].Destination = { ToAddresses: [...this.destinatariosDePrueba], CcAddresses: [], BccAddresses: [] };
+    }
     return this.notificacionesMidService.post(TEMPLATED_EMAIL_ENDPOINT, cuerpo);
   }
 

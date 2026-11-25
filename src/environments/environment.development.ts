@@ -6,6 +6,12 @@ export const environment = {
   NOTIFICACIONES_MID_SERVICE:
     "https://autenticacion.portaloas.udistrital.edu.co/apioas/notificacion_mid/v1/",
   NOTIFICACIONES_HABILITADAS: false,
+  /**
+   * Correos de prueba (p. ej. un buzón de yopmail). Si trae al menos uno, TODAS las notificaciones salen solo hacia ellos
+   * (se reemplazan To, CC y BCC) y nadie más las recibe. Vacío = destinatarios reales. Úsese al probar con
+   * `NOTIFICACIONES_HABILITADAS: true`; no versionar con valores.
+   */
+  NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA: [] as string[],
   ORIGEN_CORREO_NOTIFICACIONES:
     "sisifonotificaciones@udistrital.edu.co",
   GESTOR_DOCUMENTAL_SERVICE:
