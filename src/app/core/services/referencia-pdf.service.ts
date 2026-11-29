@@ -1,5 +1,5 @@
 import { Injectable } from "@angular/core";
-import { Observable, of } from "rxjs";
+import { Observable, of, throwError } from "rxjs";
 import { catchError, map, switchMap } from "rxjs/operators";
 import { PlanAnualAuditoriaService } from "./plan-anual-auditoria.service";
 
@@ -22,6 +22,8 @@ export interface ConsultaDocumentosReferenciaOptions {
   fields?: string;
   limit?: number;
   deduplicarPorTipo?: boolean;
+  /** true para propagar el error en lugar de devolver un arreglo vacío (validaciones que no deben asumir "sin documentos") */
+  propagarError?: boolean;
 }
 
 @Injectable({
@@ -131,33 +133,21 @@ export class ReferenciaPdfService {
             );
 
             if (tipo || !deduplicarPorTipo) {
-              return this.ordenarMasRecientePrimero(documentosValidos);
+              return documentosValidos;
             }
 
-            return this.ordenarMasRecientePrimero(this.filtrarValidos(documentosValidos));
+            return this.filtrarValidos(documentosValidos);
           }
           throw new Error("No se encontraron enlaces válidos en la respuesta.");
         }),
         catchError((error) => {
           console.error("Error al consultar los documentos:", error);
+          if (opciones.propagarError) {
+            return throwError(() => error);
+          }
           return of([]); // Retorna un arreglo vacío en caso de error (of = observable)
         })
       );
-  }
-
-  /**
-   * Ordena los documentos del más nuevo al más antiguo para que los visores los listen así.
-   * Usa fecha_creacion y, si falta o empata, nuxeo_id (los IDs de Nuxeo son incrementales).
-   */
-  ordenarMasRecientePrimero(documentos: DocumentoReferenciaPdf[]): DocumentoReferenciaPdf[] {
-    const marcaTiempo = (doc: DocumentoReferenciaPdf): number => {
-      const tiempo = doc.fecha_creacion ? new Date(doc.fecha_creacion).getTime() : Number.NaN;
-      return Number.isNaN(tiempo) ? 0 : tiempo;
-    };
-
-    return [...documentos].sort(
-      (a, b) => marcaTiempo(b) - marcaTiempo(a) || (b.nuxeo_id ?? 0) - (a.nuxeo_id ?? 0)
-    );
   }
 
   // Filtra los documentos para quedarse solo con el más reciente por tipo_id,

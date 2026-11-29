@@ -183,8 +183,9 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
         await Promise.all(promesas);
 
         const opciones: { nombre: string; base64: string }[] = [
-          { nombre: 'Informe Preliminar', base64: docInformePreliminar },
+          // Fase 3: el informe final se muestra antes que el preliminar
           ...(tieneInformeFinal ? [{ nombre: 'Informe Final', base64: docInformeFinal }] : []),
+          { nombre: 'Informe Preliminar', base64: docInformePreliminar },
           { nombre: 'Programa de Trabajo', base64: docProgramaTrabajo },
           { nombre: 'Oficio Anuncio Solicitud Información', base64: docSolicitudInformacion },
           ...cartasRepresentacion.map(({ base64, documento }, i) => ({

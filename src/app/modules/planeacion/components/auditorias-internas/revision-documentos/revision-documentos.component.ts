@@ -156,7 +156,16 @@ export class RevisionDocumentosComponent implements OnInit {
 
     // Varias dependencias pueden firmar su carta: la auditoría solo pasa al auditor cuando
     // todas están firmadas, para no quitarles la acción de firma a las que faltan
-    const pendientes = await this.obtenerDependenciasConCartaSinFirmar();
+    let pendientes: string[];
+    try {
+      pendientes = await this.obtenerDependenciasConCartaSinFirmar();
+    } catch {
+      // Sin poder verificar las demás cartas no se envía al auditor
+      this.alertService.showErrorAlert(
+        "No fue posible verificar el estado de las cartas de representación. Intente de nuevo más tarde."
+      );
+      return;
+    }
     if (pendientes.length > 0) {
       this.alertService.showAlert(
         "Cartas pendientes de firma",
@@ -168,10 +177,15 @@ export class RevisionDocumentosComponent implements OnInit {
     this.preguntarAprobacionAuditoria();
   }
 
-  /** Nombres de las dependencias de la auditoría cuya carta de representación aún no está firmada */
+  /**
+   * Nombres de las dependencias de la auditoría cuya carta de representación aún no está firmada.
+   * Lanza error si no se pueden consultar los documentos.
+   */
   private async obtenerDependenciasConCartaSinFirmar(): Promise<string[]> {
     await this.cargarDependenciasPorAuditoria();
-    const cartas = (await lastValueFrom(this.referenciaPdfService.consultarDocumentos(this.auditoriaId)))
+    const cartas = (await lastValueFrom(
+      this.referenciaPdfService.consultarDocumentos(this.auditoriaId, { propagarError: true })
+    ))
       .filter((documento) => documento.tipo_id === environment.TIPO_DOCUMENTO_PARAMETROS.CARTA_PRESENTACION) as DocumentoAdjuntoRevision[];
 
     return cartas
