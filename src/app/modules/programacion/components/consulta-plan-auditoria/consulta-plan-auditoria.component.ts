@@ -14,7 +14,6 @@ import { HistorialRechazosData, ModalHistorialRechazosComponent } from "src/app/
 import { MatPaginator } from "@angular/material/paginator";
 import { RolService } from "src/app/core/services/rol.service";
 import { accionesProgramacion } from "src/app/shared/utils/accionesPorRolYEstado";
-import emojiColorPorPrefijoEstado from "src/app/shared/utils/colorPorPrefijoEstado";
 import { catchError, exhaustMap, forkJoin, from, Observable, of, Subject, switchMap, takeUntil, tap, throwError } from "rxjs";
 import rolRemitentePorRol from "src/app/shared/utils/rolRemitentePorRol";
 import { TercerosService } from "src/app/shared/services/terceros.service";
@@ -182,7 +181,6 @@ export class ConsultaPlanAuditoriaComponent implements OnInit, OnDestroy {
             creadoPor: item.creado_por_nombre ?? "Sin asignar",
             vigencia: item.vigencia_nombre ?? "No encontrada",
             fechaCreacion: item.fecha_creacion ?? "No encontrada",
-            colorEstado: this.escogerEmojiColorEstado(item.estado?.estado_nombre ?? "Borrador"),
             estado: item.estado?.estado_nombre ?? "Borrador",
             estadoId,
             vigenciaId,
@@ -201,14 +199,6 @@ export class ConsultaPlanAuditoriaComponent implements OnInit, OnDestroy {
         );
       }
     );
-  }
-
-  escogerEmojiColorEstado(estado: string): string {
-    for (const prefijo in emojiColorPorPrefijoEstado)
-      if (estado.startsWith(prefijo))
-        return emojiColorPorPrefijoEstado[prefijo];
-
-    return "⚪";
   }
 
   crearPlan() {
@@ -328,7 +318,6 @@ export class ConsultaPlanAuditoriaComponent implements OnInit, OnDestroy {
       creadoPor: "Usuario de demostracion",
       vigencia: "2026",
       fechaCreacion: "2026-01-01",
-      colorEstado: this.escogerEmojiColorEstado("Borrador"),
       estado: "Borrador",
       estadoId: environment.PLAN_ESTADO.EN_BORRADOR_ID,
       vigenciaId: 0,

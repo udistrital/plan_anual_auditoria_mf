@@ -25,7 +25,6 @@ import type { DocumentoReferenciaPdf } from "src/app/core/services/referencia-pd
 import { obtenerTipoFirma, TIPO_FIRMA } from "src/app/shared/services/firma-documento.service";
 import { RolService } from "src/app/core/services/rol.service";
 import { accionesPlaneacion } from "src/app/shared/utils/accionesPorRolYEstado";
-import emojiColorPorPrefijoEstado from "src/app/shared/utils/colorPorPrefijoEstado";
 import { forkJoin, lastValueFrom, of, throwError } from "rxjs";
 import { catchError, exhaustMap, tap } from "rxjs/operators";
 import { CargueAdjuntoTabConfig, ModalVerDocumentosComponent, TabDocumento } from "src/app/shared/elements/components/dialogs/modal-ver-documentos/modal-ver-documentos.component";
@@ -324,20 +323,6 @@ export class TablaAuditoriasInternasComponent implements OnInit {
 
   getIconoAccion(accion: string): string {
     return this.iconosAccion.get(accion) ?? "help";
-  }
-
-  escogerEmojiColorEstado(estado: string): string {
-    for (const prefijo in emojiColorPorPrefijoEstado) {
-      if (estado?.startsWith(prefijo)) {
-        return emojiColorPorPrefijoEstado[prefijo];
-      }
-    }
-    return "⚪";
-  }
-
-  getEstadoConColor(auditoria: any): string {
-    const estado = auditoria.estado_nombre ?? "Sin estado";
-    return `${this.escogerEmojiColorEstado(estado)} ${estado}`;
   }
 
   realizarAccion(auditoria: any, accion: string) {
