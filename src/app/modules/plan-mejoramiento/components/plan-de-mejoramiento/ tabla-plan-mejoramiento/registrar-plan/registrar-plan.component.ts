@@ -6,7 +6,7 @@ import { AlertService } from 'src/app/shared/services/alert.service';
 import { RolService } from 'src/app/core/services/rol.service';
 import { UserService } from 'src/app/core/services/user.service';
 import { ParametrosUtilsService, Parametro } from 'src/app/shared/services/parametros.service';
-import { esDiaHabil, sumarDiasHabiles } from 'src/app/shared/utils/dias-habiles.util';
+import { esDiaHabil, fechasPlanDesdeAprobacion } from 'src/app/shared/utils/dias-habiles.util';
 import { environment } from 'src/environments/environment';
 import { Auditoria } from 'src/app/shared/data/models/auditoria';
 import { MatDialog } from '@angular/material/dialog';
@@ -14,6 +14,7 @@ import { ModalVerDocumentoComponent } from 'src/app/shared/elements/components/d
 import { catchError, firstValueFrom, forkJoin, of, Subscription, switchMap } from 'rxjs';
 import { NuxeoService } from 'src/app/core/services/nuxeo.service';
 import { ReferenciaPdfService } from 'src/app/core/services/referencia-pdf.service';
+import { NotificacionesPlanMejoramientoService } from 'src/app/shared/services/notificaciones-plan-mejoramiento.service';
 import { DatosAsignarEjecutoresPlan, DependenciaPlan, ModalAsignarEjecutoresPlanComponent } from '../../ver-plan/modal-asignar-ejecutores-plan/modal-asignar-ejecutores-plan.component';
 import { parsearFechaCalendario } from "../../../../../../shared/utils/fecha-calendario.util";
 
@@ -176,6 +177,7 @@ export class RegistrarPlanComponent implements OnInit {
     private readonly planAnualAuditoriaMid: PlanAnualAuditoriaMid,
     private readonly parametrosUtilsService: ParametrosUtilsService,
     private readonly nuxeoService: NuxeoService,
+    private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -191,7 +193,7 @@ export class RegistrarPlanComponent implements OnInit {
     ]);
     this.usuarioId = await this.userService.getPersonaId();
     this.parametrosUtilsService.getFuentesPlanMejoramiento().subscribe({
-      next: (data) => { this.fuentes = data; },
+      next: (data) => { this.fuentes = data; this.aplicarFuentePorDefecto(); },
     });
     this.cargarAuditoria();
   }
@@ -219,23 +221,28 @@ export class RegistrarPlanComponent implements OnInit {
             this.fechaLimite = plan.fecha_limite ?? null;
             this.cargarDatosEncabezado();
 
+            // Un plan «Sin plan» que se abre por primera vez pasa a «En formulación» (estado 7082). Las fechas son
+            // otra condición: los cascarones nuevos ya las traen desde la aprobación del informe final (#959), así
+            // que la falta de `fecha_apertura` ya no sirve como señal de primera apertura.
+            const primeraApertura = plan.estado_id === environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.SIN_PLAN_MEJORAMIENTO;
             if (!plan.fecha_apertura) {
-              // Cascarón creado automáticamente: completar fechas y registrar estado 7082
-              const fechaApertura = new Date();
-              const fechaLimite = sumarDiasHabiles(fechaApertura, 8).toISOString();
-              this.fechaLimite = fechaLimite;
-              this.planAuditoriaService
-                .put(`plan-mejoramiento/${plan._id}`, {
-                  fecha_apertura: fechaApertura.toISOString(),
-                  fecha_limite:   fechaLimite,
-                })
-                .subscribe({
-                  next: () => this.registrarEstadoInicial(plan._id),
-                  error: () => { this.cargando = false; }
-                });
+              // Cascarón antiguo sin fechas: completarlas y, si es la primera apertura, registrar el estado 7082
+              this.calcularFechasIniciales().then(({ fechaApertura, fechaLimite }) => {
+                this.fechaLimite = fechaLimite.toISOString();
+                this.planAuditoriaService
+                  .put(`plan-mejoramiento/${plan._id}`, {
+                    fecha_apertura: fechaApertura.toISOString(),
+                    fecha_limite:   fechaLimite.toISOString(),
+                  })
+                  .subscribe({
+                    next: () => primeraApertura ? this.registrarEstadoInicial(plan._id) : this.terminarCarga(plan.estado_id),
+                    error: () => { this.cargando = false; }
+                  });
+              });
+            } else if (primeraApertura) {
+              this.registrarEstadoInicial(plan._id);
             } else {
-              this.soloLectura = !this.estadosEditables.includes(plan.estado_id);
-              this.cargando = false;
+              this.terminarCarga(plan.estado_id);
             }
           } else {
             this.crearPlanMejoramiento();
@@ -245,14 +252,40 @@ export class RegistrarPlanComponent implements OnInit {
       });
   }
 
-  private crearPlanMejoramiento(): void {
-    const fechaApertura = new Date();
+  /** Plan ya resuelto y sin estado inicial pendiente: define si se edita, cierra la carga y aplica la fuente por defecto. */
+  private terminarCarga(estadoId: number): void {
+    this.soloLectura = !this.estadosEditables.includes(estadoId);
+    this.cargando = false;
+    this.aplicarFuentePorDefecto();
+  }
+
+  /**
+   * Inicio y plazo de formulación de un plan sin fechas (#959): primer día hábil posterior a la aprobación del
+   * informe final y `DIAS_FORMULACION_PLAN` días hábiles desde el día siguiente. Si no se puede leer la fecha
+   * de aprobación del informe se usa el día de hoy.
+   */
+  private async calcularFechasIniciales(): Promise<{ fechaApertura: Date; fechaLimite: Date }> {
+    let aprobacion = new Date();
+    try {
+      const res: any = await firstValueFrom(
+        this.planAuditoriaService.get(`informe?query=auditoria_id:${this.auditoriaId},activo:true&fields=fecha_aprobacion_informe`)
+      );
+      const fecha = res?.Data?.[0]?.fecha_aprobacion_informe;
+      if (fecha && !isNaN(new Date(fecha).getTime())) aprobacion = new Date(fecha);
+    } catch {
+      // sin fecha de aprobación se parte de hoy
+    }
+    return fechasPlanDesdeAprobacion(aprobacion, environment.DIAS_FORMULACION_PLAN);
+  }
+
+  private async crearPlanMejoramiento(): Promise<void> {
+    const { fechaApertura, fechaLimite } = await this.calcularFechasIniciales();
     const body = {
       auditoria_id:       this.auditoriaId,
       vigencia_id:        this.auditoria?.vigencia_id,
       tipo_evaluacion_id: this.auditoria?.tipo_evaluacion_id,
       fecha_apertura:     fechaApertura.toISOString(),
-      fecha_limite:       sumarDiasHabiles(fechaApertura, 8).toISOString(),
+      fecha_limite:       fechaLimite.toISOString(),
       estado_id:          environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.CREANDO_PLAN_MEJORAMIENTO,
       activo:             true,
     };
@@ -287,6 +320,7 @@ export class RegistrarPlanComponent implements OnInit {
       next: () => {
         this.estadoPlanId = environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.CREANDO_PLAN_MEJORAMIENTO;
         this.cargando = false;
+        this.aplicarFuentePorDefecto();
       },
       error: () => { this.cargando = false; }
     });
@@ -349,21 +383,46 @@ export class RegistrarPlanComponent implements OnInit {
       });
   }
 
-  guardarFuente(): void {
+  /**
+   * Un plan sin fuente guardada parte con «Auditoría Interna» (#959). Nunca sobrescribe
+   * una fuente ya registrada ni se aplica en solo lectura. Se invoca cuando llegan las
+   * fuentes y cuando el plan queda cargado (el orden de ambas respuestas no está garantizado).
+   */
+  private aplicarFuentePorDefecto(): void {
+    if (this.soloLectura || !this.planMejoramientoId) return;
+    if (this.fuenteSeleccionada !== null || !this.fuentes.length) return;
+    const normalizar = (texto: string) =>
+      (texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    const porDefecto = this.fuentes.find(f => normalizar(f.Nombre) === 'auditoria interna');
+    if (!porDefecto) return;
+    this.fuenteSeleccionada = porDefecto.Id;
+    // Si no se pudo guardar, la pantalla no debe mostrar como elegida una fuente que no quedó registrada
+    this.guardarFuente(() => { this.fuenteSeleccionada = null; });
+  }
+
+  guardarFuente(alFallar?: () => void, alGuardar?: () => void): void {
     if (this.soloLectura) return;
     if (!this.planMejoramientoId || this.fuenteSeleccionada === null) return;
     this.planAuditoriaService
       .put(`plan-mejoramiento/${this.planMejoramientoId}`, { fuente: this.fuenteSeleccionada })
-      .subscribe();
+      .subscribe({
+        next: () => alGuardar?.(),
+        error: () => {
+          alFallar?.();
+          this.alertService.showErrorAlert('No se pudo guardar la fuente del plan de mejoramiento.');
+        },
+      });
   }
 
   guardar(): void {
     if (this.soloLectura) return;
-    this.guardarFuente();
-    this.alertService.showSuccessAlert(
-      'El plan de mejoramiento ha sido guardado.',
-      'Guardado'
-    );
+    const confirmar = () => this.alertService.showSuccessAlert('El plan de mejoramiento ha sido guardado.', 'Guardado');
+    // «Guardado» solo después de que la fuente quedó registrada; si falla, solo se ve el error
+    if (!this.planMejoramientoId || this.fuenteSeleccionada === null) {
+      confirmar();
+      return;
+    }
+    this.guardarFuente(undefined, confirmar);
   }
 
   enviarAuditor(): void {
@@ -418,6 +477,13 @@ export class RegistrarPlanComponent implements OnInit {
       this.planAuditoriaService.post('plan-mejoramiento-estado', body).subscribe({
         next: () => {
           this.enviando = false;
+          // NOT-006: aviso a los auditores del plan (inactivo con NOTIFICACIONES_HABILITADAS en false)
+          void this.notificacionesPlan.notificar({
+            evento: 'envio_plan_revision',
+            planId: this.planMejoramientoId!,
+            auditoriaId: this.auditoriaId,
+            rol: this.role,
+          });
           this.alertService.showSuccessAlert(
             'El plan fue enviado al auditor para revisión.',
             'Enviado'

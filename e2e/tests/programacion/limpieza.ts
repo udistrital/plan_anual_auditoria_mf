@@ -151,6 +151,10 @@ export class ApiProgramacion {
     const padres = (await this.llamar('GET', `${CRUD}/auditoria-padre?query=plan_auditoria_id:${planId},activo:true&limit=0`))?.Data ?? [];
     for (const padre of padres) await this.llamar('DELETE', `${CRUD}/auditoria-padre/${padre._id}`);
     hecho.push(`${padres.length} auditorías padre`);
+    // Bitácora de las notificaciones del PAA (el MF la guarda al enviar un correo; los correos sí se interceptan, la bitácora no)
+    const bitacora = (await this.llamar('GET', `${CRUD}/notificacion?query=referencia_id:${planId},activo:true&limit=0`))?.Data ?? [];
+    for (const n of bitacora) await this.llamar('DELETE', `${CRUD}/notificacion/${n._id}`);
+    hecho.push(`${bitacora.length} registros de notificación`);
     await this.llamar('DELETE', `${CRUD}/plan-auditoria/${planId}`);
     hecho.push(`plan ${planId}`);
     return hecho;

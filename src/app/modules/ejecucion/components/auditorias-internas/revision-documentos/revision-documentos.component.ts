@@ -6,6 +6,7 @@ import { ModalRechazoAuditoriaEjecucionComponent } from "./modal-rechazo-auditor
 import { ModalAprobacionInformeFinalComponent } from "./modal-aprobacion-informe-final/modal-aprobacion-informe-final.component";
 import { MatDialog } from "@angular/material/dialog";
 import { environment } from "src/environments/environment";
+import { fechasPlanDesdeAprobacion } from "src/app/shared/utils/dias-habiles.util";
 import {
   fechaCalendarioLocal,
   fechaMinimaEmisionFinal,
@@ -22,6 +23,7 @@ import { NuxeoService } from "src/app/core/services/nuxeo.service";
 import { DescargaService } from "src/app/shared/services/descarga.service";
 import { NotificacionesService, DestinatariosEmail, VariablesSolicitud } from "src/app/shared/services/notificaciones.service";
 import { NotificacionRegistroCrudService } from "src/app/core/services/notificacion-registro-crud.service";
+import { NotificacionesPlanMejoramientoService } from "src/app/shared/services/notificaciones-plan-mejoramiento.service";
 import { PLANTILLA_SOLICITUD_NOMBRE } from "src/app/core/services/notificaciones-mid.service";
 import { TercerosService } from "src/app/shared/services/terceros.service";
 import { TercerosCrudService } from "src/app/core/services/terceros-crud.service";
@@ -113,6 +115,7 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
     private readonly descargaService: DescargaService,
     private readonly notificacionesService: NotificacionesService,
     private readonly notificacionRegistroCrudService: NotificacionRegistroCrudService,
+    private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
     private readonly tercerosService: TercerosService,
     private readonly tercerosCrudService: TercerosCrudService,
     private readonly firmaDocumentoService: FirmaDocumentoService,
@@ -459,10 +462,13 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
       }
 
       let selladoConFallos = false;
+      let planIncompleto = false;
       if (estados.includes(environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE)) {
-        await this.guardarFechaAprobacionInformeFinal();
+        // Un solo instante para el informe y el plan: el inicio y el plazo del plan salen de la misma aprobación
+        const aprobacion = new Date();
+        await this.guardarFechaAprobacionInformeFinal(aprobacion);
         selladoConFallos = !(await this.sellarNumeracionHallazgos());
-        await this.crearCascaronPlanMejoramiento();
+        planIncompleto = !(await this.crearCascaronPlanMejoramiento(aprobacion));
       }
 
       const mensaje = this.estadoAuditoriaId === environment.AUDITORIA_ESTADO.EJECUCION.REVISION_INFORME_FINAL_JEFE
@@ -475,13 +481,19 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
           "La numeración de hallazgos no pudo completarse."
         );
       }
+      if (planIncompleto) {
+        await this.alertService.showNotification(
+          "Aviso",
+          "El informe final quedó aprobado, pero el plan de mejoramiento no se preparó por completo y el aviso de habilitación no se envió. El plan se completa al abrirlo en Plan de Mejoramiento; informe a la Oficina de Control Interno para reenviar el aviso."
+        );
+      }
       this.router.navigate([`/ejecucion/auditorias-internas/`]);
     } catch (error) {
       this.alertService.showErrorAlert("Error al aprobar el informe.");
     }
   }
 
-  private async guardarFechaAprobacionInformeFinal(): Promise<void> {
+  private async guardarFechaAprobacionInformeFinal(aprobacion: Date): Promise<void> {
     try {
       const res: any = await firstValueFrom(
         this.planAuditoriaService.get(`informe?query=auditoria_id:${this.auditoriaId}`)
@@ -490,7 +502,7 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
       if (!informeId) return;
       await firstValueFrom(
         this.planAuditoriaService.put(`informe/${informeId}`, {
-          fecha_aprobacion_informe: new Date().toISOString(),
+          fecha_aprobacion_informe: aprobacion.toISOString(),
         })
       );
     } catch {
@@ -518,29 +530,37 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
     }
   }
 
-  private async crearCascaronPlanMejoramiento(): Promise<void> {
+  /**
+   * Crea el plan «cascarón» al aprobar el informe final (#959): inicia el primer día hábil posterior a la
+   * aprobación y el plazo de formulación son `DIAS_FORMULACION_PLAN` días hábiles desde el día siguiente.
+   * Devuelve `false` si el plan o su estado inicial no se pudieron crear (el plan se completa al abrir Registrar plan).
+   */
+  private async crearCascaronPlanMejoramiento(aprobacion: Date): Promise<boolean> {
     try {
       const planExistente: any = await firstValueFrom(
         this.planAuditoriaService.get(`plan-mejoramiento?query=auditoria_id:${this.auditoriaId},activo:true`)
       );
-      if (planExistente?.Data?.length > 0) return;
+      if (planExistente?.Data?.length > 0) return true;
 
       const auditoriaRes: any = await firstValueFrom(
         this.planAuditoriaMid.get(`auditoria/${this.auditoriaId}`)
       );
       const auditoria = auditoriaRes?.Data;
+      const { fechaApertura, fechaLimite } = fechasPlanDesdeAprobacion(aprobacion, environment.DIAS_FORMULACION_PLAN);
 
       const planRes: any = await firstValueFrom(
         this.planAuditoriaService.post('plan-mejoramiento', {
           auditoria_id:       this.auditoriaId,
           vigencia_id:        auditoria?.vigencia_id,
           tipo_evaluacion_id: auditoria?.tipo_evaluacion_id,
+          fecha_apertura:     fechaApertura.toISOString(),
+          fecha_limite:       fechaLimite.toISOString(),
           estado_id:          environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.SIN_PLAN_MEJORAMIENTO,
           activo:             true,
         })
       );
       const planId = planRes?.Data?._id;
-      if (!planId) return;
+      if (!planId) return false;
 
       await firstValueFrom(
         this.planAuditoriaService.post('plan-mejoramiento-estado', {
@@ -554,8 +574,20 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
           activo:                 true,
         })
       );
-    } catch {
-      // no bloquea el flujo de aprobación del informe
+
+      // NOT-001: aviso a auditores y dependencias de que el plan quedó habilitado (inactivo con NOTIFICACIONES_HABILITADAS en false)
+      void this.notificacionesPlan.notificar({
+        evento: 'aprobacion_informe_final',
+        planId,
+        auditoriaId: this.auditoriaId,
+        rol: this.role,
+        fechaLimite,
+      });
+      return true;
+    } catch (error) {
+      // No bloquea el flujo de aprobación del informe, pero se le avisa a la persona (el plan se completa al abrirlo)
+      console.warn('[Plan de mejoramiento] No se pudo preparar el plan al aprobar el informe final:', error);
+      return false;
     }
   }
 
