@@ -8,6 +8,7 @@ import { AccionPlan, ResultadoModalAccion } from '../tabla-hallazgos/tabla-halla
 import { Auditoria } from 'src/app/shared/data/models/auditoria';
 import { fechasPlanDesdeAprobacion, sumarMeses } from 'src/app/shared/utils/dias-habiles.util';
 import { environment } from 'src/environments/environment';
+import { parsearFechaCalendario } from "../../../../../../../shared/utils/fecha-calendario.util";
 
 export interface DatosModalAccion {
   hallazgo: any;
@@ -219,8 +220,8 @@ export class ModalRegistrarAccionComponent implements OnInit {
   private poblarForm(): void {
     const a = this.data.accion!;
     // El inicio es el del plan; si el plan no lo trae se conserva el de la acción
-    const fechaInicio = this.form.getRawValue().fechaInicio ?? (a.fechaInicioISO ? new Date(a.fechaInicioISO) : null);
-    const fechaFin    = a.fechaFinISO    ? new Date(a.fechaFinISO)    : this.form.getRawValue().fechaFin;
+    const fechaInicio = this.form.getRawValue().fechaInicio ?? parsearFechaCalendario(a.fechaInicioISO);
+    const fechaFin    = a.fechaFinISO ? parsearFechaCalendario(a.fechaFinISO) : this.form.getRawValue().fechaFin;
     this.form.patchValue({
       causa:            a.causa ?? '',
       tipoAccion:       a.tipoAccionId ?? '',

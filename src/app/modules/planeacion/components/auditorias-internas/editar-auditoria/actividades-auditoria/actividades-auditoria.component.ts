@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, Input } from "@angular/core";
+import { ChangeDetectorRef, Component, OnInit, Input, Output, EventEmitter } from "@angular/core";
 import { MatDialog } from "@angular/material/dialog";
 import { MatTableDataSource } from "@angular/material/table";
 import { CargarArchivoComponent } from "src/app/shared/elements/components/cargar-archivo/cargar-archivo.component";
@@ -13,6 +13,15 @@ import { DescargaService } from "src/app/shared/services/descarga.service";
 import { RolService } from "src/app/core/services/rol.service";
 import { mostrarAccionPlaneacionMarcarActividadCompletada } from "src/app/shared/utils/accionesPorRolYEstado";
 import { environment } from "src/environments/environment";
+import { parsearFechaCalendario } from "../../../../../../shared/utils/fecha-calendario.util";
+
+function ACTIVIDADES_LEER_HERRAMIENTAS(): boolean {
+  try {
+    return localStorage.getItem("sisifo-herramientas-tabla") !== "cerrado";
+  } catch {
+    return true;
+  }
+}
 
 @Component({
     selector: "app-actividades-auditoria",
@@ -23,6 +32,21 @@ import { environment } from "src/environments/environment";
 export class ActividadesAuditoriaComponent implements OnInit {
   @Input() idAuditoria!: string;
   @Input() soloLectura: boolean = false;
+  /** Cargue masivo de actividades: lo ejecuta la vista padre (Editar Auditoría/Seguimiento). */
+  @Output() cargueMasivo = new EventEmitter<void>();
+
+  /** Sección contraíble "Herramientas de la tabla": recuerda la preferencia del usuario. */
+  herramientasAbiertas: boolean = ACTIVIDADES_LEER_HERRAMIENTAS();
+
+  alternarHerramientas(): void {
+    this.herramientasAbiertas = !this.herramientasAbiertas;
+    try {
+      localStorage.setItem("sisifo-herramientas-tabla", this.herramientasAbiertas ? "abierto" : "cerrado");
+    } catch {
+      // Sin almacenamiento disponible la sección simplemente inicia abierta
+    }
+  }
+
   @Input() minFechaStr!: string;
   @Input() maxFechaStr!: string;
   minFecha: Date | null = null;
@@ -128,10 +152,6 @@ export class ActividadesAuditoriaComponent implements OnInit {
     });
   }
 
-  private parsearFechaLocal(fechaISO: string): string {
-    if (!fechaISO) return '';
-    return new Date(fechaISO.substring(0, 10) + "T00:00:00").toLocaleDateString();
-  }
   // Descarga la plantilla de cargue masivo de actividades desde el gestor documental.
   async descargarPlantilla(): Promise<void> {
     try {
@@ -169,8 +189,8 @@ export class ActividadesAuditoriaComponent implements OnInit {
           actividades.map((item: Actividad): ActividadPlan => ({
             id: item._id,
             actividad: item.titulo,
-            fechaInicio: new Date(item.fecha_inicio),
-            fechaFin: new Date(item.fecha_fin),
+            fechaInicio: parsearFechaCalendario(item.fecha_inicio)!,
+            fechaFin: parsearFechaCalendario(item.fecha_fin)!,
             observaciones: item.observacion,
             completada: item.completada || false,
             papelTrabajoReferencia: item.referencia,

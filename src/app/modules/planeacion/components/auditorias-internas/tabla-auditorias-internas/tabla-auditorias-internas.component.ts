@@ -21,9 +21,10 @@ import { PlanAnualAuditoriaService } from "src/app/core/services/plan-anual-audi
 import { UserService } from "src/app/core/services/user.service";
 import { NuxeoService } from "src/app/core/services/nuxeo.service";
 import { ReferenciaPdfService } from "src/app/core/services/referencia-pdf.service";
+import type { DocumentoReferenciaPdf } from "src/app/core/services/referencia-pdf.service";
+import { obtenerTipoFirma, TIPO_FIRMA } from "src/app/shared/services/firma-documento.service";
 import { RolService } from "src/app/core/services/rol.service";
 import { accionesPlaneacion } from "src/app/shared/utils/accionesPorRolYEstado";
-import emojiColorPorPrefijoEstado from "src/app/shared/utils/colorPorPrefijoEstado";
 import { forkJoin, lastValueFrom, of, throwError } from "rxjs";
 import { catchError, exhaustMap, tap } from "rxjs/operators";
 import { CargueAdjuntoTabConfig, ModalVerDocumentosComponent, TabDocumento } from "src/app/shared/elements/components/dialogs/modal-ver-documentos/modal-ver-documentos.component";
@@ -37,6 +38,8 @@ import { NotificacionRegistroCrudService } from "src/app/core/services/notificac
 import { PLANTILLA_SOLICITUD_NOMBRE } from "src/app/core/services/notificaciones-mid.service";
 import { ParametrosUtilsService } from "src/app/shared/services/parametros.service";
 import { ModalEnviarAprobacionComponent } from "src/app/shared/elements/components/dialogs/modal-enviar-aprobacion/modal-enviar-aprobacion.component";
+import { FiltrosAuditoria } from "src/app/shared/elements/components/filtros-auditoria/filtros-auditoria.component";
+import { nombreTercero } from "src/app/shared/utils/nombre-completo.util";
 
 interface DocumentoAdjuntoCarta {
   nuxeo_enlace?: string;
@@ -288,6 +291,17 @@ export class TablaAuditoriasInternasComponent implements OnInit {
     this.changeDetector.detectChanges();
   }
 
+  /** Aplica los filtros de búsqueda y vuelve a la primera página. */
+  aplicarFiltros(filtros: FiltrosAuditoria): void {
+    this.filtroEstado = filtros.estado;
+    this.filtroConsecutivo = filtros.consecutivo;
+    this.pageIndex = 0;
+    if (this.paginator) {
+      this.paginator.pageIndex = 0;
+    }
+    this.listarAuditoriasPorVigencia(this.vigenciaId, this.pageSize, 0);
+  }
+
   manejarCambioPaginado(evento: PageEvent) {
     this.pageSize = evento.pageSize;
     this.pageIndex = evento.pageIndex;
@@ -309,20 +323,6 @@ export class TablaAuditoriasInternasComponent implements OnInit {
 
   getIconoAccion(accion: string): string {
     return this.iconosAccion.get(accion) ?? "help";
-  }
-
-  escogerEmojiColorEstado(estado: string): string {
-    for (const prefijo in emojiColorPorPrefijoEstado) {
-      if (estado?.startsWith(prefijo)) {
-        return emojiColorPorPrefijoEstado[prefijo];
-      }
-    }
-    return "⚪";
-  }
-
-  getEstadoConColor(auditoria: any): string {
-    const estado = auditoria.estado_nombre ?? "Sin estado";
-    return `${this.escogerEmojiColorEstado(estado)} ${estado}`;
   }
 
   realizarAccion(auditoria: any, accion: string) {
@@ -461,7 +461,10 @@ export class TablaAuditoriasInternasComponent implements OnInit {
           cargueAdjuntoConfig: cargueAdjuntoConfig
             ? {
                 ...cargueAdjuntoConfig,
-                metadatosAdicionales: { firmado: true},
+                metadatosAdicionales: { firmado: true, tipo_firma: TIPO_FIRMA.MANUAL },
+                // Una carta firmada electrónicamente no se reemplaza por cargue manual
+                visible: (documento?: DocumentoReferenciaPdf) =>
+                  !!documento && obtenerTipoFirma(documento) !== TIPO_FIRMA.ELECTRONICA,
               }
             : undefined,
         }
@@ -470,6 +473,7 @@ export class TablaAuditoriasInternasComponent implements OnInit {
     this.dialog.open(ModalVerDocumentosComponent, {
       width: "1200px",
       data: {
+          homologado: true,
         entityId: auditoriaId,
         inferTabs: false,
         tabs: [
@@ -569,8 +573,9 @@ export class TablaAuditoriasInternasComponent implements OnInit {
 
   preguntarEnvioAprobacionPorJefe(auditoria: Auditoria) {
     const dialogRef = this.dialog.open(ModalEnviarAprobacionComponent, {
-      width: '500px',
+      width: '560px',
       autoFocus: false,
+      data: { homologado: true },
     });
 
     dialogRef.afterClosed().subscribe((observacion: string | null) => {
@@ -680,7 +685,7 @@ export class TablaAuditoriasInternasComponent implements OnInit {
         forkJoin({
           auditoria: this.planAuditoriaService.get(`auditoria/${auditoriaId}`),
           vigencias: this.parametrosUtilsService.getVigencias(),
-          nombreRemitente: of(tercero.NombreCompleto),
+          nombreRemitente: of(nombreTercero(tercero)),
           jefeOCI: this.tercerosService.getJefeOCI(),
         })
       ),

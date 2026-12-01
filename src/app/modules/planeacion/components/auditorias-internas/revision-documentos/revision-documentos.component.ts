@@ -21,10 +21,18 @@ import { NotificacionesService, DestinatariosEmail, VariablesSolicitud, Variable
 import { NotificacionRegistroCrudService } from "src/app/core/services/notificacion-registro-crud.service";
 import { PLANTILLA_SOLICITUD_NOMBRE } from "src/app/core/services/notificaciones-mid.service";
 import { ParametrosUtilsService } from "src/app/shared/services/parametros.service";
-import { CARGO_JEFE_OCI, DOCUMENTOS_AUDITORIA_FIRMA, FirmaDocumentoService } from "src/app/shared/services/firma-documento.service";
+import {
+  CARGO_JEFE_OCI,
+  cargoJefeDependencia,
+  DOCUMENTOS_AUDITORIA_FIRMA,
+  FirmaDocumentoService,
+  obtenerTipoFirma,
+  TIPO_FIRMA,
+} from "src/app/shared/services/firma-documento.service";
 import { firstValueFrom, forkJoin, lastValueFrom, of, throwError } from "rxjs";
 import { catchError, exhaustMap, switchMap, tap } from "rxjs/operators";
 import { Auditoria } from "src/app/shared/data/models/auditoria";
+import { nombreTercero } from "src/app/shared/utils/nombre-completo.util";
 
 interface DocumentoAdjuntoRevision {
   _id?: string;
@@ -73,6 +81,7 @@ export class RevisionDocumentosComponent implements OnInit {
   cargueCartasDialogRef?: MatDialogRef<any>;
   esJefeOCI: boolean = false;
   esAuditado: boolean = false;
+  esJefeDependencia: boolean = false;
 
   constructor(
     public readonly dialog: MatDialog,
@@ -127,7 +136,7 @@ export class RevisionDocumentosComponent implements OnInit {
       .subscribe((res) => { this.consecutivoOci = res.Data?.consecutivo_OCI ?? ""; });
   }
 
-  verificarFirmaCartaYPreguntarAprobacion(cartas: DocumentoAdjuntoRevision[]) {
+  async verificarFirmaCartaYPreguntarAprobacion(cartas: DocumentoAdjuntoRevision[]) {
     // El Jefe OCI puede enviar sin haber aplicado la firma: en ese caso el oficio se firma al enviar
     if (this.esJefeOCI) {
       const oficioFirmado = cartas.length > 0 && cartas.every((carta) => carta?.metadatos?.["firmado"]);
@@ -139,13 +148,50 @@ export class RevisionDocumentosComponent implements OnInit {
       if (!carta?.metadatos?.["firmado"]) {
         this.alertService.showAlert(
           "Carta sin firmar",
-          `La carta de representación para la dependencia ${this.resolverNombreDependencia(carta, 0)} no ha sido cargada con firma. Por favor, cargue la carta firmada antes de aprobar la auditoría.`
+          `La carta de representación para la dependencia ${this.resolverNombreDependencia(carta, 0)} no ha sido firmada. Por favor, aplique la firma electrónica o cargue la carta firmada antes de aprobar la auditoría.`
         );
         return;
       }
     }
 
+    // Varias dependencias pueden firmar su carta: la auditoría solo pasa al auditor cuando
+    // todas están firmadas, para no quitarles la acción de firma a las que faltan
+    let pendientes: string[];
+    try {
+      pendientes = await this.obtenerDependenciasConCartaSinFirmar();
+    } catch {
+      // Sin poder verificar las demás cartas no se envía al auditor
+      this.alertService.showErrorAlert(
+        "No fue posible verificar el estado de las cartas de representación. Intente de nuevo más tarde."
+      );
+      return;
+    }
+    if (pendientes.length > 0) {
+      this.alertService.showAlert(
+        "Cartas pendientes de firma",
+        `La carta de su dependencia ya está firmada. La auditoría se enviará al auditor cuando se firme la carta de representación de: ${pendientes.join(", ")}.`
+      );
+      return;
+    }
+
     this.preguntarAprobacionAuditoria();
+  }
+
+  /**
+   * Nombres de las dependencias de la auditoría cuya carta de representación aún no está firmada.
+   * Lanza error si no se pueden consultar los documentos.
+   */
+  private async obtenerDependenciasConCartaSinFirmar(): Promise<string[]> {
+    await this.cargarDependenciasPorAuditoria();
+    const cartas = (await lastValueFrom(
+      this.referenciaPdfService.consultarDocumentos(this.auditoriaId, { propagarError: true })
+    ))
+      .filter((documento) => documento.tipo_id === environment.TIPO_DOCUMENTO_PARAMETROS.CARTA_PRESENTACION) as DocumentoAdjuntoRevision[];
+
+    return cartas
+      .map((carta, index) => ({ carta, index }))
+      .filter(({ carta }) => !carta?.metadatos?.["firmado"])
+      .map(({ carta, index }) => this.resolverNombreDependencia(carta, index));
   }
 
   /**
@@ -287,6 +333,7 @@ export class RevisionDocumentosComponent implements OnInit {
       this.role === environment.ROL.ASISTENTE_DEPENDENCIA;
 
     this.esJefeOCI = this.role === environment.ROL.JEFE;
+    this.esJefeDependencia = this.role === environment.ROL.JEFE_DEPENDENCIA;
   }
 
   mostrarAcciones(role: string, estadoAuditoriaId: number): boolean {
@@ -336,8 +383,13 @@ export class RevisionDocumentosComponent implements OnInit {
     return cartas;
   }
 
-  async obtenerDependenciasIdAuditado(): Promise<number[]> {
-    const cargosAuditado = [environment.CARGO.JEFE_DEPENDENCIA_ID, environment.CARGO.ASISTENTE_DEPENDENCIA_ID];
+  /**
+   * Dependencias en las que el usuario tiene vinculación con alguno de los cargos indicados
+   * @param cargosAuditado por defecto Jefe y Asistente de dependencia
+   */
+  async obtenerDependenciasIdAuditado(
+    cargosAuditado: number[] = [environment.CARGO.JEFE_DEPENDENCIA_ID, environment.CARGO.ASISTENTE_DEPENDENCIA_ID]
+  ): Promise<number[]> {
     return firstValueFrom(this.tercerosService.getVinculacionByTerceroId(this.usuarioId).pipe(
       switchMap((vinculaciones: VinculacionResponse[]) =>
         of(vinculaciones.filter((v) =>
@@ -367,6 +419,10 @@ export class RevisionDocumentosComponent implements OnInit {
     try {
       let cartasAuditado = await this.cargarCartasAuditado();
       console.debug("Cartas de representación visibles para modal:", cartasAuditado);
+      // Dependencias de las que el usuario es Jefe: solo puede firmar electrónicamente sus cartas
+      const dependenciasJefe = this.esJefeDependencia
+        ? await this.obtenerDependenciasIdAuditado([environment.CARGO.JEFE_DEPENDENCIA_ID])
+        : [];
 
       if (!Array.isArray(cartasAuditado) || cartasAuditado.length === 0) {
         this.alertService.showAlert(
@@ -390,11 +446,50 @@ export class RevisionDocumentosComponent implements OnInit {
             color: "primary",
             estilo: "border: 1px solid var(--md-primary-500);",
             tipo: "stroked",
+            // Firmada electrónicamente ya no se descarga la plantilla para firmar
+            visible: (carta) => !!carta && obtenerTipoFirma(carta) !== TIPO_FIRMA.ELECTRONICA,
             accion: async () => {
-              const base64 = await this.nuxeoService.obtenerPorUUID(documento.nuxeo_enlace);
-              this.descargaService.descargarArchivo(
-                base64, "application/pdf", `Carta_Representacion_${dependenciaNombre}`
+              try {
+                const base64 = await this.nuxeoService.obtenerPorUUID(documento.nuxeo_enlace);
+                await this.descargaService.descargarArchivo(
+                  base64, "application/pdf", `Carta_Representacion_${dependenciaNombre}`
+                );
+              } catch (error) {
+                console.error("Error al descargar la carta de representación:", error);
+                this.alertService.showErrorAlert(
+                  DescargaService.mensajeError(error, "No se pudo descargar la carta de representación.")
+                );
+              }
+            }
+          }, {
+            nombre: "Aplicar Firma Electrónica",
+            icono: "draw",
+            color: "primary",
+            tipo: "flat",
+            // Solo el Jefe de la dependencia de la carta firma, y solo si no se ha firmado por ningún medio
+            visible: (carta) =>
+              this.esJefeDependencia && !!carta && !obtenerTipoFirma(carta) &&
+              this.esCartaDeDependencias(carta, dependenciasJefe),
+            accion: async (contexto) => {
+              // Se revalida contra las vinculaciones vigentes antes de firmar
+              const dependenciasJefeVigentes = await this.obtenerDependenciasIdAuditado([environment.CARGO.JEFE_DEPENDENCIA_ID]);
+              if (!this.esJefeDependencia || !this.esCartaDeDependencias(documento, dependenciasJefeVigentes)) {
+                this.alertService.showAlert(
+                  "Firma no permitida",
+                  `Solo el Jefe de la dependencia ${dependenciaNombre} puede firmar su carta de representación.`
+                );
+                return;
+              }
+              const firmado = await this.firmaDocumentoService.aplicarFirmaDocumentoAuditoria(
+                this.auditoriaId,
+                DOCUMENTOS_AUDITORIA_FIRMA.CARTA_REPRESENTACION,
+                cargoJefeDependencia(dependenciaNombre),
+                { documentoId: documento._id, sufijoNombre: dependenciaNombre.replace(/\s+/g, "_") }
               );
+              if (!firmado) return;
+              cartasAuditado = await this.cargarCartasAuditado();
+              this.cargarDocumentos();
+              await contexto?.refresh();
             }
           }],
           cargueAdjuntoConfig: {
@@ -406,7 +501,9 @@ export class RevisionDocumentosComponent implements OnInit {
             idTipoDocumento: environment.TIPO_DOCUMENTO.PROGRAMA_TRABAJO_AUDITORIA,
             descripcion: `Carta de representación firmada - ${dependenciaNombre}`,
             referenciaTipoFallback: "Auditoria",
-            metadatosAdicionales: { firmado: true },
+            metadatosAdicionales: { firmado: true, tipo_firma: TIPO_FIRMA.MANUAL },
+            // Se puede reemplazar la carta cargada, pero no una firmada electrónicamente
+            visible: (carta) => !!carta && obtenerTipoFirma(carta) !== TIPO_FIRMA.ELECTRONICA,
             onSuccess: async () => {
               cartasAuditado = await this.cargarCartasAuditado();
               this.cargarDocumentos();
@@ -418,6 +515,7 @@ export class RevisionDocumentosComponent implements OnInit {
       this.cargueCartasDialogRef = this.dialog.open(ModalVerDocumentosComponent, {
         width: "1200px",
         data: {
+          homologado: true,
           entityId: this.auditoriaId,
           titulo: "Cartas de representación",
           descripcion:
@@ -486,6 +584,7 @@ export class RevisionDocumentosComponent implements OnInit {
       this.cargueCartasDialogRef = this.dialog.open(ModalVerDocumentosComponent, {
         width: "1200px",
         data: {
+          homologado: true,
           entityId: this.auditoriaId,
           titulo: "Oficio Anuncio Solicitud de información",
           descripcion:
@@ -694,6 +793,12 @@ export class RevisionDocumentosComponent implements OnInit {
     return fallback;
   }
 
+  /** Indica si la carta pertenece a alguna de las dependencias indicadas (metadato dependencia_id) */
+  private esCartaDeDependencias(carta: { metadatos?: Record<string, any> }, dependenciasIds: number[]): boolean {
+    const dependenciaId = Number(carta?.metadatos?.["dependencia_id"]);
+    return Number.isFinite(dependenciaId) && dependenciasIds.includes(dependenciaId);
+  }
+
   private deberiaMostrarCarta(
     carta: DocumentoAdjuntoRevision,
     dependenciasAuditado: number[]
@@ -701,8 +806,7 @@ export class RevisionDocumentosComponent implements OnInit {
     if (![environment.ROL.JEFE_DEPENDENCIA, environment.ROL.ASISTENTE_DEPENDENCIA].includes(this.role!))
       return true;
 
-    const dependenciaId = Number(carta.metadatos?.["dependencia_id"]);
-    return Number.isFinite(dependenciaId) && dependenciasAuditado.includes(dependenciaId);
+    return this.esCartaDeDependencias(carta, dependenciasAuditado);
   }
 
   async descargarTodo() {
@@ -724,6 +828,7 @@ export class RevisionDocumentosComponent implements OnInit {
       );
     } catch (error) {
       console.error("Error al crear el archivo ZIP:", error);
+      this.alertService.showErrorAlert(DescargaService.mensajeError(error, "No se pudieron descargar los documentos."));
     }
   }
 
@@ -750,7 +855,7 @@ export class RevisionDocumentosComponent implements OnInit {
             `auditor?query=auditoria_id:${auditoriaId},asignado:true,activo:true&limit=0`
           ),
           vigencias: this.parametrosUtilsService.getVigencias(),
-          nombreRemitente: of(tercero.NombreCompleto),
+          nombreRemitente: of(nombreTercero(tercero)),
         });
       }),
 
@@ -883,7 +988,7 @@ export class RevisionDocumentosComponent implements OnInit {
             `auditor?query=auditoria_id:${auditoriaId},asignado:true,activo:true&limit=0`
           ),
           vigencias: this.parametrosUtilsService.getVigencias(),
-          nombreRemitente: of(tercero.NombreCompleto),
+          nombreRemitente: of(nombreTercero(tercero)),
         });
       }),
 

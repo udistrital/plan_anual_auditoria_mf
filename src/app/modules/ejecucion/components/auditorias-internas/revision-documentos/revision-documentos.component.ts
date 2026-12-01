@@ -24,6 +24,7 @@ import { TercerosService } from "src/app/shared/services/terceros.service";
 import { TercerosCrudService } from "src/app/core/services/terceros-crud.service";
 import { CARGO_JEFE_OCI, DOCUMENTOS_AUDITORIA_FIRMA, FirmaDocumentoService } from "src/app/shared/services/firma-documento.service";
 import rolRemitentePorRol from "src/app/shared/utils/rolRemitentePorRol";
+import { nombreTercero } from "src/app/shared/utils/nombre-completo.util";
 
 const configAuditado = {
   estadoAprobacion: [
@@ -185,8 +186,9 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
         await Promise.all(promesas);
 
         const opciones: { nombre: string; base64: string }[] = [
-          { nombre: 'Informe Preliminar', base64: docInformePreliminar },
+          // Fase 3: el informe final se muestra antes que el preliminar
           ...(tieneInformeFinal ? [{ nombre: 'Informe Final', base64: docInformeFinal }] : []),
+          { nombre: 'Informe Preliminar', base64: docInformePreliminar },
           { nombre: 'Programa de Trabajo', base64: docProgramaTrabajo },
           { nombre: 'Oficio Anuncio Solicitud Información', base64: docSolicitudInformacion },
           ...cartasRepresentacion.map(({ base64, documento }, i) => ({
@@ -498,7 +500,7 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
         nombre_documento: `Informe Preliminar${datosAuditoria?.titulo ?  ' - ' + datosAuditoria.titulo : ''}`,
         vigencia: datosAuditoria?.vigencia_nombre ?? String(datosAuditoria?.vigencia_id ?? ''),
         rol_remitente: rolRemitentePorRol[this.role!] ?? 'Jefe OCI',
-        nombre_remitente: tercero?.NombreCompleto ?? 'Jefe OCI',
+        nombre_remitente: nombreTercero(tercero) || 'Jefe OCI',
         fecha_envio: new Date().toLocaleDateString('es-CO'),
       };
 
@@ -797,6 +799,7 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
       await this.descargaService.descargarMultiplesArchivos(this.documentos, "documentos.zip");
     } catch (error) {
       console.error("Error al crear el archivo ZIP:", error);
+      this.alertService.showErrorAlert(DescargaService.mensajeError(error, "No se pudieron descargar los documentos."));
     }
   }
 }
