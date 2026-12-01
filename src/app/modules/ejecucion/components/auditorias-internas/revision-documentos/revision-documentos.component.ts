@@ -3,9 +3,14 @@ import { Component, OnInit } from "@angular/core";
 import { ActivatedRoute, Router } from "@angular/router";
 import { firstValueFrom } from "rxjs";
 import { ModalRechazoAuditoriaEjecucionComponent } from "./modal-rechazo-auditoria/modal-rechazo-auditoria.component";
+import { ModalAprobacionInformeFinalComponent } from "./modal-aprobacion-informe-final/modal-aprobacion-informe-final.component";
 import { MatDialog } from "@angular/material/dialog";
 import { environment } from "src/environments/environment";
 import { fechasPlanDesdeAprobacion } from "src/app/shared/utils/dias-habiles.util";
+import {
+  fechaCalendarioLocal,
+  fechaMinimaEmisionFinal,
+} from "../editar-informe/editar-informe.utilidades";
 
 //Servicios
 import { RolService } from "src/app/core/services/rol.service";
@@ -251,6 +256,12 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
       ? rolAprobacion.estadoAprobacion
       : [rolAprobacion.estadoAprobacion];
 
+    // Aprobación del informe final por el Jefe OCI: usa el modal con la fecha de emisión final (issue #958)
+    if (estados.includes(environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE)) {
+      this.aprobarInformeFinalConFecha(estados, rolAprobacion.mensajeAprobacion);
+      return;
+    }
+
     this.alertService
       .showConfirmAlert(rolAprobacion.preguntaAprobacion)
       .then(confirmado => {
@@ -259,7 +270,178 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
       });
   }
 
+  /**
+   * Carga la propuesta persistida, abre el modal para confirmarla/modificarla y continúa con la
+   * aprobación del informe final si el Jefe OCI confirma (issue #958).
+   * La autorización por rol se garantiza en el front: solo el rol Jefe (OCI) llega aquí porque
+   * configJefeFinal está asociado a environment.ROL.JEFE en rolesAprobacion.
+   */
+  private async aprobarInformeFinalConFecha(
+    estados: number[],
+    mensajeAprobacion: string,
+  ): Promise<void> {
+    if (this.role !== environment.ROL.JEFE) {
+      this.alertService.showErrorAlert("No está autorizado para aprobar el informe final.");
+      return;
+    }
+
+    try {
+      const informeRes: any = await firstValueFrom(
+        this.planAuditoriaService.get(`informe?query=auditoria_id:${this.auditoriaId}`)
+      );
+      this.informeData = informeRes?.Data?.[0] ?? null;
+      this.informeId = this.informeData?._id ?? null;
+      if (!this.informeData) {
+        this.alertService.showErrorAlert("No se encontró el informe para consultar la fecha propuesta.");
+        return;
+      }
+    } catch (error) {
+      console.error("No se pudo cargar el informe antes de abrir la aprobación:", error);
+      this.alertService.showErrorAlert("No se pudo cargar la fecha de emisión final propuesta.");
+      return;
+    }
+
+    const dialogRef = this.dialog.open(ModalAprobacionInformeFinalComponent, {
+      width: "600px",
+      autoFocus: false,
+      data: {
+        auditoriaId: this.auditoriaId,
+        fechaEmisionFinal: this.informeData?.fecha_emision_final ?? null,
+        fechaEmisionPreliminar: this.informeData?.fecha_emision ?? null,
+      },
+    });
+
+    dialogRef.afterClosed().subscribe(async (resultado) => {
+      // Sin resultado = el Jefe canceló el modal; no se aprueba.
+      if (!resultado) return;
+
+      if (!this.esFechaEmisionFinalValida(resultado.fecha_emision_final)) {
+        this.alertService.showErrorAlert("Seleccione una fecha de emisión final válida antes de aprobar.");
+        return;
+      }
+
+      const fechaGuardada = await this.guardarFechaEmisionFinal(
+        new Date(resultado.fecha_emision_final).toISOString()
+      );
+      if (!fechaGuardada) {
+        this.alertService.showErrorAlert("No se pudo guardar la fecha de emisión final.");
+        return;
+      }
+
+      try {
+        await this.actualizarDocumentoInformeFinal();
+      } catch (error) {
+        console.error("No se pudo actualizar el PDF con la fecha final:", error);
+        const detalle = error instanceof Error ? ` ${error.message}` : "";
+        this.alertService.showErrorAlert(
+          `La fecha se guardó, pero no se pudo actualizar el PDF del informe final. No se aprobó ni firmó.${detalle}`
+        );
+        return;
+      }
+
+      await this.aprobarAuditoria(estados, mensajeAprobacion);
+    });
+  }
+
+  private esFechaEmisionFinalValida(fecha: string | Date | null | undefined): boolean {
+    const fechaFinal = fechaCalendarioLocal(fecha);
+    const fechaMinima = fechaMinimaEmisionFinal(this.informeData?.fecha_emision);
+    return !!fechaFinal && !!fechaMinima && fechaFinal >= fechaMinima;
+  }
+
+  /** Persiste la fecha de emisión final en el informe. Devuelve true si se guardó. */
+  private async guardarFechaEmisionFinal(fechaIso: string): Promise<boolean> {
+    try {
+      let informeId = this.informeId;
+      if (!informeId) {
+        const res: any = await firstValueFrom(
+          this.planAuditoriaService.get(`informe?query=auditoria_id:${this.auditoriaId}`)
+        );
+        informeId = res?.Data?.[0]?._id ?? null;
+      }
+      if (!informeId) return false;
+
+      await firstValueFrom(
+        this.planAuditoriaService.put(`informe/${informeId}`, { fecha_emision_final: fechaIso })
+      );
+      this.informeData = { ...this.informeData, fecha_emision_final: fechaIso };
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async actualizarDocumentoInformeFinal(): Promise<void> {
+    if (!this.auditoriaId) {
+      throw new Error("No se identificó la auditoría asociada.");
+    }
+
+    const tipoInformeFinal = environment.TIPO_DOCUMENTO_PARAMETROS.INFORME_FINAL;
+    const renderizado: any = await firstValueFrom(
+      this.planAuditoriaMid.get(`plantilla/informe-auditoria/${this.auditoriaId}`)
+    );
+    const pdfBase64 = renderizado?.Data;
+    if (typeof pdfBase64 !== "string" || !pdfBase64.trim()) {
+      throw new Error("El MID no devolvió el informe final generado.");
+    }
+
+    const referencias = await firstValueFrom(
+      this.referenciaPdfService.consultarDocumentos(this.auditoriaId, {
+        tipo_id: tipoInformeFinal,
+        deduplicarPorTipo: false,
+      })
+    );
+    const referenciaActual = this.referenciaPdfService.filtrarValidos(referencias)[0];
+    if (!referenciaActual?._id) {
+      throw new Error("No se encontró la referencia del informe final que se debe actualizar.");
+    }
+
+    const respuestaNuxeo: any = await firstValueFrom(
+      this.nuxeoService.guardarArchivos([
+        {
+          IdTipoDocumento: environment.TIPO_DOCUMENTO.INFORMES,
+          nombre: "Informe Final",
+          descripcion: "Documento pdf (informe-auditoria) de auditoría de plan de auditoría",
+          metadatos: {},
+          file: pdfBase64,
+        },
+      ])
+    );
+    const documentoCargado = Array.isArray(respuestaNuxeo) ? respuestaNuxeo[0] : null;
+    const documentoNuxeo = documentoCargado?.res?.Id
+      ? documentoCargado.res
+      : documentoCargado;
+    if (!documentoNuxeo?.Id || !documentoNuxeo?.Enlace) {
+      throw new Error("Nuxeo no devolvió el identificador y enlace del nuevo PDF.");
+    }
+
+    const metadatos = { ...(referenciaActual.metadatos ?? {}) };
+    delete metadatos["firmado"];
+    delete metadatos["tipo_firma"];
+    delete metadatos["nuxeo_enlace_sin_firma"];
+
+    await firstValueFrom(
+      this.referenciaPdfService.guardarReferencia(
+        documentoNuxeo,
+        "Auditoria",
+        this.auditoriaId,
+        tipoInformeFinal,
+        metadatos,
+        false,
+        referenciaActual._id
+      )
+    );
+  }
+
   async aprobarAuditoria(estados: number[], mensajeAprobacion: string) {
+    if (
+      estados.includes(environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE) &&
+      !this.esFechaEmisionFinalValida(this.informeData?.fecha_emision_final)
+    ) {
+      this.alertService.showErrorAlert("No se puede aprobar el informe final sin una fecha de emisión válida.");
+      return;
+    }
+
     // La firma se hace antes del cambio de estado para que el informe final no quede aprobado sin firmar
     if (
       estados.includes(environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE) &&
