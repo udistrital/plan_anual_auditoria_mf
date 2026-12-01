@@ -1,7 +1,7 @@
 <plantilla-tarjeta-contenedora
   [title]="'Registro Auditorías Especiales'"
   [breadcrumb]="
-    '<p>Gestión Auditoría / Programación /  <b>Registro Auditorías Especiales</b></p>'
+    '<p>Gestión Auditoría / Programación / <b>Registro Auditorías Especiales</b></p>'
   "
   [contenido]="contenidoDePlantilla"
   [homologada]="true"
@@ -16,7 +16,6 @@
         <mat-select
           formControlName="vigencia"
           (selectionChange)="mostrarAuditoriasPorVigencia($event.value)"
-          track vigencia
           >
           <mat-option disabled value="">--Seleccionar--</mat-option>
           @for (vigencia of vigencias; track vigencia) {
