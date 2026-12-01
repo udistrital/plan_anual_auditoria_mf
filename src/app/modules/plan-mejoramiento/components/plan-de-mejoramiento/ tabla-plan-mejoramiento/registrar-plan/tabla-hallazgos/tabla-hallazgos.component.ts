@@ -188,6 +188,7 @@ export class TablaHallazgosComponent implements OnInit {
       environment.ROL.AUDITOR_ASISTENTE,
       environment.ROL.JEFE_DEPENDENCIA,
       environment.ROL.ASISTENTE_DEPENDENCIA,
+      environment.ROL.EJECUTOR,
     ]);
     this.usuarioId = await this.userService.getPersonaId();
     this.cargarDatos();

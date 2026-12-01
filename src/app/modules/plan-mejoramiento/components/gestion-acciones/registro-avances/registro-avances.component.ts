@@ -475,6 +475,7 @@ export class RegistroAvancesComponent implements OnInit {
       environment.ROL.SECRETARIO,
       environment.ROL.JEFE_DEPENDENCIA,
       environment.ROL.ASISTENTE_DEPENDENCIA,
+      environment.ROL.EJECUTOR,
       environment.ROL.ADMIN,
     ]);
     const datos: DatosPanelForo = { accionId: this.accionId, personaId: this.usuarioId, rol };
