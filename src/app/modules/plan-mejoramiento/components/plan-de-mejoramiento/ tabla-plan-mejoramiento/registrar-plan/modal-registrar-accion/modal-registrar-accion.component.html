@@ -155,7 +155,7 @@
               <mat-datepicker-toggle matSuffix [for]="pickerFin" [disabled]="!fechaMinima"></mat-datepicker-toggle>
               <mat-datepicker #pickerFin></mat-datepicker>
               @if (!fechaMinima) {
-                <mat-hint>Se habilita cuando el plan tenga fecha de inicio</mat-hint>
+                <mat-hint class="text-danger">Sin fecha de inicio del plan no se puede registrar la acción</mat-hint>
               } @else if (!form.get('fechaFin')?.invalid) {
                 <mat-hint>Hasta {{ mesesMaximos }} meses desde el inicio</mat-hint>
               }
@@ -179,6 +179,9 @@
           </div>
         </div>
         <small class="texto-secundario">La fecha de inicio es la del plan; la fecha límite de ejecución no puede superar {{ mesesMaximos }} meses desde ese inicio.</small>
+        @if (!fechaMinima) {
+          <small class="text-danger d-block mt-1">El plan aún no tiene fecha de inicio: la Jefatura OCI debe fijarla en «Ver Plan» antes de registrar acciones.</small>
+        }
       </div>
     </section>
 

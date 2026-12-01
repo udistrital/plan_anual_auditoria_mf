@@ -108,10 +108,20 @@ describe('NotificacionesPlanMejoramientoService', () => {
     expect(registro.post).not.toHaveBeenCalled();
   });
 
-  it('si la respuesta no es 200 no escribe la bitácora', async () => {
-    const { servicio, registro } = crear({ envio: of({ Status: 500 }) });
+  it('si la respuesta no es 200 la bitácora lo registra como fallido, no como enviado', async () => {
+    const { servicio, registro } = crear({ envio: of({ Status: 500, Message: 'SES rechazó el envío' }) });
     await servicio.notificar({ evento: 'aprobacion_plan', planId: PLAN, auditoriaId: AUDITORIA });
-    expect(registro.post).not.toHaveBeenCalled();
+    const [bitacora] = (registro.post.mock.calls as any[][])[0];
+    expect(bitacora.metadato.estado_envio).toBe('fallido');
+    expect(bitacora.metadato.error).toContain('SES rechazó el envío');
+  });
+
+  it('si el envío lanza un error queda registrado como fallido y el flujo no se interrumpe', async () => {
+    const { servicio, registro } = crear({ envio: throwError(() => new Error('sin red')) });
+    await expect(servicio.notificar({ evento: 'aprobacion_plan', planId: PLAN, auditoriaId: AUDITORIA })).resolves.toBeUndefined();
+    const [bitacora] = (registro.post.mock.calls as any[][])[0];
+    expect(bitacora.metadato.estado_envio).toBe('fallido');
+    expect(bitacora.metadato.error).toBe('sin red');
   });
 
   it('sin destinatarios no envía', async () => {
@@ -214,6 +224,22 @@ describe('NotificacionesPlanMejoramientoService: Fase 5', () => {
     expect(variables['new_date']).not.toBe(variables['old_date']);
   });
 
+  it('si falla la consulta de los auditores del plan, la dependencia y los ejecutores igual reciben el aviso', async () => {
+    const { servicio, notificaciones, planAuditoriaMid } = crear();
+    planAuditoriaMid.get.mockImplementation((url: string) =>
+      url.startsWith('plan-mejoramiento-auditor') ? throwError(() => new Error('caído')) : url.startsWith('auditoria/') ? of({ Data: auditoria }) : of({ Data: [] }),
+    );
+    await servicio.notificar({
+      evento: 'inicio_plan_modificado',
+      planId: PLAN,
+      auditoriaId: AUDITORIA,
+      fechaAnterior: new Date('2026-12-01T12:00:00-05:00'),
+      fechaNueva: new Date('2026-12-03T12:00:00-05:00'),
+    });
+    const [destinatarios] = llamada(notificaciones);
+    expect(destinatarios.ToAddresses).toEqual(['jefe@u.co', 'asist@u.co', 'dep@u.co', 'u20@udistrital.edu.co']);
+  });
+
   it('sin auditoría informada la toma del plan', async () => {
     const { servicio, planAuditoria, planAuditoriaMid } = crear();
     await servicio.notificar({ evento: 'aprobacion_plan', planId: PLAN });
@@ -272,10 +298,63 @@ describe('NotificacionesPlanMejoramientoService: Fase 5', () => {
 
     it('no repite el mismo día la misma notificación para los mismos destinatarios', async () => {
       const hoy = new Date().toISOString();
-      const bitacora = [{ fecha_envio: hoy, metadato: { tipo_notificacion: 'plan_mejoramiento_cargue_habilitado', destinatarios_to: ['U20@udistrital.edu.co', 'dep@u.co', 'asist@u.co', 'jefe@u.co'] } }];
+      const bitacora = [{ fecha_envio: hoy, metadato: { tipo_notificacion: 'plan_mejoramiento_cargue_habilitado', accion_id: 'acc-1', destinatarios_to: ['U20@udistrital.edu.co', 'dep@u.co', 'asist@u.co', 'jefe@u.co'] } }];
       const { servicio, notificaciones } = crear({ bitacora });
       await servicio.notificar({ evento: 'cargue_habilitado', planId: PLAN, accionId: 'acc-1', accionCode: '1' });
       expect(notificaciones.enviarNotificacionPlantilla).not.toHaveBeenCalled();
+    });
+
+    it('dos acciones distintas del mismo plan, el mismo día y para los mismos destinatarios salen las dos', async () => {
+      const { servicio, notificaciones } = crear();
+      await servicio.notificar({ evento: 'cargue_bloqueado', planId: PLAN, accionId: 'acc-1', accionCode: '1' });
+      await servicio.notificar({ evento: 'cargue_bloqueado', planId: PLAN, accionId: 'acc-2', accionCode: '2' });
+      const codigos = (notificaciones.enviarNotificacionPlantilla.mock.calls as any[][]).map((c) => c[2]['accion_code']);
+      expect(codigos).toEqual(['1', '2']);
+    });
+
+    it('un aviso de hoy de otra acción en la bitácora no impide el de esta acción', async () => {
+      const bitacora = [{ fecha_envio: new Date().toISOString(), metadato: { tipo_notificacion: 'plan_mejoramiento_cargue_habilitado', accion_id: 'acc-9', destinatarios_to: ['U20@udistrital.edu.co', 'dep@u.co', 'asist@u.co', 'jefe@u.co'] } }];
+      const { servicio, notificaciones } = crear({ bitacora });
+      await servicio.notificar({ evento: 'cargue_habilitado', planId: PLAN, accionId: 'acc-1', accionCode: '1' });
+      expect(notificaciones.enviarNotificacionPlantilla).toHaveBeenCalledTimes(1);
+    });
+
+    it('la misma acción repetida el mismo día se sigue enviando una sola vez', async () => {
+      const { servicio, notificaciones } = crear();
+      const entrada = { evento: 'cargue_bloqueado' as const, planId: PLAN, accionId: 'acc-1', accionCode: '1' };
+      await servicio.notificar(entrada);
+      await servicio.notificar(entrada);
+      expect(notificaciones.enviarNotificacionPlantilla).toHaveBeenCalledTimes(1);
+    });
+
+    it('un envío fallido de hoy en la bitácora no cuenta: el aviso se puede reintentar', async () => {
+      const bitacora = [{ fecha_envio: new Date().toISOString(), metadato: { tipo_notificacion: 'plan_mejoramiento_cargue_habilitado', accion_id: 'acc-1', estado_envio: 'fallido', destinatarios_to: ['U20@udistrital.edu.co', 'dep@u.co', 'asist@u.co', 'jefe@u.co'] } }];
+      const { servicio, notificaciones } = crear({ bitacora });
+      await servicio.notificar({ evento: 'cargue_habilitado', planId: PLAN, accionId: 'acc-1', accionCode: '1' });
+      expect(notificaciones.enviarNotificacionPlantilla).toHaveBeenCalledTimes(1);
+    });
+
+    it('la bitácora guarda la acción y el estado del envío', async () => {
+      const { servicio, registro } = crear();
+      await servicio.notificar({ evento: 'cargue_bloqueado', planId: PLAN, accionId: 'acc-1', accionCode: '1' });
+      const [bitacora] = (registro.post.mock.calls as any[][])[0];
+      expect(bitacora.metadato.accion_id).toBe('acc-1');
+      expect(bitacora.metadato.estado_envio).toBe('enviado');
+    });
+
+    it('una consulta de la bitácora que no responde no deja el aviso esperando para siempre', async () => {
+      jest.useFakeTimers();
+      try {
+        const { servicio, planAuditoria, notificaciones } = crear();
+        const original = planAuditoria.get.getMockImplementation()!;
+        planAuditoria.get.mockImplementation((url: string) => (url.startsWith('notificacion') ? (NEVER as any) : original(url)));
+        const pendiente = servicio.notificar({ evento: 'cargue_bloqueado', planId: PLAN, accionId: 'acc-1', accionCode: '1' });
+        await jest.advanceTimersByTimeAsync(15000);
+        await pendiente;
+        expect(notificaciones.enviarNotificacionPlantilla).toHaveBeenCalledTimes(1);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('dos avisos casi simultáneos iguales salen una sola vez aunque la bitácora aún esté vacía', async () => {

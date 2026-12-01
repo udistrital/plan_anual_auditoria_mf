@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { firstValueFrom, lastValueFrom, timeout } from 'rxjs';
+import { firstValueFrom, lastValueFrom, Observable, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { PlanAnualAuditoriaService } from '../../core/services/plan-anual-auditoria.service';
 import { PlanAnualAuditoriaMid } from '../../core/services/plan-anual-auditoria-mid.service';
@@ -23,6 +23,9 @@ import {
 
 /** Tiempo máximo para identificar a quien envía; después se usa su rol como nombre. */
 const TIEMPO_MAXIMO_REMITENTE_MS = 8000;
+
+/** Tiempo máximo de cada consulta: una que se cuelga no deja el aviso (ni su reserva en memoria) esperando para siempre. */
+const TIEMPO_MAXIMO_CONSULTA_MS = 15000;
 
 export interface EntradaNotificacionPlan {
   evento: EventoNotificacionPlan;
@@ -74,10 +77,20 @@ export interface EntradaNotificacionPlan {
 @Injectable({ providedIn: 'root' })
 export class NotificacionesPlanMejoramientoService {
   /**
-   * Notificaciones por acción ya reservadas en esta sesión (plan, tipo, día y destinatarios). La bitácora solo se escribe
+   * Notificaciones por acción ya reservadas en esta sesión (plan, tipo, acción, día y destinatarios). La bitácora solo se escribe
    * cuando el envío termina, así que sin esto dos avisos seguidos pasarían la consulta de la bitácora antes de que el primero se registre.
    */
   private readonly enviadasEnSesion = new Set<string>();
+
+  /** Consulta imprescindible: si falla o tarda demasiado el aviso no sale (y `notificar` lo registra en consola). */
+  private esperar<T>(consulta: Observable<T>): Promise<T> {
+    return firstValueFrom(consulta.pipe(timeout(TIEMPO_MAXIMO_CONSULTA_MS)));
+  }
+
+  /** Consulta accesoria: si falla o tarda demasiado se sigue sin ese dato. */
+  private opcional<T>(consulta: Observable<T>): Promise<T | null> {
+    return this.esperar(consulta).catch(() => null);
+  }
 
   constructor(
     private readonly planAuditoriaMid: PlanAnualAuditoriaMid,
@@ -110,7 +123,7 @@ export class NotificacionesPlanMejoramientoService {
       return;
     }
     const [auditoriaRes, remitente]: [any, any] = await Promise.all([
-      firstValueFrom(this.planAuditoriaMid.get(`auditoria/${auditoriaId}`)),
+      this.esperar(this.planAuditoriaMid.get(`auditoria/${auditoriaId}`)),
       // El nombre de quien envía es accesorio: si Terceros tarda, se usa el rol y el correo sale igual
       firstValueFrom(this.tercerosService.getAuthenticatedUserTerceroIdentification().pipe(timeout(TIEMPO_MAXIMO_REMITENTE_MS))).catch(() => null),
     ]);
@@ -120,10 +133,15 @@ export class NotificacionesPlanMejoramientoService {
     // Dependencias a las que va el evento: las acotadas, las de la acción o todas las auditadas
     const idsDependencias = await this.dependenciasDestino(entrada, audiencia.dependencias, datosDependencias);
 
+    // Si falla la consulta de un grupo (p. ej. los auditores) los demás destinatarios igual reciben el aviso
+    const sinFallar = (grupo: string) => (error: unknown): string[] => {
+      console.warn(`[Notificaciones plan de mejoramiento] «${evento}»: no se pudieron obtener los correos de ${grupo}:`, error);
+      return [];
+    };
     const [correosDependencia, correosEjecutores, correosAuditores] = await Promise.all([
-      audiencia.dependencias ? this.correosDeDependenciasPorId(idsDependencias, datosDependencias, !entrada.dependenciaIds && audiencia.dependencias === true) : [],
-      audiencia.ejecutores ? this.correosEjecutores(entrada, idsDependencias, datosDependencias) : [],
-      audiencia.auditores || entrada.auditorIds ? this.correosAuditores(entrada, audiencia.auditores || 'plan', auditoriaId) : [],
+      audiencia.dependencias ? this.correosDeDependenciasPorId(idsDependencias, datosDependencias, !entrada.dependenciaIds && audiencia.dependencias === true).catch(sinFallar('las dependencias')) : [],
+      audiencia.ejecutores ? this.correosEjecutores(entrada, idsDependencias, datosDependencias).catch(sinFallar('los ejecutores')) : [],
+      audiencia.auditores || entrada.auditorIds ? this.correosAuditores(entrada, audiencia.auditores || 'plan', auditoriaId).catch(sinFallar('los auditores')) : [],
     ]);
 
     const fijos = environment.NOTIFICACION_PLAN_MEJORAMIENTO_DESTINATARIOS;
@@ -139,12 +157,12 @@ export class NotificacionesPlanMejoramientoService {
 
     let reserva: string | null = null;
     if (definicion.porAccion) {
-      const clave = [planId, definicion.tipoNotificacion, formatearFechaBogota(new Date()), [...destinatarios.ToAddresses].map((c) => c.toLowerCase()).sort().join(',')].join('|');
+      const clave = [planId, definicion.tipoNotificacion, entrada.accionId ?? '', formatearFechaBogota(new Date()), [...destinatarios.ToAddresses].map((c) => c.toLowerCase()).sort().join(',')].join('|');
       // La reserva va antes de cualquier espera para que dos llamadas casi simultáneas no pasen las dos
       const yaReservada = this.enviadasEnSesion.has(clave);
       this.enviadasEnSesion.add(clave);
-      if (yaReservada || (await this.yaSalioHoy(planId, definicion.tipoNotificacion, destinatarios.ToAddresses))) {
-        console.debug(`[Notificaciones plan de mejoramiento] «${evento}» ya salió hoy para estos destinatarios: no se repite.`);
+      if (yaReservada || (await this.yaSalioHoy(planId, definicion.tipoNotificacion, destinatarios.ToAddresses, entrada.accionId))) {
+        console.debug(`[Notificaciones plan de mejoramiento] «${evento}» ya salió hoy para esta acción y estos destinatarios: no se repite.`);
         return;
       }
       reserva = clave;
@@ -174,12 +192,16 @@ export class NotificacionesPlanMejoramientoService {
       { defaultValue: null },
     ).catch((error) => {
       if (reserva) this.enviadasEnSesion.delete(reserva);
+      // Un envío que falla queda en la bitácora para saber qué aviso faltó y poder reenviarlo
+      this.registrar(entrada, definicion.plantilla, definicion.tipoNotificacion, destinatarios, variables, 'fallido', error);
       throw error;
     });
     if (respuesta?.Status == 200) {
-      this.registrar(entrada, definicion.plantilla, definicion.tipoNotificacion, destinatarios, variables);
-    } else if (reserva) {
-      this.enviadasEnSesion.delete(reserva);
+      this.registrar(entrada, definicion.plantilla, definicion.tipoNotificacion, destinatarios, variables, 'enviado');
+    } else {
+      if (reserva) this.enviadasEnSesion.delete(reserva);
+      // Con las notificaciones deshabilitadas no hay respuesta y no se registra nada; una respuesta que no es 200 sí es un fallo
+      if (respuesta) this.registrar(entrada, definicion.plantilla, definicion.tipoNotificacion, destinatarios, variables, 'fallido', respuesta);
     }
   }
 
@@ -188,7 +210,7 @@ export class NotificacionesPlanMejoramientoService {
   }
 
   private async auditoriaDelPlan(planId: string): Promise<string> {
-    const plan: any = await firstValueFrom(this.planAuditoria.get(`plan-mejoramiento/${planId}`));
+    const plan: any = await this.esperar(this.planAuditoria.get(`plan-mejoramiento/${planId}`));
     return plan?.Data?.auditoria_id;
   }
 
@@ -201,9 +223,9 @@ export class NotificacionesPlanMejoramientoService {
     // Un arreglo acotado vacío (o con ids inválidos) significa «ninguna», no «todas las de la auditoría»
     if (entrada.dependenciaIds) return [...new Set(entrada.dependenciaIds.map(Number).filter(Boolean))];
     if (modo === 'accion' && entrada.accionId) {
-      const res: any = await firstValueFrom(
+      const res: any = await this.opcional(
         this.planAuditoria.get(`responsable-accion?query=accion_mejora_id:${entrada.accionId},activo:true&limit=0`),
-      ).catch(() => null);
+      );
       return [...new Set<number>((res?.Data ?? []).map((r: any) => Number(r?.dependencia_id)).filter(Boolean))];
     }
     return [...new Set(datosDependencias.map((d) => Number(d?.dependencia_id)).filter(Boolean))];
@@ -219,7 +241,7 @@ export class NotificacionesPlanMejoramientoService {
       ids.map(async (id) => {
         const conocida = datosDependencias.filter((d) => Number(d?.dependencia_id) === id);
         if (conocida.length) return correosDeDependencias(conocida);
-        return firstValueFrom(this.tercerosService.getCorreosDependencia(id)).catch(() => [] as string[]);
+        return this.opcional(this.tercerosService.getCorreosDependencia(id)).then((correos) => correos ?? ([] as string[]));
       }),
     );
     return unirCorreos(...listas);
@@ -233,18 +255,18 @@ export class NotificacionesPlanMejoramientoService {
     } else {
       const respuesta: any =
         fuente === 'plan'
-          ? await firstValueFrom(
+          ? await this.esperar(
               this.planAuditoriaMid.get(`plan-mejoramiento-auditor?query=plan_mejoramiento_id:${entrada.planId},activo:true&limit=0`),
             )
-          : await firstValueFrom(
+          : await this.esperar(
               this.planAuditoria.get(`auditor?query=auditoria_id:${auditoriaId},asignado:true,activo:true&limit=0`),
             );
       ids = (respuesta?.Data ?? []).filter((a: any) => a?.asignado !== false).map((a: any) => a.auditor_id);
     }
     if (entrada.excluirAuditoresDeLaAuditoria) {
-      const deLaAuditoria: any = await firstValueFrom(
+      const deLaAuditoria: any = await this.opcional(
         this.planAuditoria.get(`auditor?query=auditoria_id:${auditoriaId},asignado:true,activo:true&limit=0`),
-      ).catch(() => null);
+      );
       const yaAsignados = new Set<number>((deLaAuditoria?.Data ?? []).map((a: any) => Number(a?.auditor_id)));
       ids = ids.filter((id) => !yaAsignados.has(Number(id)));
     }
@@ -257,7 +279,7 @@ export class NotificacionesPlanMejoramientoService {
     const dependencias = idsDependencias.length ? idsDependencias : datosDependencias.map((d) => Number(d?.dependencia_id)).filter(Boolean);
     const porDependencia = await Promise.all(
       [...new Set(dependencias)].map((dependenciaId) =>
-        firstValueFrom(this.planAuditoria.planilla(`ejecutor-dependencia/dependencia/${dependenciaId}/planes`)).catch(() => null),
+        this.opcional(this.planAuditoria.planilla(`ejecutor-dependencia/dependencia/${dependenciaId}/planes`)),
       ),
     );
     const usuarios = porDependencia.flatMap((res: any) =>
@@ -272,23 +294,33 @@ export class NotificacionesPlanMejoramientoService {
   private async correosDeTerceros(ids: Array<number | null | undefined>): Promise<string[]> {
     const unicos = [...new Set(ids.filter((id): id is number => id != null))];
     const terceros = await Promise.all(
-      unicos.map((id) => firstValueFrom(this.tercerosService.getTerceroById(id)).catch(() => null)),
+      unicos.map((id) => this.opcional(this.tercerosService.getTerceroById(id))),
     );
     return unirCorreos(terceros.map((t: any) => t?.UsuarioWSO2));
   }
 
-  /** ¿Ya hay en la bitácora de este plan una notificación igual (mismo tipo y mismos destinatarios) de hoy? */
-  private async yaSalioHoy(planId: string, tipoNotificacion: string, destinatarios: string[]): Promise<boolean> {
-    const res: any = await firstValueFrom(
+  /**
+   * ¿Ya hay en la bitácora de este plan una notificación igual (mismo tipo, misma acción y mismos destinatarios) de hoy?
+   * Los envíos fallidos no cuentan: ese aviso sí debe poder repetirse.
+   */
+  private async yaSalioHoy(planId: string, tipoNotificacion: string, destinatarios: string[], accionId?: string): Promise<boolean> {
+    const res: any = await this.opcional(
       this.planAuditoria.get(`notificacion?query=referencia_id:${planId}&sortby=fecha_envio&order=desc&limit=50`),
-    ).catch(() => null);
+    );
     const hoy = new Date();
     return ((res?.Data ?? []) as any[]).some(
       (n) =>
+        n?.metadato?.estado_envio !== 'fallido' &&
+        (!accionId || n?.metadato?.accion_id === accionId) &&
         n?.metadato?.tipo_notificacion === tipoNotificacion &&
         mismoDiaBogota(new Date(n?.fecha_envio), hoy) &&
         mismosCorreos(n?.metadato?.destinatarios_to ?? [], destinatarios),
     );
+  }
+
+  private textoDelError(error: unknown): string {
+    const texto = (error as any)?.message ?? (error as any)?.Message ?? (typeof error === 'string' ? error : JSON.stringify(error ?? ''));
+    return String(texto).slice(0, 500);
   }
 
   private registrar(
@@ -297,6 +329,8 @@ export class NotificacionesPlanMejoramientoService {
     tipoNotificacion: string,
     destinatarios: DestinatariosEmail,
     variables: Record<string, string>,
+    estadoEnvio: 'enviado' | 'fallido',
+    error?: unknown,
   ): void {
     this.registroService
       .post({
@@ -305,6 +339,9 @@ export class NotificacionesPlanMejoramientoService {
         metadato: {
           ...variables,
           tipo_notificacion: tipoNotificacion,
+          estado_envio: estadoEnvio,
+          ...(entrada.accionId ? { accion_id: entrada.accionId } : {}),
+          ...(estadoEnvio === 'fallido' ? { error: this.textoDelError(error) } : {}),
           destinatarios_to: destinatarios.ToAddresses,
           destinatarios_cc: destinatarios.CcAddresses ?? [],
           destinatarios_bcc: destinatarios.BccAddresses ?? [],

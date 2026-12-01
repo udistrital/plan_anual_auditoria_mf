@@ -280,12 +280,13 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
       }
 
       let selladoConFallos = false;
+      let planIncompleto = false;
       if (estados.includes(environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE)) {
         // Un solo instante para el informe y el plan: el inicio y el plazo del plan salen de la misma aprobación
         const aprobacion = new Date();
         await this.guardarFechaAprobacionInformeFinal(aprobacion);
         selladoConFallos = !(await this.sellarNumeracionHallazgos());
-        await this.crearCascaronPlanMejoramiento(aprobacion);
+        planIncompleto = !(await this.crearCascaronPlanMejoramiento(aprobacion));
       }
 
       const mensaje = this.estadoAuditoriaId === environment.AUDITORIA_ESTADO.EJECUCION.REVISION_INFORME_FINAL_JEFE
@@ -296,6 +297,12 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
         await this.alertService.showNotification(
           "Aviso",
           "La numeración de hallazgos no pudo completarse."
+        );
+      }
+      if (planIncompleto) {
+        await this.alertService.showNotification(
+          "Aviso",
+          "El informe final quedó aprobado, pero el plan de mejoramiento no se preparó por completo y el aviso de habilitación no se envió. El plan se completa al abrirlo en Plan de Mejoramiento; informe a la Oficina de Control Interno para reenviar el aviso."
         );
       }
       this.router.navigate([`/ejecucion/auditorias-internas/`]);
@@ -344,13 +351,14 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
   /**
    * Crea el plan «cascarón» al aprobar el informe final (#959): inicia el primer día hábil posterior a la
    * aprobación y el plazo de formulación son `DIAS_FORMULACION_PLAN` días hábiles desde el día siguiente.
+   * Devuelve `false` si el plan o su estado inicial no se pudieron crear (el plan se completa al abrir Registrar plan).
    */
-  private async crearCascaronPlanMejoramiento(aprobacion: Date): Promise<void> {
+  private async crearCascaronPlanMejoramiento(aprobacion: Date): Promise<boolean> {
     try {
       const planExistente: any = await firstValueFrom(
         this.planAuditoriaService.get(`plan-mejoramiento?query=auditoria_id:${this.auditoriaId},activo:true`)
       );
-      if (planExistente?.Data?.length > 0) return;
+      if (planExistente?.Data?.length > 0) return true;
 
       const auditoriaRes: any = await firstValueFrom(
         this.planAuditoriaMid.get(`auditoria/${this.auditoriaId}`)
@@ -370,7 +378,7 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
         })
       );
       const planId = planRes?.Data?._id;
-      if (!planId) return;
+      if (!planId) return false;
 
       await firstValueFrom(
         this.planAuditoriaService.post('plan-mejoramiento-estado', {
@@ -393,8 +401,11 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
         rol: this.role,
         fechaLimite,
       });
-    } catch {
-      // no bloquea el flujo de aprobación del informe
+      return true;
+    } catch (error) {
+      // No bloquea el flujo de aprobación del informe, pero se le avisa a la persona (el plan se completa al abrirlo)
+      console.warn('[Plan de mejoramiento] No se pudo preparar el plan al aprobar el informe final:', error);
+      return false;
     }
   }
 

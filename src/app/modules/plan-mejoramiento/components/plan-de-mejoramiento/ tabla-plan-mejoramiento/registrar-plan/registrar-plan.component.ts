@@ -221,9 +221,12 @@ export class RegistrarPlanComponent implements OnInit {
             this.fechaLimite = plan.fecha_limite ?? null;
             this.cargarDatosEncabezado();
 
+            // Un plan «Sin plan» que se abre por primera vez pasa a «En formulación» (estado 7082). Las fechas son
+            // otra condición: los cascarones nuevos ya las traen desde la aprobación del informe final (#959), así
+            // que la falta de `fecha_apertura` ya no sirve como señal de primera apertura.
+            const primeraApertura = plan.estado_id === environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.SIN_PLAN_MEJORAMIENTO;
             if (!plan.fecha_apertura) {
-              // Cascarón antiguo sin fechas (los nuevos ya las traen desde la aprobación del informe): completar
-              // fechas y registrar estado 7082
+              // Cascarón antiguo sin fechas: completarlas y, si es la primera apertura, registrar el estado 7082
               this.calcularFechasIniciales().then(({ fechaApertura, fechaLimite }) => {
                 this.fechaLimite = fechaLimite.toISOString();
                 this.planAuditoriaService
@@ -232,14 +235,14 @@ export class RegistrarPlanComponent implements OnInit {
                     fecha_limite:   fechaLimite.toISOString(),
                   })
                   .subscribe({
-                    next: () => this.registrarEstadoInicial(plan._id),
+                    next: () => primeraApertura ? this.registrarEstadoInicial(plan._id) : this.terminarCarga(plan.estado_id),
                     error: () => { this.cargando = false; }
                   });
               });
+            } else if (primeraApertura) {
+              this.registrarEstadoInicial(plan._id);
             } else {
-              this.soloLectura = !this.estadosEditables.includes(plan.estado_id);
-              this.cargando = false;
-              this.aplicarFuentePorDefecto();
+              this.terminarCarga(plan.estado_id);
             }
           } else {
             this.crearPlanMejoramiento();
@@ -247,6 +250,13 @@ export class RegistrarPlanComponent implements OnInit {
         },
         error: () => { this.cargando = false; }
       });
+  }
+
+  /** Plan ya resuelto y sin estado inicial pendiente: define si se edita, cierra la carga y aplica la fuente por defecto. */
+  private terminarCarga(estadoId: number): void {
+    this.soloLectura = !this.estadosEditables.includes(estadoId);
+    this.cargando = false;
+    this.aplicarFuentePorDefecto();
   }
 
   /**
@@ -386,24 +396,33 @@ export class RegistrarPlanComponent implements OnInit {
     const porDefecto = this.fuentes.find(f => normalizar(f.Nombre) === 'auditoria interna');
     if (!porDefecto) return;
     this.fuenteSeleccionada = porDefecto.Id;
-    this.guardarFuente();
+    // Si no se pudo guardar, la pantalla no debe mostrar como elegida una fuente que no quedó registrada
+    this.guardarFuente(() => { this.fuenteSeleccionada = null; });
   }
 
-  guardarFuente(): void {
+  guardarFuente(alFallar?: () => void, alGuardar?: () => void): void {
     if (this.soloLectura) return;
     if (!this.planMejoramientoId || this.fuenteSeleccionada === null) return;
     this.planAuditoriaService
       .put(`plan-mejoramiento/${this.planMejoramientoId}`, { fuente: this.fuenteSeleccionada })
-      .subscribe();
+      .subscribe({
+        next: () => alGuardar?.(),
+        error: () => {
+          alFallar?.();
+          this.alertService.showErrorAlert('No se pudo guardar la fuente del plan de mejoramiento.');
+        },
+      });
   }
 
   guardar(): void {
     if (this.soloLectura) return;
-    this.guardarFuente();
-    this.alertService.showSuccessAlert(
-      'El plan de mejoramiento ha sido guardado.',
-      'Guardado'
-    );
+    const confirmar = () => this.alertService.showSuccessAlert('El plan de mejoramiento ha sido guardado.', 'Guardado');
+    // «Guardado» solo después de que la fuente quedó registrada; si falla, solo se ve el error
+    if (!this.planMejoramientoId || this.fuenteSeleccionada === null) {
+      confirmar();
+      return;
+    }
+    this.guardarFuente(undefined, confirmar);
   }
 
   enviarAuditor(): void {

@@ -521,12 +521,14 @@ export class TablaHallazgosComponent implements OnInit {
       next: (res: any) => {
         const accionId = res.Data._id;
         this.guardarResponsables(accionId, resultado.responsablesNuevos, (fallidos, creados) => {
-          this.notificarDependenciasDeApoyo(hallazgo, String(hallazgo.acciones.length + 1), resultado, creados);
+          const accionCode = String(hallazgo.acciones.length + 1);
           this.registrarEstadoAccion(
             accionId,
             ESTADO_ACCION.PENDIENTE_REVISION,
             null,
             () => {
+              // El aviso sale solo si la acción quedó completa (con su estado registrado)
+              this.notificarDependenciasDeApoyo(hallazgo, accionCode, resultado, creados, accionId);
               this.expansion.set(hallazgo.hallazgoId, true);
               this.recargarTrasCambio();
               if (fallidos > 0) {
@@ -553,7 +555,7 @@ export class TablaHallazgosComponent implements OnInit {
    * NOT-003: avisa a las dependencias de apoyo recién vinculadas a una acción (solo a las que sí se guardaron).
    * Es por acción y puede salir muchas veces: la apaga el interruptor rápido `NOTIFICACIONES_POR_ACCION_HABILITADAS`.
    */
-  private notificarDependenciasDeApoyo(hallazgo: HallazgoTabla, accionCode: string, resultado: ResultadoModalAccion, creados: number[]): void {
+  private notificarDependenciasDeApoyo(hallazgo: HallazgoTabla, accionCode: string, resultado: ResultadoModalAccion, creados: number[], accionId: string): void {
     const apoyos = resultado.responsablesNuevos.filter(r => !r.dependencia_lider && creados.includes(r.dependencia_id));
     if (!apoyos.length) return;
     void this.notificacionesPlan.notificar({
@@ -562,6 +564,7 @@ export class TablaHallazgosComponent implements OnInit {
       auditoriaId: this.auditoriaId,
       rol: this.role,
       dependenciaIds: apoyos.map(r => r.dependencia_id),
+      accionId,
       accionCode,
       findingNumber: hallazgo.indice,
       supportDependencyName: apoyos.map(r => r.nombre).filter(Boolean).join(', '),
@@ -602,8 +605,8 @@ export class TablaHallazgosComponent implements OnInit {
             resultado.responsablesAEliminar,
             resultado.responsablesActualizar,
             (creados) => {
-              this.notificarDependenciasDeApoyo(hallazgo, accionAnterior.numero, resultado, creados);
               const finalizar = () => {
+                this.notificarDependenciasDeApoyo(hallazgo, accionAnterior.numero, resultado, creados, accionAnterior.accionId!);
                 this.recargarTrasCambio();
                 this.alertService.showSuccessAlert('Acción guardada correctamente.', 'Guardado');
               };
