@@ -7,12 +7,19 @@
       <form [formGroup]="formAprobacion">
         <div class="row">
           <mat-form-field appearance="outline" class="col-12">
-            <mat-label>Fecha de emisión final (opcional)</mat-label>
+            <mat-label>Fecha de emisión final</mat-label>
             <mat-icon color="primary" matPrefix>event</mat-icon>
             <input matInput [matDatepicker]="picker" [min]="fechaMinima"
               formControlName="fecha_emision_final" readonly (click)="picker.open()">
             <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
             <mat-datepicker #picker></mat-datepicker>
+            @if (formAprobacion.get('fecha_emision_final')?.touched && formAprobacion.get('fecha_emision_final')?.hasError('required')) {
+              <mat-error>Seleccione la fecha de emisión final para continuar.</mat-error>
+            } @else if (formAprobacion.get('fecha_emision_final')?.touched && formAprobacion.get('fecha_emision_final')?.hasError('fechaEmisionPreliminarRequerida')) {
+              <mat-error>No se encontró la Fecha de Emisión Preliminar para validar.</mat-error>
+            } @else if (formAprobacion.get('fecha_emision_final')?.touched && formAprobacion.get('fecha_emision_final')?.hasError('fechaEmisionFinalInvalida')) {
+              <mat-error>La fecha no puede ser anterior a la Fecha de Emisión Preliminar.</mat-error>
+            }
           </mat-form-field>
         </div>
       </form>

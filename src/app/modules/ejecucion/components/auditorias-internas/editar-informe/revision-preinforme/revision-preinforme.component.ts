@@ -3,7 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-auditoria.service';
 import { NuxeoService } from 'src/app/core/services/nuxeo.service';
 import { AlertService } from 'src/app/shared/services/alert.service';
-import { contieneImagen, descripcionAHtml, esHtmlVacio, tamanoImagenAEstilo } from 'src/app/shared/utils/html.util';
+import { contieneImagen, descripcionAHtml, esEnlaceNuxeo, esHtmlVacio, tamanoImagenAEstilo } from 'src/app/shared/utils/html.util';
 import { environment } from 'src/environments/environment';
 
 interface HallazgoObs {
@@ -11,6 +11,8 @@ interface HallazgoObs {
   observacionesAuditado: any[];
   observacionAuditor: any;
 }
+
+type EstadoRecuperacionObservacion = 'error' | 'reintentando';
 
 interface SubtemaObs { subtema: any; hallazgos: HallazgoObs[]; }
 interface TemaObs    { tema: any;   subtemas: SubtemaObs[];   }
@@ -58,8 +60,10 @@ export class RevisionPreinformeComponent implements OnChanges {
   // Por observación guardada, su valor persistido (texto/HTML/enlace Nuxeo) y el HTML cargado en el editor.
   // Si el HTML no cambia al guardar, se reutiliza el valor persistido en vez de volver a subir el documento.
   private readonly observacionesNuxeo = new Map<string, { guardada: string; html: string }>();
-  // Observaciones cuyo contenido no se pudo descargar del gestor documental: se conserva el valor original al guardar.
-  private readonly observacionesNoCargadas = new Map<string, string>();
+  private readonly estadoRecuperacionObservaciones = new Map<
+    string,
+    EstadoRecuperacionObservacion
+  >();
 
   constructor(
     private readonly planAnualAuditoriaService: PlanAnualAuditoriaService,
@@ -111,7 +115,7 @@ export class RevisionPreinformeComponent implements OnChanges {
     const previo = new Map(this.textoInline);
     this.textoInline.clear();
     this.observacionesNuxeo.clear();
-    this.observacionesNoCargadas.clear();
+    this.estadoRecuperacionObservaciones.clear();
 
     for (const temaItem of this.temas) {
       for (const subtemaItem of temaItem.subtemas) {
@@ -119,12 +123,17 @@ export class RevisionPreinformeComponent implements OnChanges {
           const id: string = item.hallazgo._id;
           if (this.puedeEscribirObservacionAuditado) {
             const miObs = item.observacionesAuditado.find((o: any) => o.usuario_id === this.usuarioId);
-            const html = miObs ? await this.resolverObservacion(miObs) : null;
-            // Si ya hay obs guardada en servidor, usarla; si no, preservar el texto no guardado
-            this.textoInline.set(id, html ?? previo.get(id) ?? '');
+            if (miObs) {
+              this.textoInline.set(id, (await this.resolverObservacion(miObs)) ?? '');
+            } else {
+              this.textoInline.set(id, previo.get(id) ?? '');
+            }
           } else if (this.puedeEscribirObservacionAuditor) {
-            const html = item.observacionAuditor ? await this.resolverObservacion(item.observacionAuditor) : null;
-            this.textoInline.set(id, html ?? previo.get(id) ?? '');
+            if (item.observacionAuditor) {
+              this.textoInline.set(id, (await this.resolverObservacion(item.observacionAuditor)) ?? '');
+            } else {
+              this.textoInline.set(id, previo.get(id) ?? '');
+            }
           }
         }
       }
@@ -132,22 +141,25 @@ export class RevisionPreinformeComponent implements OnChanges {
   }
 
   // Deja la observación guardada en HTML para el editor, recordando su valor original.
-  private async resolverObservacion(obs: any): Promise<string> {
+  private async resolverObservacion(obs: any): Promise<string | null> {
     const guardada: string = obs.observacion ?? '';
     const obsId: string = obs._id?.toString();
     try {
       const html = await descripcionAHtml(guardada, (uuid) => this.nuxeoService.obtenerPorUUID(uuid));
+      if (esEnlaceNuxeo(guardada) && esHtmlVacio(html)) {
+        throw new Error('El gestor documental devolvió el documento vacío.');
+      }
       if (obsId) {
         this.observacionesNuxeo.set(obsId, { guardada, html });
+        this.estadoRecuperacionObservaciones.delete(obsId);
       }
       return html;
     } catch (error) {
-      // Si el gestor documental falla, la observación se muestra igual en vez de dejar el campo vacío
       console.error('No se pudo cargar la observación desde el gestor documental:', error);
       if (obsId) {
-        this.observacionesNoCargadas.set(obsId, guardada);
+        this.estadoRecuperacionObservaciones.set(obsId, 'error');
       }
-      return guardada;
+      return null;
     }
   }
 
@@ -177,17 +189,64 @@ export class RevisionPreinformeComponent implements OnChanges {
     return this.guardandoSet.has(hallazgoId);
   }
 
+  estadoRecuperacionObservacion(obs: any): EstadoRecuperacionObservacion | null {
+    const obsId = obs?._id?.toString();
+    return obsId ? this.estadoRecuperacionObservaciones.get(obsId) ?? null : null;
+  }
+
+  async reintentarObservacion(item: HallazgoObs, obs: any): Promise<void> {
+    const obsId = obs?._id?.toString();
+    if (!obsId || this.estadoRecuperacionObservaciones.get(obsId) === 'reintentando') return;
+
+    this.estadoRecuperacionObservaciones.set(obsId, 'reintentando');
+    try {
+      const html = await this.resolverObservacion(obs);
+      if (html === null) {
+        this.alertaService.showErrorAlert(
+          'No se pudo recuperar la observación desde el gestor documental. Intente de nuevo.',
+        );
+        return;
+      }
+      this.textoInline.set(item.hallazgo._id, html);
+    } finally {
+      if (this.estadoRecuperacionObservaciones.get(obsId) === 'reintentando') {
+        this.estadoRecuperacionObservaciones.set(obsId, 'error');
+      }
+    }
+  }
+
   actualizarTexto(hallazgoId: string, texto: string): void {
     this.textoInline.set(hallazgoId, texto);
   }
 
   async guardarObservacion(item: HallazgoObs, observacionExistente: any): Promise<void> {
+    if (this.estadoRecuperacionObservacion(observacionExistente) !== null) {
+      this.alertaService.showErrorAlert(
+        'Recupere la observación desde el gestor documental antes de editarla o guardarla.',
+      );
+      return;
+    }
+
     const hallazgoId: string = item.hallazgo._id;
     const html = this.textoInline.get(hallazgoId) ?? '';
 
     // Valida el contenido real del texto enriquecido (una imagen cuenta como contenido).
     if (esHtmlVacio(html)) {
       this.alertaService.showAlert('Campo vacío', 'La observación no puede estar vacía.');
+      return;
+    }
+
+    const dependenciaIds = [
+      ...new Set(
+        this.dependenciaIds.map(Number).filter(
+          (id) => Number.isSafeInteger(id) && id > 0,
+        ),
+      ),
+    ];
+    if (this.puedeEscribirObservacionAuditado && !dependenciaIds.length) {
+      this.alertaService.showErrorAlert(
+        'No se pudo identificar la dependencia asociada. Espere a que carguen sus dependencias e intente guardar de nuevo.',
+      );
       return;
     }
 
@@ -207,8 +266,11 @@ export class RevisionPreinformeComponent implements OnChanges {
     }
 
     if (observacionExistente) {
+      const datosActualizacion = this.puedeEscribirObservacionAuditado
+        ? { observacion: valorAGuardar, dependencia_id: dependenciaIds }
+        : { observacion: valorAGuardar };
       this.planAnualAuditoriaService
-        .put(`observacion/${observacionExistente._id}`, { observacion: valorAGuardar })
+        .put(`observacion/${observacionExistente._id}`, datosActualizacion)
         .subscribe({
           next: () => this.onGuardadoExitoso(hallazgoId),
           error: () => this.onGuardadoError(hallazgoId),
@@ -218,7 +280,7 @@ export class RevisionPreinformeComponent implements OnChanges {
         .post('observacion', {
           hallazgo_id: hallazgoId,
           observacion: valorAGuardar,
-          dependencia_id: this.dependenciaIds,
+          dependencia_id: dependenciaIds,
           usuario_id: this.usuarioId,
           usuario_rol: this.usuarioRol,
         })
@@ -238,9 +300,6 @@ export class RevisionPreinformeComponent implements OnChanges {
     const obsId: string | undefined = observacionExistente?._id?.toString();
 
     if (obsId) {
-      const noCargada = this.observacionesNoCargadas.get(obsId);
-      if (noCargada !== undefined) return noCargada;
-
       const original = this.observacionesNuxeo.get(obsId);
       // Sin cambios en el contenido: se reutiliza el valor guardado (y el documento existente en Nuxeo)
       if (original && original.html === html) return original.guardada;

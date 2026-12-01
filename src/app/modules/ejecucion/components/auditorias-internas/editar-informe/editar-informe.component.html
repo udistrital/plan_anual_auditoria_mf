@@ -78,12 +78,15 @@
                   </mat-accordion>
                 }
                 <div class="d-flex justify-content-end mt-4 sui-barra-acciones">
-                  @if (!pasosInicialesSoloLectura && !soloLectura && !bloqueadoEnRevision) {
+                  @if (puedeEditarFechaEmisionFinal) {
                     <button mat-raised-button color="primary" (click)="enviarFormInformacion()">
                       Guardar y continuar
                     </button>
-                  }
-                  @if (pasosInicialesSoloLectura || soloLectura || bloqueadoEnRevision) {
+                  } @else if (!pasosInicialesSoloLectura && !soloLectura && !bloqueadoEnRevision) {
+                    <button mat-raised-button color="primary" (click)="enviarFormInformacion()">
+                      Guardar y continuar
+                    </button>
+                  } @else {
                     <button mat-raised-button color="primary" matStepperNext>
                       Continuar
                     </button>

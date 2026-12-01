@@ -79,15 +79,28 @@
                           <!-- Editable con texto enriquecido e imágenes  -->
                           @if (puedeEscribirObservacionAuditado && obs.usuario_id === usuarioId && !item.hallazgo.rechazado) {
                             <label class="descripcion-label">Observación</label>
+                            @if (estadoRecuperacionObservacion(obs) !== null) {
+                              <div class="alert alert-warning d-flex align-items-center justify-content-between gap-2" role="alert">
+                                <span>
+                                  {{ estadoRecuperacionObservacion(obs) === 'reintentando'
+                                    ? 'Cargando la observación desde el gestor documental...'
+                                    : 'No se pudo cargar la observación desde el gestor documental. No es posible editarla hasta recuperarla.' }}
+                                </span>
+                                <button mat-stroked-button color="primary" (click)="reintentarObservacion(item, obs)"
+                                  [disabled]="estadoRecuperacionObservacion(obs) === 'reintentando'">
+                                  {{ estadoRecuperacionObservacion(obs) === 'reintentando' ? 'Cargando...' : 'Reintentar carga' }}
+                                </button>
+                              </div>
+                            }
                             <app-editor-enriquecido [permitirImagenes]="true"
                               placeholder="Ingrese su observación..."
                               [ngModel]="textoInline.get(item.hallazgo._id) ?? ''"
                               (ngModelChange)="actualizarTexto(item.hallazgo._id, $event)"
-                              [disabled]="estaGuardando(item.hallazgo._id) || item.hallazgo.rechazado">
+                              [disabled]="estaGuardando(item.hallazgo._id) || item.hallazgo.rechazado || estadoRecuperacionObservacion(obs) !== null">
                             </app-editor-enriquecido>
                             <div class="d-flex justify-content-end">
                               <button mat-flat-button color="primary" (click)="guardarObservacion(item, obs)"
-                                [disabled]="estaGuardando(item.hallazgo._id) || item.hallazgo.rechazado">
+                                [disabled]="estaGuardando(item.hallazgo._id) || item.hallazgo.rechazado || estadoRecuperacionObservacion(obs) !== null">
                                 {{ estaGuardando(item.hallazgo._id) ? 'Guardando...' : 'Guardar observación' }}
                               </button>
                             </div>
@@ -121,11 +134,24 @@
                         <!-- Observación editable del auditor -->
                         @if (puedeEscribirObservacionAuditor && !item.hallazgo.rechazado) {
                           <label class="descripcion-label">Observación del auditor</label>
+                          @if (item.observacionAuditor && estadoRecuperacionObservacion(item.observacionAuditor) !== null) {
+                            <div class="alert alert-warning d-flex align-items-center justify-content-between gap-2" role="alert">
+                              <span>
+                                {{ estadoRecuperacionObservacion(item.observacionAuditor) === 'reintentando'
+                                  ? 'Cargando la observación desde el gestor documental...'
+                                  : 'No se pudo cargar la observación desde el gestor documental. No es posible editarla hasta recuperarla.' }}
+                              </span>
+                              <button mat-stroked-button color="primary" (click)="reintentarObservacion(item, item.observacionAuditor)"
+                                [disabled]="estadoRecuperacionObservacion(item.observacionAuditor) === 'reintentando'">
+                                {{ estadoRecuperacionObservacion(item.observacionAuditor) === 'reintentando' ? 'Cargando...' : 'Reintentar carga' }}
+                              </button>
+                            </div>
+                          }
                           <app-editor-enriquecido [permitirImagenes]="true"
                             placeholder="Ingrese la observación del auditor..."
                             [ngModel]="textoInline.get(item.hallazgo._id) ?? ''"
                             (ngModelChange)="actualizarTexto(item.hallazgo._id, $event)"
-                            [disabled]="estaGuardando(item.hallazgo._id)">
+                            [disabled]="estaGuardando(item.hallazgo._id) || estadoRecuperacionObservacion(item.observacionAuditor) !== null">
                           </app-editor-enriquecido>
                           <div class="d-flex justify-content-end gap-2">
                             @if (!item.hallazgo.rechazado) {
@@ -137,7 +163,7 @@
                             }
                             <button mat-flat-button color="primary"
                               (click)="guardarObservacion(item, item.observacionAuditor)"
-                              [disabled]="estaGuardando(item.hallazgo._id)">
+                              [disabled]="estaGuardando(item.hallazgo._id) || estadoRecuperacionObservacion(item.observacionAuditor) !== null">
                               {{ estaGuardando(item.hallazgo._id) ? 'Guardando...' : 'Guardar observación' }}
                             </button>
                           </div>

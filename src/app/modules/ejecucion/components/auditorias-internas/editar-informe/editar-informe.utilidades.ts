@@ -27,15 +27,15 @@ export const formularioInformacionAuditoria: Formulario = {
       claseGrid: "col-lg-6 col-md-6 col-sm-12 col-xs-12",
     },
     {
-      // Fecha de emisión del informe final. Independiente de la preliminar.
-      // Su edición autorizada la realiza el Jefe OCI al aprobar (modal de aprobación);
-      // aquí se muestra solo como información.
+      // La fecha final no puede ser anterior a la fecha de emisión preliminar.
       nombre: "fecha_emision_final",
       etiqueta: "Fecha de Emisión Final",
       icono: "event_available",
+      tooltip: "La fecha no puede ser anterior a la Fecha de Emisión Preliminar.",
       parametros: {
         vista: "year",
-        fecha_inicio: "2024-01-01T05:00:00.000Z",
+        fecha_minima_dependiente: "fecha_emision",
+        solo_validar_minimo_dependiente: true,
       },
       deshabilitado: true,
       tipo: "date",
@@ -179,3 +179,31 @@ export const formularioDependencias: Formulario = {
     },
   ]
 };
+
+export function fechaCalendarioLocal(valor: unknown): Date | null {
+  if (valor instanceof Date) {
+    if (!Number.isFinite(valor.getTime())) return null;
+    return new Date(valor.getFullYear(), valor.getMonth(), valor.getDate());
+  }
+
+  if (typeof valor !== "string") return null;
+  const coincidencia = /^(\d{4})-(\d{2})-(\d{2})/.exec(valor);
+  if (!coincidencia) return null;
+
+  const anio = Number(coincidencia[1]);
+  const mes = Number(coincidencia[2]);
+  const dia = Number(coincidencia[3]);
+  const fecha = new Date(anio, mes - 1, dia);
+  if (
+    fecha.getFullYear() !== anio ||
+    fecha.getMonth() !== mes - 1 ||
+    fecha.getDate() !== dia
+  ) {
+    return null;
+  }
+  return fecha;
+}
+
+export function fechaMinimaEmisionFinal(fechaEmisionPreliminar: unknown): Date | null {
+  return fechaCalendarioLocal(fechaEmisionPreliminar);
+}

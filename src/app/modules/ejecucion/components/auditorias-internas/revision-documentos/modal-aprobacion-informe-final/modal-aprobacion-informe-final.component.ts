@@ -1,14 +1,17 @@
 import { Component, Inject } from "@angular/core";
-import { FormGroup, FormBuilder } from "@angular/forms";
+import { AbstractControl, FormGroup, FormBuilder, ValidationErrors, Validators } from "@angular/forms";
 import { MAT_DIALOG_DATA, MatDialogRef } from "@angular/material/dialog";
+import {
+  fechaCalendarioLocal,
+  fechaMinimaEmisionFinal,
+} from "../../editar-informe/editar-informe.utilidades";
 
 /**
- * Modal del Jefe OCI para aprobar el informe final (issue #958).
- * Permite ver y modificar la fecha de emisión final antes de aprobar.
- * La fecha es opcional: si no se selecciona, se aprueba sin modificarla.
+ * Modal del Jefe OCI para aprobar el informe final.
+ * Permite ver y definir la fecha de emisión final antes de aprobar.
  *
- * Al confirmar, el modal se cierra devolviendo la fecha seleccionada (ISO) o null
- * si no se eligió. La aprobación, firma y cambios de estado los ejecuta el padre.
+ * Al confirmar, el modal se cierra devolviendo la fecha seleccionada (ISO). La aprobación,
+ * firma y cambios de estado los ejecuta el padre.
  */
 @Component({
   selector: "app-modal-aprobacion-informe-final",
@@ -20,9 +23,9 @@ export class ModalAprobacionInformeFinalComponent {
 
   titulo = "Aprobación del Informe Final";
   descripcion =
-    "Al aprobar, el Informe Final será firmado electrónicamente. Si lo requiere, ajuste la fecha de emisión final (opcional).";
+    "Al aprobar, el Informe Final será firmado electrónicamente. Verifique la fecha de emisión final para continuar.";
   botonConfirmar = "Aprobar Informe Final";
-  fechaMinima = new Date(2024, 0, 1);
+  fechaMinima: Date | null = null;
 
   constructor(
     @Inject(MAT_DIALOG_DATA) public infoModal: any,
@@ -31,20 +34,40 @@ export class ModalAprobacionInformeFinalComponent {
   ) {}
 
   ngOnInit(): void {
-    const fechaInicial = this.infoModal?.fechaEmisionFinal
-      ? new Date(this.infoModal.fechaEmisionFinal)
-      : null;
+    this.fechaMinima = fechaMinimaEmisionFinal(
+      this.infoModal?.fechaEmisionPreliminar,
+    );
+    const fechaInicial = fechaCalendarioLocal(this.infoModal?.fechaEmisionFinal);
     this.formAprobacion = this.fb.group({
-      fecha_emision_final: [fechaInicial],
+      fecha_emision_final: [
+        fechaInicial,
+        [Validators.required, (control: AbstractControl) => this.validarFecha(control)],
+      ],
     });
   }
 
   confirmar(): void {
-    const fecha: Date | null = this.formAprobacion.get("fecha_emision_final")?.value ?? null;
-    this.dialogRef.close({ fecha_emision_final: fecha ? fecha.toISOString() : null });
+    const control = this.formAprobacion.get("fecha_emision_final");
+    control?.markAsTouched();
+    const fecha = control?.value;
+    if (this.formAprobacion.invalid || !(fecha instanceof Date) || !Number.isFinite(fecha.getTime())) {
+      return;
+    }
+    this.dialogRef.close({ fecha_emision_final: fecha.toISOString() });
   }
 
   cancelar(): void {
     this.dialogRef.close();
+  }
+
+  private validarFecha(control: AbstractControl): ValidationErrors | null {
+    const fecha = control.value;
+    if (fecha == null) return null;
+    const fechaCalendario = fechaCalendarioLocal(fecha);
+    if (!this.fechaMinima) return { fechaEmisionPreliminarRequerida: true };
+    if (!fechaCalendario || fechaCalendario < this.fechaMinima) {
+      return { fechaEmisionFinalInvalida: true };
+    }
+    return null;
   }
 }
