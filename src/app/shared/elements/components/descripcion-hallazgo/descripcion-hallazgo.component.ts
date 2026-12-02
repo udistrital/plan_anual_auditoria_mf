@@ -1,6 +1,6 @@
 import { Component, Input, OnChanges, signal } from '@angular/core';
 import { NuxeoService } from 'src/app/core/services/nuxeo.service';
-import { descripcionAHtml, esHtmlVacio } from 'src/app/shared/utils/html.util';
+import { descripcionAHtml, esHtmlVacio, sanitizarHtmlObservacion } from 'src/app/shared/utils/html.util';
 
 type EstadoDescripcion = 'cargando' | 'lista' | 'vacia' | 'error';
 
@@ -27,8 +27,9 @@ export class DescripcionHallazgoComponent implements OnChanges {
     try {
       const html = await descripcionAHtml(this.valor, (uuid) => this.nuxeoService.obtenerPorUUID(uuid));
       if (consulta !== this.consulta) return;
-      this.html.set(html);
-      this.estado.set(esHtmlVacio(html) ? 'vacia' : 'lista');
+      const htmlSeguro = sanitizarHtmlObservacion(html);
+      this.html.set(htmlSeguro);
+      this.estado.set(esHtmlVacio(htmlSeguro) ? 'vacia' : 'lista');
     } catch (error) {
       if (consulta !== this.consulta) return;
       console.error('No se pudo cargar la descripción del hallazgo:', error);

@@ -35,6 +35,7 @@ export class Campo {
     vista?: "month" | "year" | "multi-year";
     fecha_inicio?: string;
     fecha_minima_dependiente?: string;
+    solo_validar_minimo_dependiente?: boolean;
     etiqueta_inicio?: string;
     etiqueta_fin?: string;
     altura?: number;

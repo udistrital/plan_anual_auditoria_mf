@@ -1,7 +1,7 @@
-import { ChangeDetectorRef, Component, Inject, Input, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, Input, ViewChild } from '@angular/core';
 import { MatPaginator, PageEvent } from "@angular/material/paginator";
 import { MatTableDataSource } from '@angular/material/table';
-import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
+import { MatDialog } from '@angular/material/dialog';
 import { AlertService } from 'src/app/shared/services/alert.service';
 import { PlanAnualAuditoriaMid } from 'src/app/core/services/plan-anual-auditoria-mid.service';
 import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-auditoria.service';
@@ -41,7 +41,6 @@ export class TablaAuditoriasEspecialesComponent {
   displayedColumns: string[] = [];
 
   constructor(
-    @Inject(MAT_DIALOG_DATA) public infoModal: any,
     private readonly planAuditoriaMid: PlanAnualAuditoriaMid,
     private readonly planAuditoriaService: PlanAnualAuditoriaService,
     private readonly alertaService: AlertService,
@@ -193,8 +192,8 @@ export class TablaAuditoriasEspecialesComponent {
       return;
 
     const generarAuditoriasDto = {
-      usuario_id: this.infoModal.usuarioId,
-      usuario_rol: this.infoModal.usuarioRol,
+      usuario_id: this.usuarioId,
+      usuario_rol: this.usuarioRol,
       observacion: "Generación manual de auditoría",
       estado_id_padre_actual: environment.AUDITORIA_PADRE_ESTADO.BORRADOR_ID,
       estado_id_padre_nuevo: environment.AUDITORIA_PADRE_ESTADO.APROBADA_PAA_ID,
@@ -323,8 +322,8 @@ export class TablaAuditoriasEspecialesComponent {
     }
   
     const generarAuditoriasDto = {
-      usuario_id: this.infoModal.usuarioId,
-      usuario_rol: this.infoModal.usuarioRol,
+      usuario_id: this.usuarioId,
+      usuario_rol: this.usuarioRol,
       observacion: "Generación manual de auditoría",
       estado_id_padre_actual: environment.AUDITORIA_PADRE_ESTADO.BORRADOR_ID,
       estado_id_padre_nuevo: environment.AUDITORIA_PADRE_ESTADO.APROBADA_PAA_ID,

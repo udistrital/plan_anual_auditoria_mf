@@ -3,8 +3,14 @@ import { Component, OnInit } from "@angular/core";
 import { ActivatedRoute, Router } from "@angular/router";
 import { firstValueFrom } from "rxjs";
 import { ModalRechazoAuditoriaEjecucionComponent } from "./modal-rechazo-auditoria/modal-rechazo-auditoria.component";
+import { ModalAprobacionInformeFinalComponent } from "./modal-aprobacion-informe-final/modal-aprobacion-informe-final.component";
 import { MatDialog } from "@angular/material/dialog";
 import { environment } from "src/environments/environment";
+import { fechasPlanDesdeAprobacion } from "src/app/shared/utils/dias-habiles.util";
+import {
+  fechaCalendarioLocal,
+  fechaMinimaEmisionFinal,
+} from "../editar-informe/editar-informe.utilidades";
 
 //Servicios
 import { RolService } from "src/app/core/services/rol.service";
@@ -17,11 +23,13 @@ import { NuxeoService } from "src/app/core/services/nuxeo.service";
 import { DescargaService } from "src/app/shared/services/descarga.service";
 import { NotificacionesService, DestinatariosEmail, VariablesSolicitud } from "src/app/shared/services/notificaciones.service";
 import { NotificacionRegistroCrudService } from "src/app/core/services/notificacion-registro-crud.service";
+import { NotificacionesPlanMejoramientoService } from "src/app/shared/services/notificaciones-plan-mejoramiento.service";
 import { PLANTILLA_SOLICITUD_NOMBRE } from "src/app/core/services/notificaciones-mid.service";
 import { TercerosService } from "src/app/shared/services/terceros.service";
 import { TercerosCrudService } from "src/app/core/services/terceros-crud.service";
 import { CARGO_JEFE_OCI, DOCUMENTOS_AUDITORIA_FIRMA, FirmaDocumentoService } from "src/app/shared/services/firma-documento.service";
 import rolRemitentePorRol from "src/app/shared/utils/rolRemitentePorRol";
+import { nombreTercero } from "src/app/shared/utils/nombre-completo.util";
 
 const configAuditado = {
   estadoAprobacion: [
@@ -107,6 +115,7 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
     private readonly descargaService: DescargaService,
     private readonly notificacionesService: NotificacionesService,
     private readonly notificacionRegistroCrudService: NotificacionRegistroCrudService,
+    private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
     private readonly tercerosService: TercerosService,
     private readonly tercerosCrudService: TercerosCrudService,
     private readonly firmaDocumentoService: FirmaDocumentoService,
@@ -182,8 +191,9 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
         await Promise.all(promesas);
 
         const opciones: { nombre: string; base64: string }[] = [
-          { nombre: 'Informe Preliminar', base64: docInformePreliminar },
+          // Fase 3: el informe final se muestra antes que el preliminar
           ...(tieneInformeFinal ? [{ nombre: 'Informe Final', base64: docInformeFinal }] : []),
+          { nombre: 'Informe Preliminar', base64: docInformePreliminar },
           { nombre: 'Programa de Trabajo', base64: docProgramaTrabajo },
           { nombre: 'Oficio Anuncio Solicitud Información', base64: docSolicitudInformacion },
           ...cartasRepresentacion.map(({ base64, documento }, i) => ({
@@ -246,6 +256,12 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
       ? rolAprobacion.estadoAprobacion
       : [rolAprobacion.estadoAprobacion];
 
+    // Aprobación del informe final por el Jefe OCI: usa el modal con la fecha de emisión final (issue #958)
+    if (estados.includes(environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE)) {
+      this.aprobarInformeFinalConFecha(estados, rolAprobacion.mensajeAprobacion);
+      return;
+    }
+
     this.alertService
       .showConfirmAlert(rolAprobacion.preguntaAprobacion)
       .then(confirmado => {
@@ -254,7 +270,178 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
       });
   }
 
+  /**
+   * Carga la propuesta persistida, abre el modal para confirmarla/modificarla y continúa con la
+   * aprobación del informe final si el Jefe OCI confirma (issue #958).
+   * La autorización por rol se garantiza en el front: solo el rol Jefe (OCI) llega aquí porque
+   * configJefeFinal está asociado a environment.ROL.JEFE en rolesAprobacion.
+   */
+  private async aprobarInformeFinalConFecha(
+    estados: number[],
+    mensajeAprobacion: string,
+  ): Promise<void> {
+    if (this.role !== environment.ROL.JEFE) {
+      this.alertService.showErrorAlert("No está autorizado para aprobar el informe final.");
+      return;
+    }
+
+    try {
+      const informeRes: any = await firstValueFrom(
+        this.planAuditoriaService.get(`informe?query=auditoria_id:${this.auditoriaId}`)
+      );
+      this.informeData = informeRes?.Data?.[0] ?? null;
+      this.informeId = this.informeData?._id ?? null;
+      if (!this.informeData) {
+        this.alertService.showErrorAlert("No se encontró el informe para consultar la fecha propuesta.");
+        return;
+      }
+    } catch (error) {
+      console.error("No se pudo cargar el informe antes de abrir la aprobación:", error);
+      this.alertService.showErrorAlert("No se pudo cargar la fecha de emisión final propuesta.");
+      return;
+    }
+
+    const dialogRef = this.dialog.open(ModalAprobacionInformeFinalComponent, {
+      width: "600px",
+      autoFocus: false,
+      data: {
+        auditoriaId: this.auditoriaId,
+        fechaEmisionFinal: this.informeData?.fecha_emision_final ?? null,
+        fechaEmisionPreliminar: this.informeData?.fecha_emision ?? null,
+      },
+    });
+
+    dialogRef.afterClosed().subscribe(async (resultado) => {
+      // Sin resultado = el Jefe canceló el modal; no se aprueba.
+      if (!resultado) return;
+
+      if (!this.esFechaEmisionFinalValida(resultado.fecha_emision_final)) {
+        this.alertService.showErrorAlert("Seleccione una fecha de emisión final válida antes de aprobar.");
+        return;
+      }
+
+      const fechaGuardada = await this.guardarFechaEmisionFinal(
+        new Date(resultado.fecha_emision_final).toISOString()
+      );
+      if (!fechaGuardada) {
+        this.alertService.showErrorAlert("No se pudo guardar la fecha de emisión final.");
+        return;
+      }
+
+      try {
+        await this.actualizarDocumentoInformeFinal();
+      } catch (error) {
+        console.error("No se pudo actualizar el PDF con la fecha final:", error);
+        const detalle = error instanceof Error ? ` ${error.message}` : "";
+        this.alertService.showErrorAlert(
+          `La fecha se guardó, pero no se pudo actualizar el PDF del informe final. No se aprobó ni firmó.${detalle}`
+        );
+        return;
+      }
+
+      await this.aprobarAuditoria(estados, mensajeAprobacion);
+    });
+  }
+
+  private esFechaEmisionFinalValida(fecha: string | Date | null | undefined): boolean {
+    const fechaFinal = fechaCalendarioLocal(fecha);
+    const fechaMinima = fechaMinimaEmisionFinal(this.informeData?.fecha_emision);
+    return !!fechaFinal && !!fechaMinima && fechaFinal >= fechaMinima;
+  }
+
+  /** Persiste la fecha de emisión final en el informe. Devuelve true si se guardó. */
+  private async guardarFechaEmisionFinal(fechaIso: string): Promise<boolean> {
+    try {
+      let informeId = this.informeId;
+      if (!informeId) {
+        const res: any = await firstValueFrom(
+          this.planAuditoriaService.get(`informe?query=auditoria_id:${this.auditoriaId}`)
+        );
+        informeId = res?.Data?.[0]?._id ?? null;
+      }
+      if (!informeId) return false;
+
+      await firstValueFrom(
+        this.planAuditoriaService.put(`informe/${informeId}`, { fecha_emision_final: fechaIso })
+      );
+      this.informeData = { ...this.informeData, fecha_emision_final: fechaIso };
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async actualizarDocumentoInformeFinal(): Promise<void> {
+    if (!this.auditoriaId) {
+      throw new Error("No se identificó la auditoría asociada.");
+    }
+
+    const tipoInformeFinal = environment.TIPO_DOCUMENTO_PARAMETROS.INFORME_FINAL;
+    const renderizado: any = await firstValueFrom(
+      this.planAuditoriaMid.get(`plantilla/informe-auditoria/${this.auditoriaId}`)
+    );
+    const pdfBase64 = renderizado?.Data;
+    if (typeof pdfBase64 !== "string" || !pdfBase64.trim()) {
+      throw new Error("El MID no devolvió el informe final generado.");
+    }
+
+    const referencias = await firstValueFrom(
+      this.referenciaPdfService.consultarDocumentos(this.auditoriaId, {
+        tipo_id: tipoInformeFinal,
+        deduplicarPorTipo: false,
+      })
+    );
+    const referenciaActual = this.referenciaPdfService.filtrarValidos(referencias)[0];
+    if (!referenciaActual?._id) {
+      throw new Error("No se encontró la referencia del informe final que se debe actualizar.");
+    }
+
+    const respuestaNuxeo: any = await firstValueFrom(
+      this.nuxeoService.guardarArchivos([
+        {
+          IdTipoDocumento: environment.TIPO_DOCUMENTO.INFORMES,
+          nombre: "Informe Final",
+          descripcion: "Documento pdf (informe-auditoria) de auditoría de plan de auditoría",
+          metadatos: {},
+          file: pdfBase64,
+        },
+      ])
+    );
+    const documentoCargado = Array.isArray(respuestaNuxeo) ? respuestaNuxeo[0] : null;
+    const documentoNuxeo = documentoCargado?.res?.Id
+      ? documentoCargado.res
+      : documentoCargado;
+    if (!documentoNuxeo?.Id || !documentoNuxeo?.Enlace) {
+      throw new Error("Nuxeo no devolvió el identificador y enlace del nuevo PDF.");
+    }
+
+    const metadatos = { ...(referenciaActual.metadatos ?? {}) };
+    delete metadatos["firmado"];
+    delete metadatos["tipo_firma"];
+    delete metadatos["nuxeo_enlace_sin_firma"];
+
+    await firstValueFrom(
+      this.referenciaPdfService.guardarReferencia(
+        documentoNuxeo,
+        "Auditoria",
+        this.auditoriaId,
+        tipoInformeFinal,
+        metadatos,
+        false,
+        referenciaActual._id
+      )
+    );
+  }
+
   async aprobarAuditoria(estados: number[], mensajeAprobacion: string) {
+    if (
+      estados.includes(environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE) &&
+      !this.esFechaEmisionFinalValida(this.informeData?.fecha_emision_final)
+    ) {
+      this.alertService.showErrorAlert("No se puede aprobar el informe final sin una fecha de emisión válida.");
+      return;
+    }
+
     // La firma se hace antes del cambio de estado para que el informe final no quede aprobado sin firmar
     if (
       estados.includes(environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE) &&
@@ -275,10 +462,13 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
       }
 
       let selladoConFallos = false;
+      let planIncompleto = false;
       if (estados.includes(environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE)) {
-        await this.guardarFechaAprobacionInformeFinal();
+        // Un solo instante para el informe y el plan: el inicio y el plazo del plan salen de la misma aprobación
+        const aprobacion = new Date();
+        await this.guardarFechaAprobacionInformeFinal(aprobacion);
         selladoConFallos = !(await this.sellarNumeracionHallazgos());
-        await this.crearCascaronPlanMejoramiento();
+        planIncompleto = !(await this.crearCascaronPlanMejoramiento(aprobacion));
       }
 
       const mensaje = this.estadoAuditoriaId === environment.AUDITORIA_ESTADO.EJECUCION.REVISION_INFORME_FINAL_JEFE
@@ -291,13 +481,19 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
           "La numeración de hallazgos no pudo completarse."
         );
       }
+      if (planIncompleto) {
+        await this.alertService.showNotification(
+          "Aviso",
+          "El informe final quedó aprobado, pero el plan de mejoramiento no se preparó por completo y el aviso de habilitación no se envió. El plan se completa al abrirlo en Plan de Mejoramiento; informe a la Oficina de Control Interno para reenviar el aviso."
+        );
+      }
       this.router.navigate([`/ejecucion/auditorias-internas/`]);
     } catch (error) {
       this.alertService.showErrorAlert("Error al aprobar el informe.");
     }
   }
 
-  private async guardarFechaAprobacionInformeFinal(): Promise<void> {
+  private async guardarFechaAprobacionInformeFinal(aprobacion: Date): Promise<void> {
     try {
       const res: any = await firstValueFrom(
         this.planAuditoriaService.get(`informe?query=auditoria_id:${this.auditoriaId}`)
@@ -306,7 +502,7 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
       if (!informeId) return;
       await firstValueFrom(
         this.planAuditoriaService.put(`informe/${informeId}`, {
-          fecha_aprobacion_informe: new Date().toISOString(),
+          fecha_aprobacion_informe: aprobacion.toISOString(),
         })
       );
     } catch {
@@ -334,29 +530,37 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
     }
   }
 
-  private async crearCascaronPlanMejoramiento(): Promise<void> {
+  /**
+   * Crea el plan «cascarón» al aprobar el informe final (#959): inicia el primer día hábil posterior a la
+   * aprobación y el plazo de formulación son `DIAS_FORMULACION_PLAN` días hábiles desde el día siguiente.
+   * Devuelve `false` si el plan o su estado inicial no se pudieron crear (el plan se completa al abrir Registrar plan).
+   */
+  private async crearCascaronPlanMejoramiento(aprobacion: Date): Promise<boolean> {
     try {
       const planExistente: any = await firstValueFrom(
         this.planAuditoriaService.get(`plan-mejoramiento?query=auditoria_id:${this.auditoriaId},activo:true`)
       );
-      if (planExistente?.Data?.length > 0) return;
+      if (planExistente?.Data?.length > 0) return true;
 
       const auditoriaRes: any = await firstValueFrom(
         this.planAuditoriaMid.get(`auditoria/${this.auditoriaId}`)
       );
       const auditoria = auditoriaRes?.Data;
+      const { fechaApertura, fechaLimite } = fechasPlanDesdeAprobacion(aprobacion, environment.DIAS_FORMULACION_PLAN);
 
       const planRes: any = await firstValueFrom(
         this.planAuditoriaService.post('plan-mejoramiento', {
           auditoria_id:       this.auditoriaId,
           vigencia_id:        auditoria?.vigencia_id,
           tipo_evaluacion_id: auditoria?.tipo_evaluacion_id,
+          fecha_apertura:     fechaApertura.toISOString(),
+          fecha_limite:       fechaLimite.toISOString(),
           estado_id:          environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.SIN_PLAN_MEJORAMIENTO,
           activo:             true,
         })
       );
       const planId = planRes?.Data?._id;
-      if (!planId) return;
+      if (!planId) return false;
 
       await firstValueFrom(
         this.planAuditoriaService.post('plan-mejoramiento-estado', {
@@ -370,8 +574,20 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
           activo:                 true,
         })
       );
-    } catch {
-      // no bloquea el flujo de aprobación del informe
+
+      // NOT-001: aviso a auditores y dependencias de que el plan quedó habilitado (inactivo con NOTIFICACIONES_HABILITADAS en false)
+      void this.notificacionesPlan.notificar({
+        evento: 'aprobacion_informe_final',
+        planId,
+        auditoriaId: this.auditoriaId,
+        rol: this.role,
+        fechaLimite,
+      });
+      return true;
+    } catch (error) {
+      // No bloquea el flujo de aprobación del informe, pero se le avisa a la persona (el plan se completa al abrirlo)
+      console.warn('[Plan de mejoramiento] No se pudo preparar el plan al aprobar el informe final:', error);
+      return false;
     }
   }
 
@@ -477,7 +693,7 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
         nombre_documento: `Informe Preliminar${datosAuditoria?.titulo ?  ' - ' + datosAuditoria.titulo : ''}`,
         vigencia: datosAuditoria?.vigencia_nombre ?? String(datosAuditoria?.vigencia_id ?? ''),
         rol_remitente: rolRemitentePorRol[this.role!] ?? 'Jefe OCI',
-        nombre_remitente: tercero?.NombreCompleto ?? 'Jefe OCI',
+        nombre_remitente: nombreTercero(tercero) || 'Jefe OCI',
         fecha_envio: new Date().toLocaleDateString('es-CO'),
       };
 
@@ -776,6 +992,7 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
       await this.descargaService.descargarMultiplesArchivos(this.documentos, "documentos.zip");
     } catch (error) {
       console.error("Error al crear el archivo ZIP:", error);
+      this.alertService.showErrorAlert(DescargaService.mensajeError(error, "No se pudieron descargar los documentos."));
     }
   }
 }

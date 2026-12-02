@@ -35,7 +35,7 @@ interface CuerpoTemplatedEmail {
       /** Data structure for email recipient addresses */
       Destination: DestinatariosEmail;
       /** Data for replacing placeholders in the email template */
-      ReplacementTemplateData: VariablesSolicitud | VariablesRechazo | VariablesCartaRepresentacion;
+      ReplacementTemplateData: VariablesSolicitud | VariablesRechazo | VariablesCartaRepresentacion | VariablesPlantilla;
       // TODO: Attatchments member for the email
     }
   ]
@@ -90,6 +90,9 @@ export interface VariablesRechazo {
   fecha_envio: string;
 }
 
+/** Variables de una plantilla propia (p. ej. `SISIFO_PM_*`): los nombres los define cada plantilla. */
+export type VariablesPlantilla = Record<string, string>;
+
 export interface VariablesCartaRepresentacion {
   /**Dependencia auditada que firmó */
   dependencia: string;
@@ -117,6 +120,13 @@ export class NotificacionesService {
 
   private readonly notificacionesHabilitadas: boolean = environment['NOTIFICACIONES_HABILITADAS'] ?? true;
   /** Sender email address used for notifications */
+  /** Con correos aquí, todo envío va solo a ellos (ver `NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA` en `environment`). */
+  private readonly configuradosDePrueba: unknown[] = environment['NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA'] ?? [];
+
+  private readonly destinatariosDePrueba: string[] = this.configuradosDePrueba.filter(
+    (c): c is string => typeof c === 'string' && c.trim().includes('@')
+  ).map((c) => c.trim());
+
   private readonly remitenteEmail: string = environment['ORIGEN_CORREO_NOTIFICACIONES'];
 
   /**
@@ -145,7 +155,7 @@ export class NotificacionesService {
       return new Observable(o => o.complete());
     }
 
-    return this.notificacionesMidService.post(TEMPLATED_EMAIL_ENDPOINT, cuerpo);
+    return this.enviarCuerpo(cuerpo);
   }
 
   /**
@@ -174,7 +184,7 @@ export class NotificacionesService {
       return new Observable(o => o.complete());
     }
 
-    return this.notificacionesMidService.post(TEMPLATED_EMAIL_ENDPOINT, cuerpo);
+    return this.enviarCuerpo(cuerpo);
   }
 
   /**
@@ -203,6 +213,54 @@ export class NotificacionesService {
       return new Observable(o => o.complete());
     }
 
+    return this.enviarCuerpo(cuerpo);
+  }
+
+  /**
+   * Envía un correo con una plantilla propia identificada por su nombre en SES (p. ej. `SISIFO_PM_PLAN_APROBADO`).
+   * Con las notificaciones deshabilitadas no envía nada y deja el payload en consola.
+   * @param {DestinatariosEmail} destinatarios Destinatarios (To, CC, BCC).
+   * @param {string} plantilla Nombre de la plantilla registrada en SES.
+   * @param {VariablesPlantilla} variables Valores de las variables de la plantilla.
+   * @returns {Observable<any>} Respuesta del servicio de correo.
+   */
+  public enviarNotificacionPlantilla(
+    destinatarios: DestinatariosEmail,
+    plantilla: string,
+    variables: VariablesPlantilla
+  ): Observable<any> {
+    const cuerpo: CuerpoTemplatedEmail = {
+      Source: this.remitenteEmail,
+      Template: plantilla,
+      Destinations: [
+        {
+          Destination: destinatarios,
+          ReplacementTemplateData: variables
+        }
+      ]
+    };
+
+    if (!this.notificacionesHabilitadas) {
+      console.log('[Notificaciones] DESHABILITADAS - enviarNotificacionPlantilla payload:', cuerpo);
+      return new Observable(o => o.complete());
+    }
+
+    return this.enviarCuerpo(cuerpo);
+  }
+
+  /**
+   * Único punto de salida de los correos. Si hay destinatarios de prueba, reemplaza To, CC y BCC de cada destino para que
+   * ningún tercero reciba nada (los datos de la plantilla no cambian).
+   */
+  private enviarCuerpo(cuerpo: CuerpoTemplatedEmail): Observable<any> {
+    // Falla cerrado: si se configuró algo pero ningún valor es un correo, no se envía (jamás a los destinatarios reales)
+    if (this.configuradosDePrueba.length > 0 && this.destinatariosDePrueba.length === 0) {
+      console.error('[Notificaciones] NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA no tiene ningún correo válido: no se envía.');
+      return new Observable(o => o.complete());
+    }
+    if (this.destinatariosDePrueba.length > 0) {
+      cuerpo.Destinations[0].Destination = { ToAddresses: [...this.destinatariosDePrueba], CcAddresses: [], BccAddresses: [] };
+    }
     return this.notificacionesMidService.post(TEMPLATED_EMAIL_ENDPOINT, cuerpo);
   }
 

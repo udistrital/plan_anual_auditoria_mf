@@ -1,4 +1,5 @@
 <plantilla-modal
+  [homologado]="true"
   [icono]="'list_alt'"
   [titulo]="'Rechazar plan'"
   [descripcion]="'Motivos del rechazo'"
@@ -43,7 +44,7 @@
           (click)="preguntarConfirmacionRechazo()"
         >
           <mat-icon>cancel</mat-icon>
-          Si, rechazar
+          Sí, rechazar
         </button>
       </mat-dialog-actions>
     </div>

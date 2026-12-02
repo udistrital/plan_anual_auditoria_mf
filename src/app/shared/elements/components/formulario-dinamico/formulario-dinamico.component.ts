@@ -75,7 +75,6 @@ export class FormularioDinamicoComponent implements OnInit, OnDestroy {
             validators.push(Validators.pattern(validacion.valor));
           }
           if (validacion.tipo == "min") {
-            console.log(validacion.valor, validacion.tipo);
             validators.push(Validators.min(validacion.valor));
           }
           if (validacion.tipo == "max") {
@@ -124,11 +123,22 @@ export class FormularioDinamicoComponent implements OnInit, OnDestroy {
       const fechaDependiente = this.parsearFecha(valorDependiente);
 
       if (fechaDependiente) {
-        return fechaDependiente;
+        return this.aMedianocheLocal(fechaDependiente);
       }
     }
 
-    return this.parsearFecha(campo.parametros?.fecha_inicio);
+    return this.aMedianocheLocal(this.parsearFecha(campo.parametros?.fecha_inicio));
+  }
+
+  /**
+   * Normaliza una fecha a medianoche local para que el `[min]` del datepicker
+   * compare solo por día y deshabilite de forma fiable los días anteriores.
+   */
+  private aMedianocheLocal(fecha: Date | null): Date | null {
+    if (!fecha) {
+      return null;
+    }
+    return new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate());
   }
 
   getNombreCampoLegible(nombreCampo?: string): string {
@@ -158,12 +168,16 @@ export class FormularioDinamicoComponent implements OnInit, OnDestroy {
         if (!controlDependiente) {
           return;
         }
+        const soloValidarMinimo =
+          campo.parametros?.solo_validar_minimo_dependiente ?? false;
 
         const actualizarEstadoFecha = (valorDependiente: any) => {
           const fechaDependiente = this.parsearFecha(valorDependiente);
 
           if (fechaDependiente) {
-            controlFecha.enable({ emitEvent: false });
+            if (!soloValidarMinimo) {
+              controlFecha.enable({ emitEvent: false });
+            }
 
             const fechaActual = this.parsearFecha(controlFecha.value);
             if (fechaActual && fechaActual < fechaDependiente) {
@@ -173,7 +187,9 @@ export class FormularioDinamicoComponent implements OnInit, OnDestroy {
           }
 
           controlFecha.setValue(null, { emitEvent: false });
-          controlFecha.disable({ emitEvent: false });
+          if (!soloValidarMinimo) {
+            controlFecha.disable({ emitEvent: false });
+          }
         };
 
         actualizarEstadoFecha(controlDependiente.value);

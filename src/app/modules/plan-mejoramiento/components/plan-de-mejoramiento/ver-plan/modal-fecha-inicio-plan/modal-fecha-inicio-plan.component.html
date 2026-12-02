@@ -1,0 +1,60 @@
+<plantilla-modal
+  [icono]="'event'"
+  [titulo]="'Modificar fecha de inicio del plan'"
+  [descripcion]="data.expediente ? 'Expediente ' + data.expediente : 'Modifique la fecha de inicio del plan de mejoramiento'"
+  [contenido]="contenidoDeModal"
+  [footer]="footerDeModal">
+</plantilla-modal>
+
+<ng-template #contenidoDeModal>
+  <div class="row mt-3">
+    <div class="col-12">
+      <div class="row mb-4">
+        <div class="col-12">
+          <div class="fecha-actual-card">
+            <mat-icon class="fecha-icono">event</mat-icon>
+            <div class="fecha-texto">
+              <span class="fecha-label">Fecha actual de inicio</span>
+              <span class="fecha-valor">{{ fechaActualTexto }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <mat-form-field appearance="outline" class="col-12">
+          <mat-label>Nueva fecha de inicio del plan</mat-label>
+          <mat-icon color="primary" matPrefix>event_available</mat-icon>
+          <input
+            matInput
+            [matDatepicker]="picker"
+            [formControl]="fecha"
+            [matDatepickerFilter]="soloHabiles"
+            placeholder="Seleccione un día hábil" />
+          <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
+          <mat-datepicker #picker></mat-datepicker>
+          <mat-hint>
+            La fecha límite de ejecución de cada acción debe seguir dentro de los 12 meses posteriores al nuevo inicio.
+          </mat-hint>
+          @if (fecha.hasError('required')) {
+            <mat-error>La fecha es obligatoria</mat-error>
+          } @else if (fecha.hasError('matDatepickerFilter')) {
+            <mat-error>Debe ser un día hábil</mat-error>
+          }
+        </mat-form-field>
+      </div>
+    </div>
+  </div>
+</ng-template>
+
+<ng-template #footerDeModal>
+  <div class="mb-3">
+    <button mat-stroked-button color="primary" style="border: 1px solid var(--md-primary-500)" [mat-dialog-close]="null">
+      <mat-icon>toll</mat-icon>No, regresar
+    </button>
+    <button mat-raised-button color="primary" [disabled]="fecha.invalid || !cambio" (click)="confirmar()">
+      <mat-icon>save</mat-icon>
+      Guardar nueva fecha
+    </button>
+  </div>
+</ng-template>

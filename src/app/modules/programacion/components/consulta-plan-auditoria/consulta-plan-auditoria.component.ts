@@ -14,7 +14,6 @@ import { HistorialRechazosData, ModalHistorialRechazosComponent } from "src/app/
 import { MatPaginator } from "@angular/material/paginator";
 import { RolService } from "src/app/core/services/rol.service";
 import { accionesProgramacion } from "src/app/shared/utils/accionesPorRolYEstado";
-import emojiColorPorPrefijoEstado from "src/app/shared/utils/colorPorPrefijoEstado";
 import { catchError, exhaustMap, forkJoin, from, Observable, of, Subject, switchMap, takeUntil, tap, throwError } from "rxjs";
 import rolRemitentePorRol from "src/app/shared/utils/rolRemitentePorRol";
 import { TercerosService } from "src/app/shared/services/terceros.service";
@@ -29,6 +28,7 @@ import { ModalVerDocumentosComponent } from "src/app/shared/elements/components/
 import { ModalEnviarAprobacionComponent } from "src/app/shared/elements/components/dialogs/modal-enviar-aprobacion/modal-enviar-aprobacion.component";
 import { TourService } from "src/app/shared/services/tour.service";
 import { crearPasosTour, TOUR_RETORNO_LISTA_KEY, type PaginaTour } from "./consulta-plan-auditoria.tour";
+import { nombreTercero } from "src/app/shared/utils/nombre-completo.util";
 
 const PLANTILLA_SOLICITUD_NOMBRE = "SISIFO_PLANTILLA_SOLICITUD";
 
@@ -181,7 +181,6 @@ export class ConsultaPlanAuditoriaComponent implements OnInit, OnDestroy {
             creadoPor: item.creado_por_nombre ?? "Sin asignar",
             vigencia: item.vigencia_nombre ?? "No encontrada",
             fechaCreacion: item.fecha_creacion ?? "No encontrada",
-            colorEstado: this.escogerEmojiColorEstado(item.estado?.estado_nombre ?? "Borrador"),
             estado: item.estado?.estado_nombre ?? "Borrador",
             estadoId,
             vigenciaId,
@@ -200,14 +199,6 @@ export class ConsultaPlanAuditoriaComponent implements OnInit, OnDestroy {
         );
       }
     );
-  }
-
-  escogerEmojiColorEstado(estado: string): string {
-    for (const prefijo in emojiColorPorPrefijoEstado)
-      if (estado.startsWith(prefijo))
-        return emojiColorPorPrefijoEstado[prefijo];
-
-    return "⚪";
   }
 
   crearPlan() {
@@ -327,7 +318,6 @@ export class ConsultaPlanAuditoriaComponent implements OnInit, OnDestroy {
       creadoPor: "Usuario de demostracion",
       vigencia: "2026",
       fechaCreacion: "2026-01-01",
-      colorEstado: this.escogerEmojiColorEstado("Borrador"),
       estado: "Borrador",
       estadoId: environment.PLAN_ESTADO.EN_BORRADOR_ID,
       vigenciaId: 0,
@@ -375,8 +365,9 @@ export class ConsultaPlanAuditoriaComponent implements OnInit, OnDestroy {
 
   enviarPlan(element: any) {
     const dialogRef = this.dialog.open(ModalEnviarAprobacionComponent, {
-      width: '500px',
+      width: '560px',
       autoFocus: false,
+      data: { homologado: true },
     });
 
     dialogRef.afterClosed().subscribe((observacion: string | null) => {
@@ -472,7 +463,7 @@ export class ConsultaPlanAuditoriaComponent implements OnInit, OnDestroy {
 
       // Fetch the full name of the sender
       exhaustMap(({ usuario,  jefeOCI }) => {
-        const nombreRemitente = usuario?.NombreCompleto || "Usuario";
+        const nombreRemitente = nombreTercero(usuario) || "Usuario";
         const correoJefe = jefeOCI?.UsuarioWSO2;
         return of({ nombreRemitente, correoJefe });
       }),

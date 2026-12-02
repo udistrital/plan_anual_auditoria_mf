@@ -6,11 +6,14 @@ import { AlertService } from 'src/app/shared/services/alert.service';
 import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-auditoria.service';
 import { RolService } from 'src/app/core/services/rol.service';
 import { UserService } from 'src/app/core/services/user.service';
+import { NotificacionesPlanMejoramientoService } from 'src/app/shared/services/notificaciones-plan-mejoramiento.service';
 import { HallazgoTabla } from '../tabla-hallazgos/tabla-hallazgos.component';
 
 export interface DatosModalRemitirHallazgo {
   hallazgo: HallazgoTabla;
   auditoria: any;
+  /** Plan del hallazgo: la notificación de la remisión lo usa como referencia. */
+  planId?: string;
 }
 
 export type ResultadoModalRemitirHallazgo = true;
@@ -44,6 +47,7 @@ export class ModalRemitirHallazgoComponent implements OnInit {
     private readonly planAuditoriaService: PlanAnualAuditoriaService,
     private readonly rolService: RolService,
     private readonly userService: UserService,
+    private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
   ) {}
 
   ngOnInit(): void {
@@ -101,6 +105,16 @@ export class ModalRemitirHallazgoComponent implements OnInit {
 
       this.planAuditoriaService.post('hallazgo-remision', body).subscribe({
         next: () => {
+          // NOT-004: aviso a los jefes y asistentes de la dependencia destino (inactivo con NOTIFICACIONES_HABILITADAS en false)
+          if (this.data.planId) {
+            void this.notificacionesPlan.notificar({
+              evento: 'hallazgo_remitido',
+              planId: this.data.planId,
+              rol: usuarioRol,
+              dependenciaIds: [dependenciaDestino.id],
+              findingNumber: this.data.hallazgo.indice,
+            });
+          }
           this.alertService.showSuccessAlert(
             `Hallazgo remitido exitosamente a ${dependenciaDestino.nombre}`
           );

@@ -6,7 +6,7 @@
 
 @if (!cargando || hallazgos.length) {
   <div class="contenedor-tabla" [class.recargando]="cargando">
-    @if (!soloLectura) {
+    @if (!soloLectura || permitirExportar) {
       <div class="d-flex justify-content-end mb-2">
         <button mat-stroked-button (click)="exportarTabla()" color="primary" class="boton-exportar">
           <mat-icon>file_download</mat-icon> Exportar matriz

@@ -146,7 +146,12 @@
                 />
                 <mat-datepicker-toggle matSuffix [for]="picker"></mat-datepicker-toggle>
                 @if (campo.parametros?.fecha_minima_dependiente; as fechaDependiente) {
-                  @if (esCampoDependienteDeshabilitado(fechaDependiente)) {
+                  @if (campo.parametros?.solo_validar_minimo_dependiente && !getFechaMinima(campo)) {
+                    <mat-hint>
+                      Seleccione {{ getNombreCampoLegible(fechaDependiente) }} para establecer la fecha mínima
+                    </mat-hint>
+                  }
+                  @if (!campo.parametros?.solo_validar_minimo_dependiente && esCampoDependienteDeshabilitado(fechaDependiente)) {
                     <mat-hint>
                       Primero seleccione {{ getNombreCampoLegible(fechaDependiente) }}
                     </mat-hint>

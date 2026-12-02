@@ -1,5 +1,5 @@
 import { Injectable } from "@angular/core";
-import { Observable, of } from "rxjs";
+import { Observable, of, throwError } from "rxjs";
 import { catchError, map, switchMap } from "rxjs/operators";
 import { PlanAnualAuditoriaService } from "./plan-anual-auditoria.service";
 
@@ -22,6 +22,8 @@ export interface ConsultaDocumentosReferenciaOptions {
   fields?: string;
   limit?: number;
   deduplicarPorTipo?: boolean;
+  /** true para propagar el error en lugar de devolver un arreglo vacío (validaciones que no deben asumir "sin documentos") */
+  propagarError?: boolean;
 }
 
 @Injectable({
@@ -140,6 +142,9 @@ export class ReferenciaPdfService {
         }),
         catchError((error) => {
           console.error("Error al consultar los documentos:", error);
+          if (opciones.propagarError) {
+            return throwError(() => error);
+          }
           return of([]); // Retorna un arreglo vacío en caso de error (of = observable)
         })
       );

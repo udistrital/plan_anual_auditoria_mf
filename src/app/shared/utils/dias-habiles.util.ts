@@ -80,3 +80,35 @@ export function contarDiasHabiles(desde: Date, hasta: Date): number {
   }
   return signo * dias;
 }
+
+/**
+ * Fechas del plan de mejoramiento a partir de la aprobación del informe final (#959):
+ * - inicio (apertura): primer día hábil posterior a la aprobación. El día del evento no cuenta, así una
+ *   aprobación en la noche no corre el plazo por la hora.
+ * - límite de formulación: `diasFormulacion` días hábiles contados desde el día siguiente a la aprobación
+ *   (el primer día hábil posterior es el día 1).
+ * Misma regla que el MID (`dias-habiles.util.ts` de plan_anual_auditoria_mid).
+ */
+export function fechasPlanDesdeAprobacion(
+  aprobacion: Date,
+  diasFormulacion: number,
+): { fechaApertura: Date; fechaLimite: Date } {
+  return {
+    fechaApertura: sumarDiasHabiles(aprobacion, 1),
+    fechaLimite: sumarDiasHabiles(aprobacion, diasFormulacion),
+  };
+}
+
+/**
+ * Suma `meses` meses calendario a una fecha (hora local, sin la hora del día). Si el día no existe en el
+ * mes resultante se usa el último (31/01 + 1 mes = 28/02; 29/02/2028 + 12 meses = 28/02/2029).
+ * Misma regla que `sumarMeses` del MID.
+ */
+export function sumarMeses(fecha: Date, meses: number): Date {
+  const dia = fecha.getDate();
+  const resultado = new Date(fecha.getFullYear(), fecha.getMonth(), 1);
+  resultado.setMonth(resultado.getMonth() + meses);
+  const ultimoDia = new Date(resultado.getFullYear(), resultado.getMonth() + 1, 0).getDate();
+  resultado.setDate(Math.min(dia, ultimoDia));
+  return resultado;
+}

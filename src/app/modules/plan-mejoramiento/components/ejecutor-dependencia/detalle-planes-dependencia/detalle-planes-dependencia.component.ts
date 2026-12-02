@@ -5,6 +5,7 @@ import { catchError } from "rxjs/operators";
 import { PlanAnualAuditoriaService } from "src/app/core/services/plan-anual-auditoria.service";
 import { RolService } from "src/app/core/services/rol.service";
 import { AlertService } from "src/app/shared/services/alert.service";
+import { NotificacionesPlanMejoramientoService } from "src/app/shared/services/notificaciones-plan-mejoramiento.service";
 import { environment } from "src/environments/environment";
 import { EjecutorVigente } from "../consulta-ejecutores/consulta-ejecutores.component";
 
@@ -60,7 +61,8 @@ export class DetallePlanesDependenciaComponent implements OnInit {
     private readonly dialogRef: MatDialogRef<DetallePlanesDependenciaComponent>,
     private readonly planService: PlanAnualAuditoriaService,
     private readonly rolService: RolService,
-    private readonly alertaService: AlertService
+    private readonly alertaService: AlertService,
+    private readonly notificacionesPlan: NotificacionesPlanMejoramientoService
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -170,6 +172,19 @@ export class DetallePlanesDependenciaComponent implements OnInit {
           next: (resultados: any[]) => {
             this.guardando.set(false);
             const conError = resultados.filter((r) => r?.error).length;
+            // Aviso a los ejecutores asignados (inactivo con NOTIFICACIONES_HABILITADAS en false)
+            const usuarioIds = seleccion
+              .filter((_, i) => !resultados[i]?.error)
+              .map((edId) => (this.data.ejecutores ?? []).find((e: EjecutorVigente) => e._id === edId)?.usuario_id)
+              .filter((id: number | undefined): id is number => id != null);
+            if (usuarioIds.length) {
+              void this.notificacionesPlan.notificar({
+                evento: 'ejecutor_asignado',
+                planId: plan.plan_mejoramiento_id,
+                rol: this.rolService.getRolPrioritario(this.rolService.getRoles()),
+                ejecutorUsuarioIds: usuarioIds,
+              });
+            }
             if (conError === 0) {
               this.alertaService.showSuccessAlert(
                 "Ejecutores asignados al plan.",

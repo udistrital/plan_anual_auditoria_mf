@@ -14,15 +14,49 @@ export class FormularPlanPage extends BasePage {
   readonly filasHallazgo: Locator;
   /** Filas de acción (las que tienen celda de la columna Causa). */
   readonly filasAccion: Locator;
+  /** Select de la fuente del plan (tarjeta «Información del plan»; #959). */
+  readonly selectFuente: Locator;
+  /** Encabezado: chip del estado, auditor asignado y botón de ejecutores. */
+  readonly chipEstado: Locator;
+  readonly metadatos: Locator;
+  readonly botonAsignarEjecutores: Locator;
+  /** «Estado de cumplimiento de formulación»: porcentaje, hallazgos formulados / pendientes y plazo. */
+  readonly avance: Locator;
+  readonly valorAvance: Locator;
+  readonly contadores: Locator;
+  /** Barra inferior fija (solo en modo edición). */
+  readonly mensajeBarra: Locator;
+  readonly botonVistaPrevia: Locator;
+  readonly botonGuardarBorrador: Locator;
+  readonly botonEnviar: Locator;
+  readonly botonExportarMatriz: Locator;
+  readonly botonFormularPrimeraAccion: Locator;
+  /** Paginador de la tabla (paginación por hallazgo, 5/10/20). */
+  readonly paginador: Locator;
 
   constructor(page: Page) {
     super(page);
+    this.chipEstado = page.locator('.encabezado-plan .chip-estado');
+    this.metadatos = page.locator('.encabezado-plan .metadatos');
+    this.botonAsignarEjecutores = page.getByRole('button', { name: /Asignar ejecutores/ });
+    this.avance = page.locator('.avance');
+    this.valorAvance = page.locator('.avance .valor-avance');
+    this.contadores = page.locator('.avance .contadores');
+    this.mensajeBarra = page.locator('.barra-acciones .mensaje-revision span');
+    this.botonVistaPrevia = page.getByRole('button', { name: /Vista previa/ });
+    this.botonGuardarBorrador = page.getByRole('button', { name: /Guardar borrador/ });
+    // por CSS: tras una alerta con un modal cerrado el <main> del root queda aria-hidden y getByRole no lo encuentra
+    this.botonEnviar = page.locator('.barra-acciones button', { hasText: 'Enviar a auditor' });
+    this.botonExportarMatriz = page.getByRole('button', { name: /Exportar matriz/ });
+    this.botonFormularPrimeraAccion = page.getByRole('button', { name: /Formular primera acción/ });
+    this.paginador = page.locator('mat-paginator[aria-label="Paginación de hallazgos"]');
     // Modo edición: el título cambia a «Ver Plan de Mejoramiento» si el plan no es editable
     this.titulo = page.getByRole('heading', { name: 'Editar Plan de Mejoramiento', level: 2 });
     this.filasHallazgo = page.locator('tr.mat-mdc-row').filter({ has: page.locator('td[colspan]') });
     this.filasAccion = page
       .locator('tr.mat-mdc-row')
       .filter({ has: page.locator('td.mat-column-causa'), hasNot: page.locator('td[colspan]') });
+    this.selectFuente = page.locator('mat-form-field.campo-fuente mat-select');
   }
 
   async abrir(auditoriaId: string) {
@@ -54,6 +88,39 @@ export class FormularPlanPage extends BasePage {
     return modal;
   }
 
+  /** Abre el menú con ese botón, lee el texto de sus opciones (sin el nombre del ícono) y lo cierra con Escape. */
+  private async leerMenu(boton: Locator): Promise<string[]> {
+    await boton.click();
+    const opciones = this.page.getByRole('menuitem');
+    await expect(opciones.first()).toBeVisible();
+    const textos = (await opciones.allInnerTexts()).map((t) => t.replace(/^[a-z_]+\s+/, '').replace(/\s+/g, ' ').trim());
+    await this.page.keyboard.press('Escape');
+    await expect(opciones).toHaveCount(0);
+    return textos;
+  }
+
+  /** Opciones del menú de utilidades de un hallazgo (Agregar Acción, Remitir Hallazgo, Histórico de Remisiones). */
+  opcionesMenuHallazgo(fila: Locator): Promise<string[]> {
+    return this.leerMenu(fila.locator('button[mat-icon-button]').last());
+  }
+
+  /** Opciones del menú de una fila de acción (Editar Acción, Eliminar Acción, Ver observaciones). */
+  opcionesMenuAccion(fila: Locator): Promise<string[]> {
+    return this.leerMenu(fila.locator('td.mat-column-acciones button'));
+  }
+
+  /** Elige una opción del menú de utilidades del hallazgo (el modal que abre lo maneja quien llama). */
+  async elegirOpcionHallazgo(fila: Locator, opcion: RegExp) {
+    await fila.locator('button[mat-icon-button]').last().click();
+    await this.page.getByRole('menuitem', { name: opcion }).click();
+  }
+
+  /** Elige una opción del menú de una fila de acción. */
+  async elegirOpcionAccion(fila: Locator, opcion: RegExp) {
+    await fila.locator('td.mat-column-acciones button').click();
+    await this.page.getByRole('menuitem', { name: opcion }).click();
+  }
+
   /** Menú de la fila de acción → Editar Acción (mismo caso: botón solo con ícono). */
   async abrirEditarAccion(fila: Locator): Promise<ModalAccionDialog> {
     await fila.locator('td.mat-column-acciones button').click();
@@ -81,6 +148,11 @@ export class ModalAccionDialog extends BasePage {
   readonly botonVincular: Locator;
   readonly chipsApoyo: Locator;
   readonly estadoFormulario: Locator;
+  /** Bloque «Hallazgo N» + título (o descripción de respaldo) de la sección 1 (#959). */
+  readonly textoHallazgo: Locator;
+  /** Inicio del plan (solo lectura) y fecha límite de ejecución (editable, 12 meses como máximo), #959. */
+  readonly fechaInicio: Locator;
+  readonly fechaLimite: Locator;
 
   constructor(page: Page) {
     super(page);
@@ -103,6 +175,9 @@ export class ModalAccionDialog extends BasePage {
     this.botonVincular = this.dialogo.getByRole('button', { name: /Vincular dependencia/ });
     this.chipsApoyo = this.dialogo.locator('.chip-dependencia');
     this.estadoFormulario = this.dialogo.locator('.estado-formulario');
+    this.textoHallazgo = this.dialogo.locator('.seccion-cuerpo .hallazgo').first();
+    this.fechaInicio = this.dialogo.getByRole('textbox', { name: 'Fecha inicio' });
+    this.fechaLimite = this.dialogo.getByRole('textbox', { name: /Fecha límite de ejecución/ });
   }
 
   /**
@@ -148,6 +223,16 @@ export class ModalAccionDialog extends BasePage {
 
   async escribirCausa(texto: string) {
     await this.causa.fill(texto);
+  }
+
+  /**
+   * Llena lo obligatorio de la acción: causa, tipo (el primero) y acción planteada. La fecha límite ya viene con un
+   * valor por defecto y, con una sola dependencia candidata, la líder queda elegida. No guarda.
+   */
+  async llenarObligatorios(causa: string, accionPlanteada: string) {
+    await this.causa.fill(causa);
+    await this.dialogo.locator('mat-radio-group[formcontrolname="tipoAccion"] mat-radio-button').first().click();
+    await this.dialogo.getByRole('textbox', { name: /Acción planteada/ }).fill(accionPlanteada);
   }
 
   async descartar() {

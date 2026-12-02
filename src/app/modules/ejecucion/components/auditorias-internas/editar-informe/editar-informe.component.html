@@ -10,6 +10,7 @@
   [contenido]="contenidoDePlantilla"
   (regresar)="regresarRuta()"
   [mostrarBotonRegresar]="true"
+  [homologada]="true"
 ></plantilla-tarjeta-contenedora>
 
 <ng-template #contenidoDePlantilla>
@@ -39,7 +40,7 @@
               </div>
               <div class="mx-3">
                 <h2>Información</h2>
-                Informacion general de la Auditoría
+                Información general de la Auditoría
               </div>
             </div>
             @if (formInformacion != null) {
@@ -53,7 +54,7 @@
                   </div>
                   <div class="mx-3">
                     <h2>Dependencias</h2>
-                    Informacion de las dependencias
+                    Información de las dependencias
                   </div>
                 </div>
                 @if (auditoria) {
@@ -76,13 +77,16 @@
                     }
                   </mat-accordion>
                 }
-                <div class="d-flex justify-content-end mt-4">
-                  @if (!pasosInicialesSoloLectura && !soloLectura && !bloqueadoEnRevision) {
+                <div class="d-flex justify-content-end mt-4 sui-barra-acciones">
+                  @if (puedeEditarFechaEmisionFinal) {
                     <button mat-raised-button color="primary" (click)="enviarFormInformacion()">
                       Guardar y continuar
                     </button>
-                  }
-                  @if (pasosInicialesSoloLectura || soloLectura || bloqueadoEnRevision) {
+                  } @else if (!pasosInicialesSoloLectura && !soloLectura && !bloqueadoEnRevision) {
+                    <button mat-raised-button color="primary" (click)="enviarFormInformacion()">
+                      Guardar y continuar
+                    </button>
+                  } @else {
                     <button mat-raised-button color="primary" matStepperNext>
                       Continuar
                     </button>
@@ -111,7 +115,7 @@
               <form [formGroup]="formAspectosGenerales" (ngSubmit)="guardarAspectosGenerales()">
                 <app-editor-enriquecido formControlName="aspecto_general"
                 [placeholder]="pasosInicialesSoloLectura || soloLectura || bloqueadoEnRevision ? '' : 'Edita tu texto...'"></app-editor-enriquecido>
-                <div class="d-flex justify-content-end mt-4">
+                <div class="d-flex justify-content-end mt-4 sui-barra-acciones">
                   <button matStepperPrevious mat-stroked-button color="primary">
                     Volver
                   </button>
@@ -148,7 +152,7 @@
 
             <div class="mt-4">
               <app-aspectos-evaluados [informeId]="informeId" [auditoriaId]="auditoriaId" [soloLectura]="pasosInicialesSoloLectura || soloLectura || bloqueadoEnRevision" [temasRaw]="temasRaw" [hallazgosRaw]="hallazgosRaw" #aspectosEvaluadosComp (datosActualizados)="onDatosActualizados()"></app-aspectos-evaluados>
-              <div class="d-flex justify-content-end mt-4">
+              <div class="d-flex justify-content-end mt-4 sui-barra-acciones">
                 <button mat-stroked-button color="primary" class="mx-2" matStepperPrevious>
                   Volver
                 </button>
@@ -188,7 +192,7 @@
             </div>
             <div class="mt-4">
               <app-resumen-hallazgos [informeId]="informeId" [temasRaw]="temasRaw" [hallazgosRaw]="hallazgosRaw" #resumenHallazgosComp></app-resumen-hallazgos>
-              <div class="d-flex justify-content-end mt-4">
+              <div class="d-flex justify-content-end mt-4 sui-barra-acciones">
                 <button matStepperPrevious mat-stroked-button color="primary">
                   Volver
                 </button>
@@ -247,7 +251,7 @@
                   [fechaFinRevision]="informeData?.fecha_fin_revision"
                   (datosModificados)="cargarTemasYHallazgos()">
                 </app-revision-preinforme>
-                <div class="d-flex justify-content-end mt-4">
+                <div class="d-flex justify-content-end mt-4 sui-barra-acciones">
                   <button mat-stroked-button color="primary" class="mx-2" matStepperPrevious type="button">
                     Volver
                   </button>
@@ -266,7 +270,7 @@
             </mat-step>
           }
 
-          <!-- Paso 5/6: Respuesta Preliminar -->
+          <!-- Paso 5/6: Respuesta Preliminar (último paso tras eliminar "Informe Final") -->
           <mat-step [completed]="pasosInicialesSoloLectura">
             <ng-template matStepLabel>
               <p>Paso {{ esRevisionPreinformeAuditado ? 6 : 5 }}</p>
@@ -285,18 +289,17 @@
               <form [formGroup]="formRespuestaPreliminar" (ngSubmit)="guardarRespuestaPreliminar()">
                 <app-editor-enriquecido formControlName="respuesta_preliminar"
                 [placeholder]="soloLectura ? '' : 'Edita tu texto...'"></app-editor-enriquecido>
-                <div class="d-flex justify-content-end mt-4">
+                <div class="d-flex justify-content-end mt-4 sui-barra-acciones">
                   <button matStepperPrevious mat-stroked-button color="primary">
                     Volver
                   </button>
+                  <!-- Generación del informe conservada en el recorrido (issue #958) -->
+                  <button mat-flat-button color="primary" class="mx-2" (click)="verInforme()" type="button">
+                    Ver informe final
+                  </button>
                   @if (!soloLectura) {
                     <button mat-flat-button color="primary" type="submit" class="mx-2">
-                      Guardar y continuar
-                    </button>
-                  }
-                  @if (soloLectura) {
-                    <button matStepperNext mat-flat-button color="primary" class="mx-2" type="button">
-                      Continuar
+                      Guardar
                     </button>
                   }
                 </div>
@@ -304,7 +307,18 @@
             </div>
           </mat-step>
 
-          <!-- Paso 6/7: Informe Final -->
+          <!--
+            ===================================================================
+            SECCIÓN "INFORME FINAL" - ELIMINADA por issue #958
+            ===================================================================
+            El último paso de la Fase 3 ("Informe Final") se retira de la
+            navegación según el requerimiento de Control Interno. NO se borra:
+            se conserva comentado para referencia histórica y posible reversión.
+
+            Los campos informe_final / observacion_conclusion / nota permanecen
+            en el modelo del informe y en la plantilla; solo se quita este paso
+            de edición manual del stepper.
+
           <mat-step>
             <ng-template matStepLabel>
               <p>Paso {{ esRevisionPreinformeAuditado ? 7 : 6 }}</p>
@@ -331,7 +345,7 @@
 
                 <h3 style="color: var(--primary)" class="my-2">Notas</h3>
                 <app-editor-enriquecido formControlName="nota" [placeholder]="soloLectura ? '' : 'Edita tu texto...'"></app-editor-enriquecido>
-                <div class="d-flex justify-content-end mt-4">
+                <div class="d-flex justify-content-end mt-4 sui-barra-acciones">
                   <button matStepperPrevious mat-stroked-button color="primary">
                     Volver
                   </button>
@@ -347,6 +361,8 @@
               </form>
             </div>
           </mat-step>
+            ===================================================================
+          -->
         </mat-stepper>
       </div>
     </div>

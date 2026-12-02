@@ -1,4 +1,5 @@
 <plantilla-modal
+  [homologado]="true"
   [icono]="'block_flipped'"
   [titulo]="'Rechazar plan'"
   [descripcion]="'Motivos del rechazo'"
@@ -48,7 +49,7 @@
       (click)="preguntarConfirmacionRechazo()"
     >
       <mat-icon>disabled_by_default</mat-icon>
-      Si, rechazar
+      Sí, rechazar
     </button>
   </div>
 </ng-template>
