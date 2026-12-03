@@ -10,6 +10,7 @@ Firma electrónica y gestor documental reales (los PDF de Nuxeo no se pueden bor
 - Escenarios de Ejecución: la auditoría llega a «por ejecutar» sembrada por el CRUD (`sembrarHastaPorEjecutar`); la Planeación ya la prueba otro escenario.
 - Limpieza lógica registrada apenas se crea cada cosa (`borrarLoDeLaAuditoria`: plan de mejoramiento, informe/tema/subtema, observaciones,
   documentos, actividades, hallazgos, estados y auditores). Verificar por API tras cada corrida.
+- Correos: `CicloAuditoria.pagina()` intercepta los correos de cada rol que abre (cada rol tiene su propio contexto de navegador); sin eso salen de verdad.
 - Roles: la página principal es `auditor-experto`; el resto vía `comoRol` (jefe-oci, auditor, jefe-dependencia). Una sesión ociosa >15 min la cierra el core-mf:
   `CicloAuditoria.pagina()` mueve el mouse en todas las páginas en cada paso.
 
@@ -24,7 +25,10 @@ Firma electrónica y gestor documental reales (los PDF de Nuxeo no se pueden bor
 | `tests/ejecucion/ciclo-rechazos.spec.ts` | Rechazo de preinforme y reenvío; ampliar plazo; auditado acepta; rechazo del informe final y reenvío |
 | `tests/ejecucion/ciclo-seguimiento.spec.ts` | Informe de seguimiento, rechazo, reenvío y aprobación firmada (sin plan de mejoramiento) |
 | `tests/auditorias-externas/registro-real.spec.ts` | Auditoría externa: información general, PDF y un hallazgo → Continuar sube el informe y crea auditoría, hallazgo, documento y plan de mejoramiento (limpieza lógica por código de entidad con marcador) |
-| `tests/flujo/flujo-completo.spec.ts` | Recorrido: crear → Planeación → Ejecución → informe final aprobado, sin sembrar nada |
+| `tests/flujo/flujo-completo.spec.ts` | Recorrido: crear → Planeación → Ejecución → informe final aprobado, sin sembrar nada; el plan «Sin plan» aparece al auditado y al auditor; las transiciones arman correos (interceptados) |
+| `tests/flujo/permisos-visibilidad.spec.ts` | Permisos por rol: quién ve la auditoría y qué acciones tiene según el estado (Jefe OCI, auditor, jefe y asistente de dependencia) |
+| `tests/ejecucion/ciclo-rechazo-hallazgo.spec.ts` | El auditor rechaza un hallazgo observado por el auditado; queda marcado y no se rechaza dos veces |
+| `tests/planeacion/validaciones-programa.spec.ts` | Programa de trabajo con la información vacía: no guarda ni cambia el estado |
 
 Cada transición se comprueba contra `auditoria-estado` en el CRUD.
 

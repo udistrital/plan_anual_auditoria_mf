@@ -1,5 +1,5 @@
 // spec: e2e/specs/ciclo-auditoria.plan.md
-import { test } from '../../core/fixtures';
+import { test, expect } from '../../core/fixtures';
 import { CicloAuditoria } from './ciclo-auditoria';
 import { interceptarCorreos, marcadorE2E } from '../programacion/limpieza';
 
@@ -13,8 +13,8 @@ test(
   { tag: ['@flujo', '@auditor-experto', '@escritura'] },
   async ({ page, context, request, limpieza, comoRol }, testInfo) => {
     test.setTimeout(75 * 60_000);
-    await interceptarCorreos(context, testInfo);
-    const ciclo = new CicloAuditoria({ page, request, limpieza, comoRol, testInfo, marca: marcadorE2E() });
+    const correos = await interceptarCorreos(context, testInfo);
+    const ciclo = new CicloAuditoria({ page, request, limpieza, comoRol, testInfo, marca: marcadorE2E(), correos });
     await ciclo.crear();
     await ciclo.programaCompletoYEnviado();
     await ciclo.jefeApruebaPrograma();
@@ -25,5 +25,10 @@ test(
     await ciclo.auditadoRevisaPreinforme(true);
     await ciclo.informeFinalCompletoYEnviado(true);
     await ciclo.jefeApruebaInformeFinal();
+    await ciclo.planDeMejoramientoVisible();
+    await test.step('las transiciones armaron sus correos (interceptados, ninguno se envió)', async () => {
+      await testInfo.attach('correos del recorrido', { body: correos.join('\n') || '(ninguno)', contentType: 'text/plain' });
+      expect(correos.length, 'al menos una transición del recorrido genera correo').toBeGreaterThan(0);
+    });
   },
 );

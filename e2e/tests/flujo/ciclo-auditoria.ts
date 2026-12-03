@@ -8,6 +8,7 @@ import { AuditoriasInternasPage, InformeAuditoriaPage } from '../../pages/audito
 import { EditarAuditoriaPage } from '../../pages/editar-auditoria.page';
 import { RevisionDocumentosPage } from '../../pages/revision-documentos.page';
 import { SeguimientoInformesPage } from '../../pages/seguimiento-informes.page';
+import { FormulacionPlanesPage } from '../../pages/formulacion-planes.page';
 import { environment } from '../../../src/environments/environment.development';
 import { expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { resolverAlertas } from '../../pages/alertas';
@@ -17,7 +18,7 @@ import { AuditoriaModal, type DatosAuditoria } from '../../pages/registrar-audit
 import { ApiCrud } from '../plan-mejoramiento/semilla-ciclo';
 import { auditoriaSimple } from '../programacion/ciclo';
 import { AUDITORIA_ESTADO_PROGRAMACION, VIGENCIA_E2E } from '../programacion/datos';
-import { ApiProgramacion, personaDe, tokenDe } from '../programacion/limpieza';
+import { ApiProgramacion, interceptarCorreos, personaDe, tokenDe } from '../programacion/limpieza';
 import { borrarLoDeLaAuditoria } from './semilla-auditoria';
 
 type Limpieza = { registrar: (descripcion: string, accion: () => Promise<unknown>) => void };
@@ -135,6 +136,8 @@ export interface ContextoCiclo {
   testInfo: TestInfo;
   marca: string;
   tipoEvaluacion?: string;
+  /** Correos interceptados (se comparte con el de la página principal); cada rol que se abre también se intercepta. */
+  correos?: string[];
 }
 
 export class CicloAuditoria {
@@ -163,6 +166,8 @@ export class CicloAuditoria {
     let p = this.paginas.get(rol);
     if (!p) {
       p = await this.c.comoRol(rol);
+      // Cada rol abre su propio contexto: sin esto, los correos de sus acciones saldrían de verdad
+      await interceptarCorreos(p.context(), this.c.testInfo, this.c.correos ?? (this.c.correos = []));
       this.paginas.set(rol, p);
     }
     for (const otra of [this.c.page, ...this.paginas.values()]) await otra.mouse.move(10 + Math.random() * 50, 10 + Math.random() * 50).catch(() => undefined);
@@ -190,6 +195,28 @@ export class CicloAuditoria {
     return { p, lista, fila };
   }
 
+  /**
+   * Lo que un rol ve de la auditoría en el listado de una fase: `null` si no aparece, o los nombres de las acciones de su menú.
+   * Espera a que llegue la respuesta del listado antes de concluir que no está.
+   */
+  async accionesVisibles(rol: string, fase: 'planeacion' | 'ejecucion' | 'planeacion-seguimiento'): Promise<string[] | null> {
+    const p = await this.pagina(rol);
+    const lista = new AuditoriasInternasPage(p, fase);
+    await lista.abrir();
+    const respuesta = p.waitForResponse((r) => r.request().method() === 'GET' && /\/auditoria(\/|\?)/.test(r.url()) && r.ok(), { timeout: 60_000 });
+    await lista.elegirVigencia(VIGENCIA_E2E);
+    await respuesta;
+    const fila = lista.filaAuditoria(this.nombre);
+    // la tabla se repinta tras la respuesta: se da un margen a que la fila aparezca antes de decir que no está
+    const aparece = await fila.waitFor({ state: 'visible', timeout: 20_000 }).then(() => true, () => false);
+    if (!aparece) return null;
+    // En algunos estados la fila no ofrece menú (sin acciones para ese rol)
+    if ((await fila.locator('td:last-child button').count()) === 0) return [];
+    const acciones = await lista.abrirAcciones(fila);
+    await lista.cerrarAcciones();
+    return acciones;
+  }
+
   // ── Arranque ────────────────────────────────────────────────────────────────────────────────────
 
   /** El auditor de prueba ya con sesión; el experto (`page`) crea la auditoría especial y deja asignado al auditor. */
@@ -206,6 +233,26 @@ export class CicloAuditoria {
   async sembrarPorEjecutar() {
     await test.step('se lleva la auditoría a «por ejecutar» por el CRUD', async () => {
       await sembrarHastaPorEjecutar(this.a, this.marca, (await personaDe(this.c.page))!);
+    });
+  }
+
+  /** Validación: con la Información vacía el programa no avanza ni cambia de estado. */
+  async programaVacioNoAvanza() {
+    await test.step('con la información vacía, «Guardar y continuar» no guarda ni cambia el estado de la auditoría', async () => {
+      const { lista, fila } = await this.fila('auditor', 'planeacion');
+      await lista.accion(fila, 'Editar Auditoría');
+      const editar = new EditarAuditoriaPage(this.auditor);
+      await editar.esperarCarga();
+      const antes = await this.api.estadoActualAuditoria(this.auditoriaId);
+      const boton = editar.botonGuardarYContinuar;
+      if (await boton.isEnabled()) {
+        await boton.click();
+        await expect(this.auditor.locator('mat-error').first(), 'se señalan los campos obligatorios').toBeVisible({ timeout: 30_000 });
+      } else {
+        await expect(boton, 'el botón está deshabilitado con el formulario inválido').toBeDisabled();
+      }
+      await expect(this.auditor.locator('mat-step-header[aria-selected="true"], .mat-step-header[aria-selected="true"]').first()).toContainText(/Informaci/i);
+      expect(await this.api.estadoActualAuditoria(this.auditoriaId), 'el estado no cambia').toBe(antes);
     });
   }
 
@@ -538,6 +585,27 @@ export class CicloAuditoria {
     });
   }
 
+  /** Tras las observaciones del auditado, el auditor rechaza el hallazgo (queda marcado y con quién lo rechazó). */
+  async auditorRechazaElHallazgo() {
+    await test.step('el auditor rechaza el hallazgo observado: queda marcado como rechazado', async () => {
+      const { lista, fila } = await this.fila('auditor', 'ejecucion');
+      await lista.accion(fila, 'Editar Informe');
+      const pagina = new InformeAuditoriaPage(this.auditor);
+      await pagina.esperarCarga();
+      await this.auditor.locator('mat-stepper .mat-step-header', { hasText: 'Revisión de hallazgos' }).first().click();
+      const rechazar = this.auditor.locator('button', { hasText: 'Rechazar hallazgo' }).filter({ visible: true }).first();
+      await expect(rechazar).toBeVisible({ timeout: 60_000 });
+      await rechazar.click();
+      const alertas = await resolverAlertas(this.auditor, { hasta: /Hallazgo rechazado/i, timeout: 120_000 });
+      expect(alertas.join(' ')).toContain('Hallazgo rechazado');
+      const [hallazgo] = await this.crud.listar(`hallazgo?query=auditoria_id:${this.auditoriaId},activo:true&limit=0`);
+      expect(hallazgo.rechazado, 'el hallazgo queda rechazado').toBe(true);
+      expect(hallazgo.rechazado_por, 'queda quién lo rechazó').toBeTruthy();
+      await expect(this.auditor.getByText('Hallazgo rechazado').first(), 'la pantalla lo muestra rechazado').toBeVisible({ timeout: 60_000 });
+      await expect(this.auditor.locator('button', { hasText: 'Rechazar hallazgo' }).filter({ visible: true }), 'ya no se puede rechazar de nuevo').toHaveCount(0);
+    });
+  }
+
   // ── Ejecución: informe final ────────────────────────────────────────────────────────────────────
 
   /** Respuesta del auditor (a la observación, si la hubo), respuesta preliminar e informe final (PDF) y envío al Jefe. */
@@ -596,6 +664,24 @@ export class CicloAuditoria {
       expect(planes[0].estado_id, 'el plan nace «sin plan»').toBe(environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.SIN_PLAN_MEJORAMIENTO);
       const [documento] = await this.documentos(environment.TIPO_DOCUMENTO_PARAMETROS.INFORME_FINAL);
       expect(documento?.metadatos?.firmado, 'el informe final queda firmado electrónicamente').toBe(true);
+    });
+  }
+
+  /** Empalme con el Plan de Mejoramiento: el plan que nació «sin plan» aparece al auditado y al auditor en sus bandejas. */
+  async planDeMejoramientoVisible() {
+    await test.step('el plan que nació «sin plan» aparece en la bandeja del auditado y en la del auditor', async () => {
+      const [plan] = await this.crud.listar(`plan-mejoramiento?query=auditoria_id:${this.auditoriaId},activo:true&limit=0`);
+      expect(plan, 'existe el plan de la auditoría').toBeTruthy();
+      const auditado = await this.pagina('jefe-dependencia');
+      const bandejaAuditado = new FormulacionPlanesPage(auditado);
+      await bandejaAuditado.abrirConVigencia('Registro de Planes de Mejoramiento', VIGENCIA_E2E);
+      const filaAuditado = bandejaAuditado.filas.filter({ hasText: this.nombre });
+      await expect(filaAuditado, 'el auditado ve su plan').toHaveCount(1, { timeout: 90_000 });
+      await expect(filaAuditado).toContainText(/Sin plan|Sin formular/i);
+      const auditor = await this.pagina('auditor');
+      const bandejaAuditor = new FormulacionPlanesPage(auditor);
+      await bandejaAuditor.abrirConVigencia('Bandeja de Revisión y Dictamen de Planes', VIGENCIA_E2E);
+      await expect(bandejaAuditor.filas.filter({ hasText: this.nombre }), 'el auditor ve el plan en su bandeja').toHaveCount(1, { timeout: 90_000 });
     });
   }
 
