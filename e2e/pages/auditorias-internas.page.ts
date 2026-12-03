@@ -106,21 +106,24 @@ export class InformeAuditoriaPage extends BasePage {
     await this.confirmarAlerta();
   }
 
-  /** Agrega un tema al final con su nombre y una imagen en la descripción (botón de imagen del editor). */
+  /**
+   * Agrega un tema al final con su nombre y una imagen en la descripción (botón de imagen del editor).
+   * Desde #958 la interfaz lo llama «desarrollo de la auditoría» (antes «Tema»).
+   */
   async agregarTemaConImagen(nombre: string, imagen: { name: string; mimeType: string; buffer: Buffer }) {
     const antes = await this.temas.count();
-    await this.aspectos.getByRole('button', { name: 'Agregar Tema' }).click();
+    await this.aspectos.getByRole('button', { name: 'Agregar desarrollo de la auditoría' }).click();
     const tema = this.temas.nth(antes);
-    await tema.getByLabel('Nombre del Tema').fill(nombre);
+    await tema.getByLabel('Nombre del desarrollo de la auditoría').fill(nombre);
     const selector = this.page.waitForEvent('filechooser');
     await this.filasTema(antes).locator('quill-editor button.ql-image').click();
     await (await selector).setFiles(imagen);
     await expect(this.editorDescripcion(antes).locator('img')).toHaveCount(1);
   }
 
-  /** Nombre del tema (campo "Nombre del Tema") del nodo indicado. */
+  /** Nombre del tema (campo "Nombre del desarrollo de la auditoría") del nodo indicado. */
   async nombreTema(indice: number): Promise<string> {
-    return this.temas.nth(indice).getByLabel('Nombre del Tema').inputValue();
+    return this.temas.nth(indice).getByLabel('Nombre del desarrollo de la auditoría').inputValue();
   }
 
   /**
@@ -156,11 +159,11 @@ export class InformeAuditoriaPage extends BasePage {
     return this.descripcionHallazgo(indice).getByRole('alert').filter({ hasText: 'No se pudo cargar la descripción' });
   }
 
-  /** Subtemas y hallazgos del tema (cantidad de campos "Nombre del Subtema" y "Hallazgo"). */
+  /** Subtemas y hallazgos del tema (cantidad de campos "Nombre del eje temático" y "Hallazgo"). */
   async conteoTema(indice: number): Promise<{ subtemas: number; hallazgos: number }> {
     const tema = this.temas.nth(indice);
     return {
-      subtemas: await tema.getByLabel('Nombre del Subtema').count(),
+      subtemas: await tema.getByLabel('Nombre del eje temático').count(),
       hallazgos: await tema.getByLabel('Hallazgo', { exact: true }).count(),
     };
   }

@@ -14,8 +14,12 @@ describe('TablaHallazgosComponent - columna "Descripción del Hallazgo"', () => 
     expect(columnaDescripcion(true).cell(fila)).toBe('Título del hallazgo');
   });
 
-  it('en Registrar Plan sigue mostrando la descripción en texto', () => {
-    expect(columnaDescripcion(false).cell(fila)).toBe('Descripción completa');
+  it('en Registrar Plan muestra el título del hallazgo', () => {
+    expect(columnaDescripcion(false).cell(fila)).toBe('Título del hallazgo');
+  });
+
+  it('en Registrar Plan, sin título, muestra la descripción en texto', () => {
+    expect(columnaDescripcion(false).cell({ ...fila, hallazgoTitulo: '' })).toBe('Descripción completa');
   });
 
   it('el título no altera los datos que usan los modales', () => {

@@ -206,7 +206,7 @@ export class AuditoriaModal extends BasePage {
     this.dependencias = this.dialogo.getByRole('combobox', { name: 'Dependencias' });
     this.cantidad = this.dialogo.getByRole('combobox', { name: 'Cantidad de Auditorías' });
     this.errores = this.dialogo.locator('mat-error');
-    this.botonGuardar = this.dialogo.getByRole('button', { name: 'Si, guardar y cerrar' });
+    this.botonGuardar = this.dialogo.getByRole('button', { name: 'Sí, guardar y cerrar' });
     this.botonCerrar = this.dialogo.getByRole('button', { name: 'No, cerrar' });
   }
 

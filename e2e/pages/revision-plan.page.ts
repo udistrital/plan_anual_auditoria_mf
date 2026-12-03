@@ -65,7 +65,7 @@ export class RechazoDialog extends BasePage {
     this.dialogo = page.getByRole('dialog').filter({ hasText: 'Motivos del rechazo' });
     this.motivos = this.dialogo.getByRole('textbox', { name: 'Motivos del rechazo' });
     this.errores = this.dialogo.locator('mat-error');
-    this.botonRechazar = this.dialogo.getByRole('button', { name: 'Si, rechazar' });
+    this.botonRechazar = this.dialogo.getByRole('button', { name: 'Sí, rechazar' });
     this.botonRegresar = this.dialogo.getByRole('button', { name: 'No, regresar' });
   }
 
