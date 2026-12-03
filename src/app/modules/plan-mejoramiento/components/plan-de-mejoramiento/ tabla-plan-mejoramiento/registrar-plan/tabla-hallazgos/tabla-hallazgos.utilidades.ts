@@ -1,3 +1,5 @@
+import { descripcionATexto } from 'src/app/shared/utils/html.util';
+
 export const hallazgosConstructorTabla = [
   {
     columnDef: 'noHallazgo',
@@ -9,13 +11,14 @@ export const hallazgosConstructorTabla = [
     columnDef: 'descripcion',
     header: 'Descripción del Hallazgo',
     sortable: false,
-    cell: (fila: any) => fila.hallazgoDescripcion,
+    cell: (fila: any) => descripcionATexto(fila.hallazgoDescripcion),
   },
   {
     columnDef: 'causa',
     header: 'Causa del Hallazgo',
     sortable: false,
-    cell: (fila: any) => fila.hallazgoCausa || 'Sin causa registrada',
+    // La causa es de cada acción (#947); la fila del hallazgo no la muestra
+    cell: (fila: any) => (fila.accion ? fila.accion.causa || 'Sin causa registrada' : ''),
   },
   {
     columnDef: 'numero',

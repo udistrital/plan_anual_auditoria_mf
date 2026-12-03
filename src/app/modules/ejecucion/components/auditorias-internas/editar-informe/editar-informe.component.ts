@@ -5,7 +5,11 @@ import { BreakpointObserver } from "@angular/cdk/layout";
 import { Router, ActivatedRoute } from "@angular/router";
 import { MatDialog } from "@angular/material/dialog";
 import { Formulario } from "src/app/shared/data/models/formulario.model";
-import { formularioDependencias, formularioInformacionAuditoria } from "./editar-informe.utilidades";
+import {
+  fechaCalendarioLocal,
+  formularioDependencias,
+  formularioInformacionAuditoria,
+} from "./editar-informe.utilidades";
 import { FormBuilder, FormGroup } from '@angular/forms';
 import { FormularioDinamicoComponent } from 'src/app/shared/elements/components/formulario-dinamico/formulario-dinamico.component';
 import { AlertService } from "src/app/shared/services/alert.service";
@@ -23,6 +27,7 @@ import { AspectosEvaluadosComponent } from './aspectos-evaluados/aspectos-evalua
 import { ResumenHallazgosComponent } from './resumen-hallazgos/resumen-hallazgos.component';
 import { ModalVerDocumentoComponent } from 'src/app/shared/elements/components/dialogs/modal-ver-documento/modal-ver-documento.component';
 import { Auditoria } from 'src/app/shared/data/models/auditoria';
+import { formatearFechaCalendario, parsearFechaCalendario } from "../../../../../shared/utils/fecha-calendario.util";
 
 @Component({
   selector: 'app-editar-informe',
@@ -81,10 +86,7 @@ export class EditarInformeComponent implements OnInit, AfterViewInit {
    * - Auditores en estado CREANDO_INFORME_FINAL (agregan observaciones del auditor)
    */
   get fechaFinRevisionFormateada(): string {
-    const fecha = this.informeData?.fecha_fin_revision;
-    if (!fecha) return '';
-    return new Date(fecha).toLocaleDateString('es-CO', {
-      timeZone: 'America/Bogota',
+    return formatearFechaCalendario(this.informeData?.fecha_fin_revision, {
       day: '2-digit',
       month: 'long',
       year: 'numeric',
@@ -148,10 +150,18 @@ export class EditarInformeComponent implements OnInit, AfterViewInit {
 
   /** Intersección entre las dependencias del usuario y las de esta auditoría */
   get dependenciaIdsEnAuditoria(): number[] {
-    const depAuditoria: number[] = (this.auditoria?.datos_dependencias ?? [])
-      .map((d: any) => d.dependencia_id)
-      .filter((id: any) => id != null);
-    return this.dependenciaIds.filter(id => depAuditoria.includes(id));
+    const depAuditoria = new Set<number>(
+      (this.auditoria?.datos_dependencias ?? [])
+        .map((d: any) => Number(d.dependencia_id))
+        .filter((id: number) => Number.isSafeInteger(id) && id > 0),
+    );
+    return [
+      ...new Set(
+        this.dependenciaIds
+          .map(Number)
+          .filter((id) => Number.isSafeInteger(id) && id > 0),
+      ),
+    ].filter((id) => depAuditoria.has(id));
   }
 
   /**
@@ -231,9 +241,13 @@ export class EditarInformeComponent implements OnInit, AfterViewInit {
           .get(`vinculacion?query=TerceroPrincipalId:${personaId},Activo:true,CargoId:${cargoId}&fields=DependenciaId`)
           .subscribe({
             next: (resp: any) => {
-              this.dependenciaIds = (resp ?? [])
-                .map((v: any) => v.DependenciaId)
-                .filter((id: any) => id != null);
+              this.dependenciaIds = [
+                ...new Set<number>(
+                  (resp ?? [])
+                    .map((v: any) => Number(v.DependenciaId))
+                    .filter((id: number) => Number.isSafeInteger(id) && id > 0),
+                ),
+              ];
             },
             error: () => { this.dependenciaIds = []; },
           });
@@ -245,6 +259,9 @@ export class EditarInformeComponent implements OnInit, AfterViewInit {
 
   ngAfterViewInit(): void {
     this.aplicarModoSoloLecturaPasosIniciales();
+    if (this.informeData) {
+      this.poblarFormularioInformacion(this.auditoria ?? undefined);
+    }
   }
 
   cargarFormularios(): void {
@@ -284,6 +301,7 @@ export class EditarInformeComponent implements OnInit, AfterViewInit {
         if (response?.Data) {
           this.informeData = response.Data;
           this.poblarFormularios();
+          this.poblarFormularioInformacion(this.auditoria ?? undefined);
           this.cargarEstadoAuditoria();
           this.cargarAuditoriaParaFormulario();
         }
@@ -353,10 +371,34 @@ export class EditarInformeComponent implements OnInit, AfterViewInit {
       }
     }
 
+    if (this.puedeEditarFechaEmisionFinal) {
+      this.formularioInformacionComponent?.form
+        .get("fecha_emision_final")
+        ?.enable({ emitEvent: false });
+    }
+
     if (this.soloLectura) {
       this.formRespuestaPreliminar.disable({ emitEvent: false });
       this.formInformeFinal.disable({ emitEvent: false });
     }
+  }
+
+  get puedeEditarFechaEmisionFinal(): boolean {
+    const rolesAuditor = [
+      environment.ROL.AUDITOR_EXPERTO,
+      environment.ROL.AUDITOR,
+      environment.ROL.AUDITOR_ASISTENTE,
+    ];
+    const estadosEdicionInformeFinal = [
+      environment.AUDITORIA_ESTADO.EJECUCION.CREANDO_INFORME_FINAL,
+      environment.AUDITORIA_ESTADO.EJECUCION.RECHAZADO_INFORME_FINAL_JEFE,
+    ];
+
+    return (
+      !this.soloLectura &&
+      estadosEdicionInformeFinal.includes(this.estadoId) &&
+      this.rolService.getRoles().some((rol) => rolesAuditor.includes(rol))
+    );
   }
 
   // Pobla los formularios con los datos del informe cargado
@@ -385,8 +427,10 @@ export class EditarInformeComponent implements OnInit, AfterViewInit {
 
   // Pobla el formulario de información con datos del informe y de la auditoría enriquecida
   poblarFormularioInformacion(auditoria?: Auditoria): void {
+    if (auditoria !== undefined) {
+      this.auditoria = auditoria;
+    }
     if (!this.formularioInformacionComponent) return;
-    this.auditoria = auditoria ?? null;
     this.changeDetector.detectChanges();
 
     const valoresIniciales: any = {
@@ -399,13 +443,18 @@ export class EditarInformeComponent implements OnInit, AfterViewInit {
     };
 
     if (this.informeData?.fecha_emision) {
-      valoresIniciales.fecha_emision = new Date(this.informeData.fecha_emision);
+      valoresIniciales.fecha_emision = parsearFechaCalendario(this.informeData.fecha_emision);
+    }
+    // El auditor propone la fecha final al editar; el Jefe OCI puede ajustarla al aprobar.
+    if (this.informeData?.fecha_emision_final) {
+      valoresIniciales.fecha_emision_final = new Date(this.informeData.fecha_emision_final);
     }
     if (this.informeData?.muestra) {
       valoresIniciales.muestra = this.informeData.muestra;
     }
 
     this.formularioInformacionComponent.form.patchValue(valoresIniciales);
+    this.aplicarModoSoloLecturaPasosIniciales();
 
     this.formularioDependenciasComponent.forEach((comp, i) => {
       const dep = auditoria?.datos_dependencias[i];
@@ -453,9 +502,42 @@ export class EditarInformeComponent implements OnInit, AfterViewInit {
     if (!dataForm) {
       return this.alertaService.showAlert("Formulario incompleto", "Debe llenar todos los campos obligatorios");
     }
+
+    const camposActualizados: any = {};
+    if (dataForm.fecha_emision !== undefined) {
+      camposActualizados.fecha_emision = dataForm.fecha_emision;
+    }
+    if (dataForm.muestra !== undefined) {
+      camposActualizados.muestra = dataForm.muestra || null;
+    }
+    const fechaFinalPropuesta =
+      dataForm.fecha_emision_final ??
+      this.formularioInformacionComponent?.form.get("fecha_emision_final")?.value;
+    if (this.puedeEditarFechaEmisionFinal && fechaFinalPropuesta) {
+      const fechaFinal = fechaFinalPropuesta instanceof Date
+        ? fechaFinalPropuesta
+        : new Date(fechaFinalPropuesta);
+      const fechaFinalCalendario = fechaCalendarioLocal(fechaFinal);
+      const fechaPreliminarCalendario = fechaCalendarioLocal(
+        this.formularioInformacionComponent?.form.get("fecha_emision")?.value ??
+          this.informeData?.fecha_emision,
+      );
+      if (
+        !fechaFinalCalendario ||
+        !fechaPreliminarCalendario ||
+        fechaFinalCalendario < fechaPreliminarCalendario
+      ) {
+        return this.alertaService.showAlert(
+          "Fecha inválida",
+          "La fecha de emisión final no puede ser anterior a la Fecha de Emisión Preliminar.",
+        );
+      }
+      camposActualizados.fecha_emision_final = fechaFinal.toISOString();
+    }
+
     this.confirmarGuardado(() =>
       this.guardarPaso(
-        { fecha_emision: dataForm.fecha_emision, muestra: dataForm.muestra || null },
+        camposActualizados,
         "La informacion se ha guardado correctamente",
         "No se pudo guardar la informacion"
       )
@@ -501,7 +583,10 @@ export class EditarInformeComponent implements OnInit, AfterViewInit {
     );
   }
 
-  // Confirmación y guardado paso 6/7 - Informe final
+  // Confirmación y guardado del antiguo paso "Informe Final".
+  // El paso fue retirado del stepper por el issue #958 (ver editar-informe.component.html).
+  // Se conserva el método y formInformeFinal documentados, sin uso en la plantilla, por si
+  // se requiere reactivar la sección; los campos siguen en el modelo y en la plantilla del PDF.
   guardarInformeFinal() {
     this.confirmarGuardado(() =>
       this.guardarPaso(

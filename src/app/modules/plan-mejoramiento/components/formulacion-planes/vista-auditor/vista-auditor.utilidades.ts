@@ -14,6 +14,7 @@ import {
   columnasComunes,
   crearAgrupador,
 } from "../compartido/formulacion.utilidades";
+import { parsearFechaCalendario } from "../../../../../shared/utils/fecha-calendario.util";
 
 const ESTADO = environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO;
 
@@ -177,7 +178,8 @@ function detallePlazo(fila: AuditoriaFormulacionAuditor, hoy: Date): DetallePlaz
       return sinPlazo("Sin plan registrado");
     case "EN_FORMULACION": {
       if (!fila.fecha_limite) return sinPlazo("Sin plazo registrado");
-      const limite = new Date(fila.fecha_limite);
+      const limite = parsearFechaCalendario(fila.fecha_limite);
+      if (!limite) return sinPlazo("Sin plazo registrado");
       return estadoPlazo(`Límite ${formatearFecha(limite)}`, limite, hoy);
     }
     case "EN_REVISION":
@@ -207,7 +209,7 @@ export function calcularPlazo(fila: AuditoriaFormulacionAuditor, hoy: Date = new
 
 // ── Tabla ───────────────────────────────────────────────────
 /** Acciones de accionesPlanMejoramiento que esta vista implementa. */
-export const accionesHabilitadasAuditor = ["Asignar Auditor(es)", "Ver Plan", "Ver Observaciones"];
+export const accionesHabilitadasAuditor = ["Asignar Auditor(es)", "Ver Plan", "Ver Documentos Auditoría", "Ver Observaciones"];
 
 /** Roles que pueden aprobar o rechazar el plan en ver-plan (ver VerPlanComponent.mostrarAccionesRevision). */
 export const rolesDictamen: string[] = [environment.ROL.JEFE, environment.ROL.AUDITOR_EXPERTO, environment.ROL.AUDITOR];

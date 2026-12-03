@@ -6,7 +6,7 @@
 
 @if (!cargando || hallazgos.length) {
   <div class="contenedor-tabla" [class.recargando]="cargando">
-    @if (!soloLectura) {
+    @if (!soloLectura || permitirExportar) {
       <div class="d-flex justify-content-end mb-2">
         <button mat-stroked-button (click)="exportarTabla()" color="primary" class="boton-exportar">
           <mat-icon>file_download</mat-icon> Exportar matriz
@@ -21,7 +21,7 @@
           <ng-container [matColumnDef]="columna.columnDef">
             <th mat-header-cell *matHeaderCellDef><b>{{ columna.header }}</b></th>
             <td mat-cell *matCellDef="let fila">
-              @if (columna.columnDef === 'accionPlanteada' || columna.columnDef === 'nombreIndicador' || columna.columnDef === 'formulaIndicador') {
+              @if (columna.columnDef === 'causa' || columna.columnDef === 'accionPlanteada' || columna.columnDef === 'nombreIndicador' || columna.columnDef === 'formulaIndicador') {
                 <span class="celda-justificada celda-truncada" [title]="columna.cell(fila) ?? ''">{{ columna.cell(fila) }}</span>
               } @else if (columna.columnDef === 'estado') {
                 @if (fila.accion) {
@@ -99,7 +99,7 @@
                 <mat-icon class="icono-grupo">
                   {{ getHallazgo(fila.hallazgoId)?.expandido ? 'remove' : 'add' }}
                 </mat-icon>
-                <b>{{ fila.hallazgoIndice }}</b>&nbsp;&nbsp;{{ fila.hallazgoDescripcion }}
+                <b>{{ fila.hallazgoIndice }}</b>&nbsp;&nbsp;{{ vistaDictamen ? fila.hallazgoTitulo : (fila.hallazgoDescripcion | descripcionTexto) }}
               </span>
               @if (vistaDictamen) {
                 <span class="estado-chip" [ngClass]="resumenHallazgo(fila.hallazgoId).clase">

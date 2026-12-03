@@ -1,22 +1,24 @@
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
-import { PlanDeMejoramientoComponent } from './components/plan-de-mejoramiento/plan-mejoramiento.component';
 import { RegistrarPlanComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/registrar-plan/registrar-plan.component';
 import { VerPlanComponent } from './components/plan-de-mejoramiento/ver-plan/ver-plan.component';
 import { GestionAccionesComponent } from './components/gestion-acciones/gestion-acciones.component';
 import { RegistroAvancesComponent } from './components/gestion-acciones/registro-avances/registro-avances.component';
 import { FormulacionPlanesComponent } from './components/formulacion-planes/formulacion-planes.component';
+import { ConsultaEjecutoresComponent } from './components/ejecutor-dependencia/consulta-ejecutores/consulta-ejecutores.component';
+import { AsignarEjecutorComponent } from './components/ejecutor-dependencia/asignar-ejecutor/asignar-ejecutor.component';
 
 const routes: Routes = [
   {
+    // Las opciones del menú y los enlaces guardados siguen llegando a estas dos rutas
     path: '',
-    component: PlanDeMejoramientoComponent,
-    data: { titulo: 'Formulación de planes', accionesPermitidas: ['Registrar Plan', 'Enviar a Revisión', 'Ver Plan', 'Aprobar Plan', 'Rechazar Plan', 'Ver Documentos Auditoría', 'Ver Observaciones'] },
+    redirectTo: 'formulacion-planes',
+    pathMatch: 'full',
   },
   {
     path: 'asignar-auditores',
-    component: PlanDeMejoramientoComponent,
-    data: { titulo: 'Asignar planes', accionesPermitidas: ['Asignar Auditor(es)'] },
+    redirectTo: 'formulacion-planes',
+    pathMatch: 'full',
   },
   {
     path: 'registrar-plan/:id',
@@ -47,6 +49,19 @@ const routes: Routes = [
   {
     path: 'formulacion-planes',
     component: FormulacionPlanesComponent,
+  },
+  {
+    path: 'ejecutor-dependencia',
+    component: ConsultaEjecutoresComponent,
+  },
+  {
+    path: 'ejecutor-dependencia',
+    children: [
+      {
+        path: 'asignar-ejecutor',
+        component: AsignarEjecutorComponent,
+      },
+    ],
   },
 ];
 

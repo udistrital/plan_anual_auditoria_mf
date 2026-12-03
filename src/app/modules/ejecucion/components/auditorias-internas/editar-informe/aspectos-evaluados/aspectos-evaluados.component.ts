@@ -1,5 +1,5 @@
 import { Component, OnInit, OnChanges, OnDestroy, Input, SimpleChanges, Output, EventEmitter } from '@angular/core';
-import { AbstractControl, UntypedFormArray, UntypedFormBuilder, UntypedFormGroup, Validators, FormControl, FormGroupDirective, NgForm } from '@angular/forms';
+import { AbstractControl, UntypedFormArray, UntypedFormBuilder, UntypedFormGroup, ValidatorFn, Validators, FormControl, FormGroupDirective, NgForm } from '@angular/forms';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-auditoria.service';
 import { AlertService } from 'src/app/shared/services/alert.service';
@@ -7,7 +7,10 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { NuxeoService } from 'src/app/core/services/nuxeo.service';
 import { ReferenciaPdfService } from 'src/app/core/services/referencia-pdf.service';
-import { esHtmlVacio } from 'src/app/shared/utils/html.util';
+import { contieneImagen, descripcionAHtml, esHtmlVacio, tamanoImagenAAtributo, tamanoImagenAEstilo } from 'src/app/shared/utils/html.util';
+
+// `Validators.required` no detecta el HTML vacío que deja Quill (`<p><br></p>`)
+const descripcionRequerida: ValidatorFn = (control) => esHtmlVacio(control.value) ? { required: true } : null;
 
 interface Hallazgo {
   _id?: string;
@@ -62,6 +65,10 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
   private readonly documentosNuxeoSubtema = new Map<string, { enlace: string; html: string }>();
   // Subtemas cuya descripción no se pudo descargar del gestor documental: al guardar se conserva su enlace original
   private readonly descripcionesSubtemaNoCargadas = new Map<string, string>();
+  // Por hallazgo, el valor guardado y el HTML que se cargó en el editor: si no cambia, se conserva el valor guardado
+  private readonly descripcionesHallazgo = new Map<string, { guardada: string; html: string }>();
+  // Hallazgos cuya descripción no se pudo descargar del gestor documental: al guardar se conserva su enlace original
+  private readonly descripcionesHallazgoNoCargadas = new Map<string, string>();
   errorMatcher: ErrorStateMatcher = {
     isErrorState(control: FormControl | null, _form: FormGroupDirective | NgForm | null): boolean {
       return !!(control?.invalid && (control?.dirty || control?.touched));
@@ -70,15 +77,6 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
 
   private readonly ANCHO_MAX_IMG = 500;
   private observadores: MutationObserver[] = [];
-  private botonPresionado = false;
-  private revisores: Array<() => void> = [];
-
-  private readonly alPresionar = () => { this.botonPresionado = true; };
-  private readonly alSoltar = () => {
-    this.botonPresionado = false;
-    // Se espera un instante para no interferir con el cierre del arrastre de blotFormatter
-    setTimeout(() => this.revisores.forEach(revisar => revisar()), 0);
-  };
 
   editorModules = {
     toolbar: [
@@ -136,11 +134,8 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
   }
 
   ngOnDestroy(): void {
-    document.removeEventListener('mousedown', this.alPresionar, true);
-    document.removeEventListener('mouseup', this.alSoltar, true);
     this.observadores.forEach(o => o.disconnect());
     this.observadores = [];
-    this.revisores = [];
   }
 
   private async usarDatosProporcionados(): Promise<void> {
@@ -220,10 +215,11 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
     this.descripcionesNoCargadas.clear();
     this.documentosNuxeoSubtema.clear();
     this.descripcionesSubtemaNoCargadas.clear();
+    this.descripcionesHallazgo.clear();
+    this.descripcionesHallazgoNoCargadas.clear();
 
     this.observadores.forEach(o => o.disconnect());
     this.observadores = [];
-    this.revisores = [];
 
     const temasActivos = this.temasData.filter(tema => tema.activo);
 
@@ -236,8 +232,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
         if (subtema.descripcion && this.comprobarNuxeoEnlace(subtema.descripcion)) {
           const enlaceOriginal = subtema.descripcion;
           try {
-            let html = await this.obtenerDocumentoHTML(enlaceOriginal);
-            html = html.replace(/style="width:\s*(\d+)px;?"/g, 'width="$1px"');
+            const html = tamanoImagenAAtributo(await this.obtenerDocumentoHTML(enlaceOriginal));
             subtema.descripcion = html;
             if (subtema._id) {
               this.documentosNuxeoSubtema.set(subtema._id.toString(), { enlace: enlaceOriginal, html });
@@ -253,14 +248,17 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
 
         const hallazgosArray = this.fb.array([]);
 
-        (subtema.hallazgo ?? []).forEach((hallazgo: any) => {
-          if (!hallazgo.activo) return;
+        const hallazgosActivos = (subtema.hallazgo ?? []).filter((hallazgo: any) => hallazgo.activo);
+        const descripciones = await Promise.all(
+          hallazgosActivos.map((hallazgo: any) => this.cargarDescripcionHallazgo(hallazgo))
+        );
 
+        hallazgosActivos.forEach((hallazgo: any, indice: number) => {
           hallazgosArray.push(this.fb.group({
             _id: [hallazgo._id ?? null],
             criterio: [hallazgo.criterio ?? '', Validators.required],
             hallazgo: [hallazgo.titulo ?? '', Validators.required],
-            descripcion: [hallazgo.descripcion ?? '', Validators.required],
+            descripcion: [descripciones[indice], descripcionRequerida],
           }));
         });
 
@@ -275,8 +273,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
       if (tema.descripcion_titulo && this.comprobarNuxeoEnlace(tema.descripcion_titulo)) {
         const enlaceOriginal = tema.descripcion_titulo;
         try {
-          let html = await this.obtenerDocumentoHTML(enlaceOriginal);
-          html = html.replace(/style="width:\s*(\d+)px;?"/g, 'width="$1px"');
+          const html = tamanoImagenAAtributo(await this.obtenerDocumentoHTML(enlaceOriginal));
           tema.descripcion_titulo = html;
           if (tema._id) {
             this.documentosNuxeoTema.set(tema._id.toString(), { enlace: enlaceOriginal, html });
@@ -306,10 +303,11 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
 
     this.actualizarModoSoloLectura();
 
-    if (this.descripcionesNoCargadas.size > 0 || this.descripcionesSubtemaNoCargadas.size > 0) {
+    if (this.descripcionesNoCargadas.size > 0 || this.descripcionesSubtemaNoCargadas.size > 0 || this.descripcionesHallazgoNoCargadas.size > 0) {
       const afectados = [
         this.descripcionesNoCargadas.size > 0 ? `${this.descripcionesNoCargadas.size} tema(s)` : '',
         this.descripcionesSubtemaNoCargadas.size > 0 ? `${this.descripcionesSubtemaNoCargadas.size} subtema(s)` : '',
+        this.descripcionesHallazgoNoCargadas.size > 0 ? `${this.descripcionesHallazgoNoCargadas.size} hallazgo(s)` : '',
       ].filter(Boolean).join(' y ');
       this.alertaService.showAlert(
         'Descripción no disponible',
@@ -329,6 +327,17 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
   descripcionSubtemaNoDisponible(subtema: AbstractControl): boolean {
     const subtemaId = subtema.get('_id')?.value;
     return !!subtemaId && this.descripcionesSubtemaNoCargadas.has(String(subtemaId));
+  }
+
+  // Indica si la descripción del hallazgo no se pudo descargar del gestor documental
+  descripcionHallazgoNoDisponible(hallazgo: AbstractControl): boolean {
+    const hallazgoId = hallazgo.get('_id')?.value;
+    return !!hallazgoId && this.descripcionesHallazgoNoCargadas.has(String(hallazgoId));
+  }
+
+  descripcionHallazgoInvalida(hallazgo: AbstractControl): boolean {
+    const descripcion = hallazgo.get('descripcion');
+    return !!(descripcion?.invalid && (descripcion?.dirty || descripcion?.touched));
   }
 
   get temas(): UntypedFormArray {
@@ -374,7 +383,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
       _id: [null],
       criterio: ['', Validators.required],
       hallazgo: ['', Validators.required],
-      descripcion: ['', Validators.required],
+      descripcion: ['', descripcionRequerida],
     });
     this.getHallazgos(temaIndex, subtemaIndex).push(nuevoHallazgo);
   }
@@ -490,7 +499,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
       if (!temaId) {
         let descripcion = esHtmlVacio(temaForm.descripcion_titulo) ? '' : temaForm.descripcion_titulo;
         try {
-          if (this.contieneImagen(descripcion)) {
+          if (contieneImagen(descripcion)) {
             descripcion = await this.subirHtmlANuxeo(descripcion, `Tema ${i + 1} de informe ${this.informeId}.html`, 'Documento HTML (Aspectos Evaluados) de un tema');
           }
         } catch (error) {
@@ -523,7 +532,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
         } else if (original && descripcion === original.html) {
           // Sin cambios en el contenido: se reutiliza el documento existente en Nuxeo
           descripcion = original.enlace;
-        } else if (this.contieneImagen(descripcion)) {
+        } else if (contieneImagen(descripcion)) {
           const htmlGuardado = descripcion;
           try {
             descripcion = await this.subirHtmlANuxeo(htmlGuardado, `Tema ${i + 1} de informe ${this.informeId}.html`, 'Documento HTML (Aspectos Evaluados) de un tema');
@@ -559,7 +568,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
         // Crear o actualizar subtema
         if (!subtemaId) {
           try {
-            if (this.contieneImagen(descripcionSubtema)) {
+            if (contieneImagen(descripcionSubtema)) {
               descripcionSubtema = await this.subirHtmlANuxeo(descripcionSubtema, nombreDocumentoSubtema, descripcionDocumentoSubtema);
             }
 
@@ -574,7 +583,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
             this.getSubtemas(i).at(j).patchValue({ _id: subtemaId, isNew: false });
           } catch (error) {
             console.error('Error al crear subtema:', error);
-            fallos.push(`Subtema "${subtemaForm.nombre}": no se pudo crear en la base de datos. Tampoco se guardaron sus hallazgos.`);
+            fallos.push(`Subtema "${subtemaForm.nombre}": no se pudo crear. Tampoco se guardaron sus hallazgos.`);
             continue;
           }
         } else {
@@ -588,7 +597,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
             } else if (original && descripcionSubtema === original.html) {
               // Sin cambios en el contenido: se reutiliza el documento existente en Nuxeo
               descripcionSubtema = original.enlace;
-            } else if (this.contieneImagen(descripcionSubtema)) {
+            } else if (contieneImagen(descripcionSubtema)) {
               const htmlGuardado = descripcionSubtema;
               descripcionSubtema = await this.subirHtmlANuxeo(htmlGuardado, nombreDocumentoSubtema, descripcionDocumentoSubtema);
               this.documentosNuxeoSubtema.set(String(subtemaId), { enlace: descripcionSubtema, html: htmlGuardado });
@@ -600,7 +609,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
             }));
           } catch (error) {
             console.error('Error al actualizar subtema:', error);
-            fallos.push(`Subtema "${subtemaForm.nombre}": no se pudo actualizar en la base de datos.`);
+            fallos.push(`Subtema "${subtemaForm.nombre}": no se pudo actualizar.`);
           }
         }
 
@@ -608,34 +617,39 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
         for (let k = 0; k < subtemaForm.hallazgos.length; k++) {
           const hallazgoForm = subtemaForm.hallazgos[k];
           let hallazgoId = hallazgoForm._id;
+          const nombreDocumentoHallazgo = `Hallazgo ${i + 1}.${j + 1}.${k + 1} de informe ${this.informeId}.html`;
 
           if (!hallazgoId) {
             try {
+              const descripcion = await this.prepararDescripcionHallazgo(hallazgoForm, nombreDocumentoHallazgo);
               const response: any = await firstValueFrom(this.planAnualAuditoriaService.post('hallazgo', {
                 auditoria_id: this.auditoriaId,
                 informe_id: this.informeId,
                 subtema_id: subtemaId,
                 titulo: hallazgoForm.hallazgo,
                 criterio: hallazgoForm.criterio,
-                descripcion: hallazgoForm.descripcion
+                descripcion
               }));
               // El servidor devuelve el hallazgo creado directamente
               hallazgoId = response?.Data?._id;
               this.getHallazgos(i, j).at(k).patchValue({ _id: hallazgoId, isNew: false });
+              // Si otro elemento falla, al reintentar este hallazgo no vuelve a subir su documento
+              this.descripcionesHallazgo.set(String(hallazgoId), { guardada: descripcion, html: hallazgoForm.descripcion });
             } catch (error) {
               console.error('Error al crear hallazgo:', error);
-              fallos.push(`Hallazgo "${hallazgoForm.hallazgo}": no se pudo crear en la base de datos.`);
+              fallos.push(`Hallazgo "${hallazgoForm.hallazgo}": no se pudo crear.`);
             }
           } else {
             try {
+              const descripcion = await this.prepararDescripcionHallazgo(hallazgoForm, nombreDocumentoHallazgo);
               await firstValueFrom(this.planAnualAuditoriaService.put(`hallazgo/${hallazgoId}`, {
                 titulo: hallazgoForm.hallazgo,
                 criterio: hallazgoForm.criterio,
-                descripcion: hallazgoForm.descripcion
+                descripcion
               }));
             } catch (error) {
               console.error('Error al actualizar hallazgo:', error);
-              fallos.push(`Hallazgo "${hallazgoForm.hallazgo}": no se pudo actualizar en la base de datos.`);
+              fallos.push(`Hallazgo "${hallazgoForm.hallazgo}": no se pudo actualizar.`);
             }
           }
         }
@@ -657,11 +671,47 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
     return true;
   }
 
+  // Deja la descripción guardada de un hallazgo en HTML para el editor, recordando su valor original
+  private async cargarDescripcionHallazgo(hallazgo: any): Promise<string> {
+    const guardada: string = hallazgo.descripcion ?? '';
+    const hallazgoId = hallazgo._id?.toString();
+    try {
+      const html = await descripcionAHtml(guardada, (uuid) => this.nuxeoService.obtenerPorUUID(uuid));
+      if (hallazgoId) {
+        this.descripcionesHallazgo.set(hallazgoId, { guardada, html });
+      }
+      return html;
+    } catch (error) {
+      // Si el gestor documental falla, el hallazgo se muestra igual en vez de dejar vacío el paso
+      console.error(`No se pudo cargar la descripción del hallazgo "${hallazgo.titulo}":`, error);
+      if (hallazgoId) {
+        this.descripcionesHallazgoNoCargadas.set(hallazgoId, guardada);
+      }
+      return guardada;
+    }
+  }
+
+  // Devuelve el valor a guardar en la descripción de un hallazgo
+  private async prepararDescripcionHallazgo(hallazgoForm: any, nombreDocumento: string): Promise<string> {
+    const html: string = hallazgoForm.descripcion;
+    const hallazgoId = hallazgoForm._id ? String(hallazgoForm._id) : '';
+    const noCargada = this.descripcionesHallazgoNoCargadas.get(hallazgoId);
+    if (noCargada !== undefined) return noCargada;
+
+    const original = this.descripcionesHallazgo.get(hallazgoId);
+    if (original?.html === html) return original.guardada;
+    if (!contieneImagen(html)) return html;
+
+    const enlace = await this.subirHtmlANuxeo(html, nombreDocumento, 'Documento HTML (Aspectos Evaluados) de un hallazgo');
+    if (hallazgoId) {
+      this.descripcionesHallazgo.set(hallazgoId, { guardada: enlace, html });
+    }
+    return enlace;
+  }
+
   // Sube el HTML de una descripción (con imágenes) a Nuxeo y devuelve el valor a guardar en la descripción
   private async subirHtmlANuxeo(htmlOriginal: string, nombre: string, descripcionDocumento: string): Promise<string> {
-    let html = String(htmlOriginal);
-    html = html.replace(/width="(\d+)px"/g, 'style="width:$1px;"');
-    html = html.replace(/\sheight="auto"/g, '');
+    const html = tamanoImagenAEstilo(String(htmlOriginal));
 
     const blob = new Blob([html], { type: 'text/html' });
     const htmlFile = new File([blob], 'archivo.html', { type: 'text/html' });
@@ -680,13 +730,6 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
     if (!enlace) throw new Error('Nuxeo no devolvió el enlace del documento');
 
     return `NuxeoEnlace:${enlace}`;
-  }
-
-  private contieneImagen(html: string): boolean {
-    if (!html) return false;
-    const div = document.createElement('div');
-    div.innerHTML = html;
-    return div.querySelector('img') !== null;
   }
 
   private comprobarNuxeoEnlace(descripcion: any): boolean {
@@ -727,16 +770,12 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
     // Imágenes que ya existen al cargar el contenido
     root.querySelectorAll('img').forEach(limitar);
 
-    this.revisores.push(() => root.querySelectorAll('img').forEach(limitar));
-
-    // Cada vez que cambie el ancho (arrastrando) o se agregue una imagen, se corrige
+    // Solo se observa la inserción de imágenes (childList). No se observan 'attributes', porque
+    // reaccionar a los cambios de width/style mientras blotFormatter redimensiona desincroniza su
+    // overlay y provoca el error "getComputedStyle: parameter 1 is not of type 'Element'".
     const observador = new MutationObserver((mutaciones) => {
-      if (this.botonPresionado) return;
-
       for (const m of mutaciones) {
-        if (m.type === 'attributes' && m.target instanceof HTMLImageElement) {
-          limitar(m.target);
-        } else if (m.type === 'childList') {
+        if (m.type === 'childList') {
           m.addedNodes.forEach((n) => {
             if (n instanceof HTMLImageElement) limitar(n);
             else if (n instanceof HTMLElement) n.querySelectorAll('img').forEach(limitar);
@@ -744,12 +783,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
         }
       }
     });
-    observador.observe(root, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: ['width', 'style'],
-    });
+    observador.observe(root, { subtree: true, childList: true });
     this.observadores.push(observador);
   }
 }

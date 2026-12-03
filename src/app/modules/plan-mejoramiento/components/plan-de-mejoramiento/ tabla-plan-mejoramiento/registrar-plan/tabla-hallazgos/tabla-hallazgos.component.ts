@@ -5,10 +5,13 @@ import { catchError, firstValueFrom, forkJoin, map, Observable, of, Subscription
 import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-auditoria.service';
 import { PlanAnualAuditoriaMid } from 'src/app/core/services/plan-anual-auditoria-mid.service';
 import { AlertService } from 'src/app/shared/services/alert.service';
+import { NotificacionesPlanMejoramientoService } from 'src/app/shared/services/notificaciones-plan-mejoramiento.service';
 import { DescargaService } from 'src/app/shared/services/descarga.service';
 import { RolService } from 'src/app/core/services/rol.service';
 import { UserService } from 'src/app/core/services/user.service';
 import { environment } from 'src/environments/environment';
+import { NuxeoService } from 'src/app/core/services/nuxeo.service';
+import { descripcionAHtml, descripcionATexto, esEnlaceNuxeo, TEXTO_CONTENIDO_CON_IMAGENES } from 'src/app/shared/utils/html.util';
 import { ModalRegistrarAccionComponent } from '../modal-registrar-accion/modal-registrar-accion.component';
 import { ModalRemitirHallazgoComponent, ResultadoModalRemitirHallazgo } from '../modal-remitir-hallazgo/modal-remitir-hallazgo.component';
 import { HistorialRechazosData, ModalHistorialRechazosComponent } from 'src/app/shared/elements/components/dialogs/modal-historial-rechazos/modal-historial-rechazos.component';
@@ -16,12 +19,13 @@ import { columnasVistaDictamen, hallazgosConstructorTabla, iconosAccionHallazgo,
 import { Auditoria } from 'src/app/shared/data/models/auditoria';
 import { DatosModalObservacionAccion, ModalObservacionAccionComponent, ResultadoDictamenAccion } from '../modal-observacion-accion/modal-observacion-accion.component';
 import { ModalHistorialObservacionesAccionComponent } from '../modal-historial-observaciones-accion/modal-historial-observaciones-accion.component';
+import { formatearFechaCalendario } from "../../../../../../../shared/utils/fecha-calendario.util";
 
 export interface HallazgoTabla {
   hallazgoId: string;
   indice: string;
+  titulo: string;
   descripcion: string;
-  causa: string;
   acciones: AccionPlan[];
   expandido: boolean;
 }
@@ -29,6 +33,8 @@ export interface HallazgoTabla {
 export interface AccionPlan {
   accionId?: string;
   numero: string;
+  /** Causa escrita por la dependencia en la acción (#947); las acciones anteriores pueden no tenerla */
+  causa: string;
   tipoAccion: string;
   tipoAccionId?: number;
   accionPlanteada: string;
@@ -48,6 +54,7 @@ export interface AccionPlan {
 
 export interface ResultadoModalAccion {
   accion: {
+    causa: string;
     tipoAccionId: number;
     accionPlanteada: string;
     nombreIndicador: string;
@@ -57,16 +64,19 @@ export interface ResultadoModalAccion {
     fechaInicio?: string | null;
     fechaFin?: string | null;
   };
-  responsablesNuevos: { dependencia_id: number; dependencia_lider: boolean }[];
+  /** `nombre` solo se informa al vincular apoyos desde el modal y lo usa el aviso a la dependencia de apoyo */
+  responsablesNuevos: { dependencia_id: number; dependencia_lider: boolean; nombre?: string }[];
   responsablesAEliminar: string[];
+  /** Responsables que siguen pero cambian entre líder y apoyo (#947) */
+  responsablesActualizar: { _id: string; dependencia_lider: boolean }[];
 }
 
 export interface FilaTabla {
   esGrupo: boolean;
   hallazgoId: string;
   hallazgoIndice: string;
+  hallazgoTitulo: string;
   hallazgoDescripcion: string;
-  hallazgoCausa: string;
   accion?: AccionPlan;
 }
 
@@ -85,6 +95,8 @@ export class TablaHallazgosComponent implements OnInit {
   @Input() planMejoramientoId!: string;
   @Input() auditoria!: Auditoria;
   @Input() soloLectura = false;
+  /** Muestra «Exportar matriz» aunque la tabla sea de solo lectura (Ver Plan, #959) */
+  @Input() permitirExportar = false;
   // Modo revisión del auditor: habilita dictaminar (aprobar/rechazar) cada acción
   @Input() modoRevision = false;
   // Vista de Ver Plan: columnas de dictamen y resumen por hallazgo (con o sin modoRevision)
@@ -147,7 +159,10 @@ export class TablaHallazgosComponent implements OnInit {
 
   private construirColumnas(): void {
     if (this.vistaDictamen) {
-      this.constructorTabla = hallazgosConstructorTabla.filter(c => columnasVistaDictamen.includes(c.columnDef));
+      // En Ver Plan la columna "Descripción del Hallazgo" muestra el título; el detalle queda en los modales
+      this.constructorTabla = hallazgosConstructorTabla
+        .filter(c => columnasVistaDictamen.includes(c.columnDef))
+        .map(c => c.columnDef === 'descripcion' ? { ...c, cell: (fila: any) => fila.hallazgoTitulo } : c);
       this.columnas = [...this.constructorTabla.map(c => c.columnDef), 'estadoDictamen', 'accionOci'];
     } else {
       this.constructorTabla = hallazgosConstructorTabla.filter(
@@ -166,6 +181,8 @@ export class TablaHallazgosComponent implements OnInit {
     private readonly descargaService: DescargaService,
     private readonly rolService: RolService,
     private readonly userService: UserService,
+    private readonly nuxeoService: NuxeoService,
+    private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -196,8 +213,8 @@ export class TablaHallazgosComponent implements OnInit {
         esGrupo:             true,
         hallazgoId:          h.hallazgoId,
         hallazgoIndice:      h.indice,
+        hallazgoTitulo:      h.titulo,
         hallazgoDescripcion: h.descripcion,
-        hallazgoCausa:       h.causa,
       });
 
       if (h.expandido && h.acciones.length > 0) {
@@ -206,8 +223,8 @@ export class TablaHallazgosComponent implements OnInit {
             esGrupo:             false,
             hallazgoId:          h.hallazgoId,
             hallazgoIndice:      h.indice,
+            hallazgoTitulo:      h.titulo,
             hallazgoDescripcion: h.descripcion,
-            hallazgoCausa:       h.causa,
             accion,
           });
         });
@@ -231,6 +248,7 @@ export class TablaHallazgosComponent implements OnInit {
       accionId:         a._id,
       // no_accion solo existe desde la aprobación del plan; antes se usa la posición en el hallazgo
       numero:           a.no_accion || String(index + 1),
+      causa:            a.causa ?? '',
       tipoAccionId:     a.tipo_id ?? 1,
       tipoAccion:       TIPO_NOMBRES[a.tipo_id] ?? '',
       accionPlanteada:  a.descripcion ?? '',
@@ -249,9 +267,7 @@ export class TablaHallazgosComponent implements OnInit {
   }
 
   private formatearFecha(fecha: string | null | undefined): string {
-    if (!fecha) return '';
-    const d = new Date(fecha);
-    return isNaN(d.getTime()) ? '' : d.toLocaleDateString('es-CO');
+    return formatearFechaCalendario(fecha);
   }
 
   // ─── Carga de datos ──────────────────────────────────────────────────────────
@@ -329,7 +345,9 @@ export class TablaHallazgosComponent implements OnInit {
     tolerarErrores = true
   ): Observable<{ hallazgos: HallazgoTabla[]; total: number }> {
     return this.planAuditoriaService
-      .get(`hallazgo?query=informe_id:${informeId},activo:true&limit=${limit}&offset=${offset}&sortby=_id&order=asc`)
+      // rechazado__not:true: los hallazgos rechazados en el preinforme no llegan al plan (igual que en el MID);
+      // a diferencia de rechazado:false, incluye los hallazgos antiguos que no tienen el campo.
+      .get(`hallazgo?query=informe_id:${informeId},activo:true,rechazado__not:true&limit=${limit}&offset=${offset}&sortby=_id&order=asc`)
       .pipe(
         switchMap((resHallazgos) => {
           const hallazgosData: any[] = resHallazgos.Data ?? [];
@@ -396,8 +414,8 @@ export class TablaHallazgosComponent implements OnInit {
       .map((h: any, i: number) => ({
         hallazgoId:  h._id,
         indice:      h.no_hallazgo ?? String(offset + i + 1),
+        titulo:      h.titulo ?? '',
         descripcion: h.descripcion ?? h.titulo ?? '',
-        causa:       h.criterio ?? '',
         // En Ver Plan los hallazgos inician expandidos para ver el estado de cada acción
         expandido:   this.expansion.get(h._id) ?? this.vistaDictamen,
         acciones:    (accionesPorHallazgo.get(h._id) ?? [])
@@ -417,9 +435,20 @@ export class TablaHallazgosComponent implements OnInit {
 
   // ─── Modal ───────────────────────────────────────────────────────────────────
 
-  abrirModalRegistrarAccion(hallazgo: HallazgoTabla | undefined, accion?: AccionPlan): void {
+  /** Inicio (apertura) vigente del plan; se consulta al abrir el modal porque la Jefatura OCI puede cambiarlo. */
+  private async obtenerInicioPlan(): Promise<string | null> {
+    try {
+      const res: any = await firstValueFrom(this.planAuditoriaService.get(`plan-mejoramiento/${this.planMejoramientoId}`));
+      return res?.Data?.fecha_apertura ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  async abrirModalRegistrarAccion(hallazgo: HallazgoTabla | undefined, accion?: AccionPlan): Promise<void> {
     if (!hallazgo) return;
 
+    const fechaInicioPlan = await this.obtenerInicioPlan();
     const dialogRef = this.dialog.open(ModalRegistrarAccionComponent, {
       width: '1000px',
       data: {
@@ -428,12 +457,13 @@ export class TablaHallazgosComponent implements OnInit {
         auditoria: this.auditoria,
         planMejoramientoId: this.planMejoramientoId,
         fechaAprobacionInforme: this.fechaAprobacionInforme,
+        fechaInicioPlan,
       },
     });
 
     dialogRef.afterClosed().subscribe((resultado: ResultadoModalAccion | null) => {
       if (!resultado) return;
-      accion ? this.actualizarAccion(resultado, accion) : this.crearAccion(resultado, hallazgo);
+      accion ? this.actualizarAccion(resultado, accion, hallazgo) : this.crearAccion(resultado, hallazgo);
     });
   }
 
@@ -441,7 +471,7 @@ export class TablaHallazgosComponent implements OnInit {
     if (!hallazgo) return;
     const dialogRef = this.dialog.open(ModalRemitirHallazgoComponent, {
       width: '600px',
-      data: { hallazgo, auditoria: this.auditoria },
+      data: { hallazgo, auditoria: this.auditoria, planId: this.planMejoramientoId },
     });
     dialogRef.afterClosed().subscribe((resultado: ResultadoModalRemitirHallazgo | null) => {
       if (!resultado) return;
@@ -470,6 +500,7 @@ export class TablaHallazgosComponent implements OnInit {
     const body = {
       plan_mejoramiento_id: this.planMejoramientoId,
       hallazgo_id:          hallazgo.hallazgoId,
+      causa:                resultado.accion.causa,
       descripcion:          resultado.accion.accionPlanteada,
       tipo_id:              resultado.accion.tipoAccionId,
       nombre_indicador:     resultado.accion.nombreIndicador,
@@ -478,20 +509,26 @@ export class TablaHallazgosComponent implements OnInit {
       fecha_inicio:         resultado.accion.fechaInicio,
       fecha_fin:            resultado.accion.fechaFin,
       estado_id:            ESTADO_ACCION.PENDIENTE_REVISION,
+      // Cargue de evidencias habilitado desde la creación (#959); el auditor puede bloquearlo después
+      en_revision:          true,
       creado_por_id:        this.usuarioId,
       creado_por_rol:       this.role,
       activo:               true,
     };
 
-    this.planAuditoriaService.post('accion-mejora', body).subscribe({
+    // Por el MID: valida la fecha límite de ejecución (máximo 12 meses desde el inicio del plan) y fija el inicio
+    this.planAuditoriaMid.post('accion-mejora', body).subscribe({
       next: (res: any) => {
         const accionId = res.Data._id;
-        this.guardarResponsables(accionId, resultado.responsablesNuevos, (fallidos) => {
+        this.guardarResponsables(accionId, resultado.responsablesNuevos, (fallidos, creados) => {
+          const accionCode = String(hallazgo.acciones.length + 1);
           this.registrarEstadoAccion(
             accionId,
             ESTADO_ACCION.PENDIENTE_REVISION,
             null,
             () => {
+              // El aviso sale solo si la acción quedó completa (con su estado registrado)
+              this.notificarDependenciasDeApoyo(hallazgo, accionCode, resultado, creados, accionId);
               this.expansion.set(hallazgo.hallazgoId, true);
               this.recargarTrasCambio();
               if (fallidos > 0) {
@@ -510,12 +547,40 @@ export class TablaHallazgosComponent implements OnInit {
           );
         });
       },
-      error: () => this.alertService.showErrorAlert('Error al guardar la acción de mejora.'),
+      error: (error) => this.alertService.showErrorAlert(this.mensajeValidacion(error, 'Error al guardar la acción de mejora.')),
     });
   }
 
-  private actualizarAccion(resultado: ResultadoModalAccion, accionAnterior: AccionPlan): void {
+  /**
+   * NOT-003: avisa a las dependencias de apoyo recién vinculadas a una acción (solo a las que sí se guardaron).
+   * Es por acción y puede salir muchas veces: la apaga el interruptor rápido `NOTIFICACIONES_POR_ACCION_HABILITADAS`.
+   */
+  private notificarDependenciasDeApoyo(hallazgo: HallazgoTabla, accionCode: string, resultado: ResultadoModalAccion, creados: number[], accionId: string): void {
+    const apoyos = resultado.responsablesNuevos.filter(r => !r.dependencia_lider && creados.includes(r.dependencia_id));
+    if (!apoyos.length) return;
+    void this.notificacionesPlan.notificar({
+      evento: 'dependencia_apoyo',
+      planId: this.planMejoramientoId,
+      auditoriaId: this.auditoriaId,
+      rol: this.role,
+      dependenciaIds: apoyos.map(r => r.dependencia_id),
+      accionId,
+      accionCode,
+      findingNumber: hallazgo.indice,
+      supportDependencyName: apoyos.map(r => r.nombre).filter(Boolean).join(', '),
+    });
+  }
+
+  /** Un 400 del MID trae el motivo (p. ej. la fecha límite fuera de rango): se le muestra a la persona. */
+  private mensajeValidacion(error: any, porDefecto: string): string {
+    const detalle = error?.error?.message;
+    if (error?.status === 400 && detalle) return Array.isArray(detalle) ? detalle.join(' ') : String(detalle);
+    return porDefecto;
+  }
+
+  private actualizarAccion(resultado: ResultadoModalAccion, accionAnterior: AccionPlan, hallazgo: HallazgoTabla): void {
     const body = {
+      causa:             resultado.accion.causa,
       descripcion:       resultado.accion.accionPlanteada,
       tipo_id:           resultado.accion.tipoAccionId,
       nombre_indicador:  resultado.accion.nombreIndicador,
@@ -530,7 +595,7 @@ export class TablaHallazgosComponent implements OnInit {
     // Si la acción venía RECHAZADA, al corregirla vuelve a PENDIENTE_REVISION
     const veniaRechazada = accionAnterior.estadoId === ESTADO_ACCION.RECHAZADA;
 
-    this.planAuditoriaService
+    this.planAuditoriaMid
       .put(`accion-mejora/${accionAnterior.accionId}`, body as any)
       .subscribe({
         next: () => {
@@ -538,8 +603,10 @@ export class TablaHallazgosComponent implements OnInit {
             accionAnterior.accionId!,
             resultado.responsablesNuevos,
             resultado.responsablesAEliminar,
-            () => {
+            resultado.responsablesActualizar,
+            (creados) => {
               const finalizar = () => {
+                this.notificarDependenciasDeApoyo(hallazgo, accionAnterior.numero, resultado, creados, accionAnterior.accionId!);
                 this.recargarTrasCambio();
                 this.alertService.showSuccessAlert('Acción guardada correctamente.', 'Guardado');
               };
@@ -557,7 +624,7 @@ export class TablaHallazgosComponent implements OnInit {
             }
           );
         },
-        error: () => this.alertService.showErrorAlert('Error al actualizar la acción de mejora.'),
+        error: (error) => this.alertService.showErrorAlert(this.mensajeValidacion(error, 'Error al actualizar la acción de mejora.')),
       });
   }
 
@@ -592,8 +659,9 @@ export class TablaHallazgosComponent implements OnInit {
     const data: DatosModalObservacionAccion = {
       hallazgo: {
         indice:      fila.hallazgoIndice,
+        titulo:      fila.hallazgoTitulo,
         descripcion: fila.hallazgoDescripcion,
-        causa:       fila.hallazgoCausa,
+        causa:       accion.causa,
       },
       accion,
       soloLectura: !this.modoRevision,
@@ -675,9 +743,9 @@ export class TablaHallazgosComponent implements OnInit {
   private guardarResponsables(
     accionId: string,
     responsables: { dependencia_id: number; dependencia_lider: boolean }[],
-    callback: (fallidos: number) => void
+    callback: (fallidos: number, creados: number[]) => void
   ): void {
-    if (!responsables.length) { callback(0); return; }
+    if (!responsables.length) { callback(0, []); return; }
 
     // catchError individual: un fallo no cancela el resto del forkJoin
     const requests = responsables.map(r =>
@@ -690,9 +758,29 @@ export class TablaHallazgosComponent implements OnInit {
     );
 
     forkJoin(requests).subscribe({
-      next: (respuestas) => callback(respuestas.filter(r => r === null).length),
-      error: () => callback(responsables.length),
+      next: (respuestas) => callback(
+        respuestas.filter(r => r === null).length,
+        responsables.filter((_, i) => respuestas[i] !== null).map(r => r.dependencia_id)
+      ),
+      error: () => callback(responsables.length, []),
     });
+  }
+
+  // Texto de cada descripción para el Excel. Si el gestor documental falla, la exportación continúa con el marcador
+  private async descripcionesParaExportar(hallazgos: HallazgoTabla[]): Promise<Map<string, string>> {
+    const entradas = await Promise.all(hallazgos.map(async (hallazgo): Promise<[string, string]> => {
+      if (!esEnlaceNuxeo(hallazgo.descripcion)) {
+        return [hallazgo.hallazgoId, descripcionATexto(hallazgo.descripcion)];
+      }
+      try {
+        const html = await descripcionAHtml(hallazgo.descripcion, (uuid) => this.nuxeoService.obtenerPorUUID(uuid));
+        return [hallazgo.hallazgoId, descripcionATexto(html)];
+      } catch (error) {
+        console.error(`No se pudo obtener la descripción del hallazgo ${hallazgo.indice}:`, error);
+        return [hallazgo.hallazgoId, TEXTO_CONTENIDO_CON_IMAGENES];
+      }
+    }));
+    return new Map(entradas);
   }
 
   async exportarTabla(): Promise<void> {
@@ -727,14 +815,18 @@ export class TablaHallazgosComponent implements OnInit {
         "Fecha Fin"
       ];
 
+    const descripciones = await this.descripcionesParaExportar(todos);
+
     // Una fila por acción; los hallazgos sin acciones también se exportan con las columnas de acción vacías
     const rows = todos.flatMap(hallazgo => {
-      const datosHallazgo = [hallazgo.indice, hallazgo.descripcion, hallazgo.causa];
+            // La causa es de cada acción (#947): en un hallazgo sin acciones queda vacía
+      const datosHallazgo = [hallazgo.indice, descripciones.get(hallazgo.hallazgoId)];
       if (!hallazgo.acciones.length) {
-        return [[...datosHallazgo, '', '', '', '', '', '', '', '', '']];
+        return [[...datosHallazgo, '', '', '', '', '', '', '', '', '', '']];
       }
       return hallazgo.acciones.map(accion => [
         ...datosHallazgo,
+        accion.causa,
         accion.numero,
         accion.tipoAccion,
         accion.accionPlanteada,
@@ -784,7 +876,8 @@ export class TablaHallazgosComponent implements OnInit {
     accionId: string,
     nuevos: { dependencia_id: number; dependencia_lider: boolean }[],
     aEliminar: string[],
-    callback: () => void
+    aActualizar: { _id: string; dependencia_lider: boolean }[],
+    callback: (creados: number[]) => void
   ): void {
     const creaciones = nuevos.map(r =>
       this.planAuditoriaService.post('responsable-accion', {
@@ -801,9 +894,20 @@ export class TablaHallazgosComponent implements OnInit {
         .pipe(catchError(err => { console.error('Error eliminar responsable:', err); return of(null); }))
     );
 
-    const todas = [...creaciones, ...eliminaciones];
-    if (!todas.length) { callback(); return; }
+    // Cambio de rol líder ↔ apoyo de un responsable que ya existía
+    const actualizaciones = aActualizar.map(r =>
+      this.planAuditoriaService
+        .put(`responsable-accion/${r._id}`, { dependencia_lider: r.dependencia_lider } as any)
+        .pipe(catchError(err => { console.error('Error actualizar responsable:', err); return of(null); }))
+    );
 
-    forkJoin(todas).subscribe({ next: () => callback(), error: () => callback() });
+    const todas = [...creaciones, ...eliminaciones, ...actualizaciones];
+    if (!todas.length) { callback([]); return; }
+
+    forkJoin(todas).subscribe({
+      // Las creaciones van primero en `todas`: sirven para avisar solo de los responsables que sí se guardaron
+      next: (resultados) => callback(nuevos.filter((_, i) => resultados[i] !== null).map(r => r.dependencia_id)),
+      error: () => callback([]),
+    });
   }
 }

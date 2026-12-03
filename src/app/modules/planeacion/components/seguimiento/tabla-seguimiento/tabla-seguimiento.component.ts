@@ -22,7 +22,6 @@ import { NuxeoService } from "src/app/core/services/nuxeo.service";
 import { ReferenciaPdfService } from "src/app/core/services/referencia-pdf.service";
 import { RolService } from "src/app/core/services/rol.service";
 import { accionesPlaneacion } from "src/app/shared/utils/accionesPorRolYEstado";
-import emojiColorPorPrefijoEstado from "src/app/shared/utils/colorPorPrefijoEstado";
 import { ModalVerDocumentosComponent } from "src/app/shared/elements/components/dialogs/modal-ver-documentos/modal-ver-documentos.component";
 import { TercerosService } from "src/app/shared/services/terceros.service";
 import { NotificacionesService, DestinatariosEmail, VariablesSolicitud } from "src/app/shared/services/notificaciones.service";
@@ -32,6 +31,8 @@ import { ParametrosUtilsService } from "src/app/shared/services/parametros.servi
 import { ModalEnviarAprobacionComponent } from "src/app/shared/elements/components/dialogs/modal-enviar-aprobacion/modal-enviar-aprobacion.component";
 import { forkJoin, of, throwError } from "rxjs";
 import { catchError, exhaustMap, tap } from "rxjs/operators";
+import { FiltrosAuditoria } from "src/app/shared/elements/components/filtros-auditoria/filtros-auditoria.component";
+import { nombreTercero } from "src/app/shared/utils/nombre-completo.util";
 
 @Component({
     selector: "app-tabla-seguimiento",
@@ -113,7 +114,6 @@ export class TablaSeguimientoComponent implements OnInit {
       this.buildEstadoOptions();
     }
   }
-
 
   private buildEstadoOptions(): void {
     this.parametrosUtilsService
@@ -363,6 +363,17 @@ export class TablaSeguimientoComponent implements OnInit {
     this.changeDetector.detectChanges();
   }
 
+  /** Aplica los filtros de búsqueda y vuelve a la primera página. */
+  aplicarFiltros(filtros: FiltrosAuditoria): void {
+    this.filtroEstado = filtros.estado;
+    this.filtroConsecutivo = filtros.consecutivo;
+    this.pageIndex = 0;
+    if (this.paginator) {
+      this.paginator.pageIndex = 0;
+    }
+    this.listarAuditoriasPorVigencia(this.vigenciaId, this.pageSize, 0);
+  }
+
   manejarCambioPaginado(evento: PageEvent) {
     // Actualizar el índice de página y tamaño de página
     this.pageSize = evento.pageSize;
@@ -388,20 +399,6 @@ export class TablaSeguimientoComponent implements OnInit {
   // Obtener el icono dependiendo de la acción
   getIconoAccion(accion: string): string {
     return this.iconosAccion.get(accion) ?? "help";
-  }
-
-  escogerEmojiColorEstado(estado: string): string {
-    for (const prefijo in emojiColorPorPrefijoEstado) {
-      if (estado?.startsWith(prefijo)) {
-        return emojiColorPorPrefijoEstado[prefijo];
-      }
-    }
-    return "⚪";
-  }
-
-  getEstadoConColor(auditoria: any): string {
-    const estado = auditoria.estado_nombre ?? "Sin estado";
-    return `${this.escogerEmojiColorEstado(estado)} ${estado}`;
   }
 
   // Acciones
@@ -490,8 +487,9 @@ export class TablaSeguimientoComponent implements OnInit {
 
   preguntarEnvioAprobacionPorJefe(auditoria: Auditoria) {
     const dialogRef = this.dialog.open(ModalEnviarAprobacionComponent, {
-      width: '500px',
+      width: '560px',
       autoFocus: false,
+      data: { homologado: true },
     });
 
     dialogRef.afterClosed().subscribe((observacion: string | null) => {
@@ -601,7 +599,7 @@ export class TablaSeguimientoComponent implements OnInit {
         forkJoin({
           auditoria: this.planAuditoriaService.get(`auditoria/${auditoriaId}`),
           vigencias: this.parametrosUtilsService.getVigencias(),
-          nombreRemitente: of(tercero.NombreCompleto),
+          nombreRemitente: of(nombreTercero(tercero)),
           jefeOCI: this.tercerosService.getJefeOCI(),
         })
       ),
@@ -691,6 +689,7 @@ export class TablaSeguimientoComponent implements OnInit {
     this.dialog.open(ModalVerDocumentosComponent, {
       width: "1200px",
       data: {
+          homologado: true,
         entityId: auditoriaId,
         descripcion: "Documentos de la Auditoría de Seguimiento",
         sufijo: `oci-${auditoria.consecutivo_OCI}`,

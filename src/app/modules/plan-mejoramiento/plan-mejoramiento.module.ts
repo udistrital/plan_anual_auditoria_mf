@@ -5,18 +5,18 @@ import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { PlanesRoutingModule } from './plan-mejoramiento-routing.module';
 import { SharedModule } from '../../shared/shared.module';
 
-import { PlanDeMejoramientoComponent } from './components/plan-de-mejoramiento/plan-mejoramiento.component';
-import { TablaPlanMejoramientoComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/tabla-plan-mejoramiento.component';
-import { ModalAsignacionAuditoresComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/modal-asignacion-auditores/modal-asignacion-auditores.component';
+import { ModalAsignacionAuditoresComponent } from './components/formulacion-planes/vista-auditor/modal-asignacion-auditores/modal-asignacion-auditores.component';
 import { RegistrarPlanComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/registrar-plan/registrar-plan.component';
 import { TablaHallazgosComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/registrar-plan/tabla-hallazgos/tabla-hallazgos.component';
 import { ModalRegistrarAccionComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/registrar-plan/modal-registrar-accion/modal-registrar-accion.component';
 import { ModalObservacionAccionComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/registrar-plan/modal-observacion-accion/modal-observacion-accion.component';
 import { ModalHistorialObservacionesAccionComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/registrar-plan/modal-historial-observaciones-accion/modal-historial-observaciones-accion.component';
 import { ModalRemitirHallazgoComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/registrar-plan/modal-remitir-hallazgo/modal-remitir-hallazgo.component';
-import { ModalRechazoPlanComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/modal-rechazo-plan/modal-rechazo-plan.component';
+import { ModalRechazoPlanComponent } from './components/plan-de-mejoramiento/ver-plan/modal-rechazo-plan/modal-rechazo-plan.component';
 import { VerPlanComponent } from './components/plan-de-mejoramiento/ver-plan/ver-plan.component';
 import { ModalAprobacionPlanComponent } from './components/plan-de-mejoramiento/ver-plan/modal-aprobacion-plan/modal-aprobacion-plan.component';
+import { ModalFechaInicioPlanComponent } from './components/plan-de-mejoramiento/ver-plan/modal-fecha-inicio-plan/modal-fecha-inicio-plan.component';
+import { ModalAsignarEjecutoresPlanComponent } from './components/plan-de-mejoramiento/ver-plan/modal-asignar-ejecutores-plan/modal-asignar-ejecutores-plan.component';
 import { GestionAccionesComponent } from './components/gestion-acciones/gestion-acciones.component';
 import { MaterialModule } from 'src/app/shared/modules/material.module';
 import { RegistroAvancesComponent } from './components/gestion-acciones/registro-avances/registro-avances.component';
@@ -29,11 +29,12 @@ import { VistaAuditadoComponent } from './components/formulacion-planes/vista-au
 import { VistaAuditorComponent } from './components/formulacion-planes/vista-auditor/vista-auditor.component';
 import { VistaAuditadoAccionesComponent } from './components/gestion-acciones/vista-auditado/vista-auditado-acciones.component';
 import { VistaAuditorAccionesComponent } from './components/gestion-acciones/vista-auditor/vista-auditor-acciones.component';
+import { ConsultaEjecutoresComponent } from './components/ejecutor-dependencia/consulta-ejecutores/consulta-ejecutores.component';
+import { AsignarEjecutorComponent } from './components/ejecutor-dependencia/asignar-ejecutor/asignar-ejecutor.component';
+import { DetallePlanesDependenciaComponent } from './components/ejecutor-dependencia/detalle-planes-dependencia/detalle-planes-dependencia.component';
 
 @NgModule({
   declarations: [
-    PlanDeMejoramientoComponent,
-    TablaPlanMejoramientoComponent,
     ModalAsignacionAuditoresComponent,
     RegistrarPlanComponent,
     TablaHallazgosComponent,
@@ -49,12 +50,17 @@ import { VistaAuditorAccionesComponent } from './components/gestion-acciones/vis
     ModalRechazoPlanComponent,
     VerPlanComponent,
     ModalAprobacionPlanComponent,
+    ModalFechaInicioPlanComponent,
+    ModalAsignarEjecutoresPlanComponent,
     GestionAccionesComponent,
     FormulacionPlanesComponent,
     VistaAuditadoComponent,
     VistaAuditorComponent,
     VistaAuditadoAccionesComponent,
     VistaAuditorAccionesComponent,
+    ConsultaEjecutoresComponent,
+    AsignarEjecutorComponent,
+    DetallePlanesDependenciaComponent,
   ],
   imports: [
     CommonModule,

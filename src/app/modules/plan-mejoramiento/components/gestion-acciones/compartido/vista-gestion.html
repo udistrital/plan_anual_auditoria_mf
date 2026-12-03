@@ -152,7 +152,7 @@
                 }
                 @case ('hallazgo') {
                   <span class="numero-hallazgo"><mat-icon>flag</mat-icon> {{ row.no_hallazgo }}</span>
-                  <small class="texto-truncado" [title]="row.descripcion_hallazgo">{{ row.descripcion_hallazgo }}</small>
+                  <small class="texto-truncado" [title]="row.descripcion_hallazgo | descripcionTexto">{{ row.descripcion_hallazgo | descripcionTexto }}</small>
                 }
                 @case ('accion') {
                   <span class="numero-accion">{{ row.no_accion }}</span>
@@ -180,8 +180,8 @@
                 }
                 @case ('cronograma') {
                   <div class="celda-plazo">
-                    <span class="fecha-plazo">{{ row.fecha_inicio ? (row.fecha_inicio | date: 'dd/MM/yy') : '—' }}</span>
-                    <small class="texto-subtitulo">{{ row.fecha_fin ? (row.fecha_fin | date: 'dd/MM/yy') : '—' }}</small>
+                    <span class="fecha-plazo">{{ row.fecha_inicio ? (row.fecha_inicio | date: 'dd/MM/yy' : 'UTC') : '—' }}</span>
+                    <small class="texto-subtitulo">{{ row.fecha_fin ? (row.fecha_fin | date: 'dd/MM/yy' : 'UTC') : '—' }}</small>
                     @if (row.vencimiento) {
                       <small class="detalle-plazo" [ngClass]="row.vencimiento.clase">
                         <mat-icon>schedule</mat-icon> {{ row.vencimiento.texto }}

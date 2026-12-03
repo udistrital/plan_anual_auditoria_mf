@@ -19,10 +19,10 @@
       <div class="tree-node">
         <div class="node-row tema-row">
           <span class="node-dot tema-dot"></span>
-          <span class="nivel-label">Tema</span>
+          <span class="nivel-label">Desarrollo de la auditoría</span>
           <span class="indice">{{ i + 2 }}</span>
           <mat-form-field appearance="outline" class="node-input">
-            <mat-label>Nombre del Tema</mat-label>
+            <mat-label>Nombre del desarrollo de la auditoría</mat-label>
             <input matInput [value]="temaItem.tema.titulo" disabled>
           </mat-form-field>
         </div>
@@ -32,10 +32,10 @@
             <div class="tree-node">
               <div class="node-row subtema-row">
                 <span class="node-dot subtema-dot"></span>
-                <span class="nivel-label">Subtema</span>
+                <span class="nivel-label">Ejes temáticos</span>
                 <span class="indice">{{ i + 2 }}.{{ j + 1 }}</span>
                 <mat-form-field appearance="outline" class="node-input">
-                  <mat-label>Nombre del Subtema</mat-label>
+                  <mat-label>Nombre del eje temático</mat-label>
                   <input matInput [value]="subtemaItem.subtema.titulo" disabled>
                 </mat-form-field>
               </div>
@@ -65,10 +65,10 @@
                         <mat-label>Hallazgo</mat-label>
                         <input matInput [value]="item.hallazgo.titulo" disabled>
                       </mat-form-field>
-                      <mat-form-field appearance="outline" class="hallazgo-input">
-                        <mat-label>Descripción</mat-label>
-                        <textarea matInput [value]="item.hallazgo.descripcion" rows="3" disabled></textarea>
-                      </mat-form-field>
+                      <div class="hallazgo-descripcion">
+                        <span class="hallazgo-descripcion-etiqueta">Descripción</span>
+                        <app-descripcion-hallazgo [valor]="item.hallazgo.descripcion"></app-descripcion-hallazgo>
+                      </div>
                       <!-- Observaciones de los auditados -->
                       <div class="observaciones">
                         <div class="obs-header">
@@ -76,40 +76,49 @@
                           <span class="obs-titulo">Observaciones</span>
                         </div>
                         @for (obs of item.observacionesAuditado; track obs) {
-                          <!-- Mi observación: editable -->
+                          <!-- Editable con texto enriquecido e imágenes  -->
                           @if (puedeEscribirObservacionAuditado && obs.usuario_id === usuarioId && !item.hallazgo.rechazado) {
-                            <mat-form-field appearance="outline" class="hallazgo-input">
-                              <mat-label>Observación</mat-label>
-                              <textarea matInput rows="3" [value]="textoInline.get(item.hallazgo._id) ?? ''"
-                                (input)="actualizarTexto(item.hallazgo._id, $any($event.target).value)"
-                                [disabled]="estaGuardando(item.hallazgo._id) || item.hallazgo.rechazado"
-                                placeholder="Ingrese su observación...">
-                              </textarea>
-                            </mat-form-field>
+                            <label class="descripcion-label">Observación</label>
+                            @if (estadoRecuperacionObservacion(obs) !== null) {
+                              <div class="alert alert-warning d-flex align-items-center justify-content-between gap-2" role="alert">
+                                <span>
+                                  {{ estadoRecuperacionObservacion(obs) === 'reintentando'
+                                    ? 'Cargando la observación desde el gestor documental...'
+                                    : 'No se pudo cargar la observación desde el gestor documental. No es posible editarla hasta recuperarla.' }}
+                                </span>
+                                <button mat-stroked-button color="primary" (click)="reintentarObservacion(item, obs)"
+                                  [disabled]="estadoRecuperacionObservacion(obs) === 'reintentando'">
+                                  {{ estadoRecuperacionObservacion(obs) === 'reintentando' ? 'Cargando...' : 'Reintentar carga' }}
+                                </button>
+                              </div>
+                            }
+                            <app-editor-enriquecido [permitirImagenes]="true"
+                              placeholder="Ingrese su observación..."
+                              [ngModel]="textoInline.get(item.hallazgo._id) ?? ''"
+                              (ngModelChange)="actualizarTexto(item.hallazgo._id, $event)"
+                              [disabled]="estaGuardando(item.hallazgo._id) || item.hallazgo.rechazado || estadoRecuperacionObservacion(obs) !== null">
+                            </app-editor-enriquecido>
                             <div class="d-flex justify-content-end">
                               <button mat-flat-button color="primary" (click)="guardarObservacion(item, obs)"
-                                [disabled]="estaGuardando(item.hallazgo._id) || item.hallazgo.rechazado">
+                                [disabled]="estaGuardando(item.hallazgo._id) || item.hallazgo.rechazado || estadoRecuperacionObservacion(obs) !== null">
                                 {{ estaGuardando(item.hallazgo._id) ? 'Guardando...' : 'Guardar observación' }}
                               </button>
                             </div>
                           } @else {
-                            <mat-form-field appearance="outline" class="hallazgo-input">
-                              <mat-label>Observación del auditado ({{ obs.usuario_rol }})</mat-label>
-                              <textarea matInput [value]="obs.observacion" rows="3" disabled></textarea>
-                            </mat-form-field>
+                            <!-- Observación de otro auditado: solo lectura, resuelve HTML/imágenes del gestor documental -->
+                            <label class="descripcion-label">Observación del auditado</label>
+                            <app-descripcion-hallazgo [valor]="obs.observacion"></app-descripcion-hallazgo>
                           }
-                          <!-- Observación de otro auditado: solo lectura -->
                         }
                         <!-- Si aún no tengo observación, muestro campo vacío para crear -->
                         @if (puedeEscribirObservacionAuditado && !miObservacionAuditado(item) && !item.hallazgo.rechazado) {
-                          <mat-form-field appearance="outline" class="hallazgo-input">
-                            <mat-label>Observación</mat-label>
-                            <textarea matInput rows="3" [value]="textoInline.get(item.hallazgo._id) ?? ''"
-                              (input)="actualizarTexto(item.hallazgo._id, $any($event.target).value)"
-                              [disabled]="estaGuardando(item.hallazgo._id) || item.hallazgo.rechazado"
-                              placeholder="Ingrese su observación...">
-                            </textarea>
-                          </mat-form-field>
+                          <label class="descripcion-label">Observación</label>
+                          <app-editor-enriquecido [permitirImagenes]="true"
+                            placeholder="Ingrese su observación..."
+                            [ngModel]="textoInline.get(item.hallazgo._id) ?? ''"
+                            (ngModelChange)="actualizarTexto(item.hallazgo._id, $event)"
+                            [disabled]="estaGuardando(item.hallazgo._id) || item.hallazgo.rechazado">
+                          </app-editor-enriquecido>
                           <div class="d-flex justify-content-end">
                             <button mat-flat-button color="primary" (click)="guardarObservacion(item, null)"
                               [disabled]="estaGuardando(item.hallazgo._id) || item.hallazgo.rechazado">
@@ -119,22 +128,31 @@
                         }
                         <!-- Observación del auditor (solo lectura si no es auditor, o si el hallazgo está rechazado) -->
                         @if ((!puedeEscribirObservacionAuditor || item.hallazgo.rechazado) && item.observacionAuditor) {
-                          <mat-form-field
-                            appearance="outline" class="hallazgo-input">
-                            <mat-label>Observación del auditor</mat-label>
-                            <textarea matInput [value]="item.observacionAuditor.observacion" rows="3" disabled></textarea>
-                          </mat-form-field>
+                          <label class="descripcion-label">Observación del auditor</label>
+                          <app-descripcion-hallazgo [valor]="item.observacionAuditor.observacion"></app-descripcion-hallazgo>
                         }
                         <!-- Observación editable del auditor -->
                         @if (puedeEscribirObservacionAuditor && !item.hallazgo.rechazado) {
-                          <mat-form-field appearance="outline" class="hallazgo-input">
-                            <mat-label>Observación del auditor</mat-label>
-                            <textarea matInput rows="3" [value]="textoInline.get(item.hallazgo._id) ?? ''"
-                              (input)="actualizarTexto(item.hallazgo._id, $any($event.target).value)"
-                              [disabled]="estaGuardando(item.hallazgo._id)"
-                              placeholder="Ingrese la observación del auditor...">
-                            </textarea>
-                          </mat-form-field>
+                          <label class="descripcion-label">Observación del auditor</label>
+                          @if (item.observacionAuditor && estadoRecuperacionObservacion(item.observacionAuditor) !== null) {
+                            <div class="alert alert-warning d-flex align-items-center justify-content-between gap-2" role="alert">
+                              <span>
+                                {{ estadoRecuperacionObservacion(item.observacionAuditor) === 'reintentando'
+                                  ? 'Cargando la observación desde el gestor documental...'
+                                  : 'No se pudo cargar la observación desde el gestor documental. No es posible editarla hasta recuperarla.' }}
+                              </span>
+                              <button mat-stroked-button color="primary" (click)="reintentarObservacion(item, item.observacionAuditor)"
+                                [disabled]="estadoRecuperacionObservacion(item.observacionAuditor) === 'reintentando'">
+                                {{ estadoRecuperacionObservacion(item.observacionAuditor) === 'reintentando' ? 'Cargando...' : 'Reintentar carga' }}
+                              </button>
+                            </div>
+                          }
+                          <app-editor-enriquecido [permitirImagenes]="true"
+                            placeholder="Ingrese la observación del auditor..."
+                            [ngModel]="textoInline.get(item.hallazgo._id) ?? ''"
+                            (ngModelChange)="actualizarTexto(item.hallazgo._id, $event)"
+                            [disabled]="estaGuardando(item.hallazgo._id) || estadoRecuperacionObservacion(item.observacionAuditor) !== null">
+                          </app-editor-enriquecido>
                           <div class="d-flex justify-content-end gap-2">
                             @if (!item.hallazgo.rechazado) {
                               <button mat-stroked-button color="primary" class="mx-2"
@@ -145,7 +163,7 @@
                             }
                             <button mat-flat-button color="primary"
                               (click)="guardarObservacion(item, item.observacionAuditor)"
-                              [disabled]="estaGuardando(item.hallazgo._id)">
+                              [disabled]="estaGuardando(item.hallazgo._id) || estadoRecuperacionObservacion(item.observacionAuditor) !== null">
                               {{ estaGuardando(item.hallazgo._id) ? 'Guardando...' : 'Guardar observación' }}
                             </button>
                           </div>

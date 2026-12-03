@@ -14,9 +14,20 @@ export class GestionAccionesPage extends BasePage {
   /** Filas con acciones (excluye la fila "No se encontraron acciones…"). */
   readonly filas: Locator;
   readonly sinResultados: Locator;
+  /** Indicadores (tarjetas), chips de acceso rápido, filtros y barra de la tabla (#916). */
+  readonly indicadores: Locator;
+  readonly chips: Locator;
+  readonly botonLimpiar: Locator;
+  readonly botonExportar: Locator;
+  readonly paginador: Locator;
 
   constructor(page: Page) {
     super(page);
+    this.indicadores = page.locator('app-tarjeta-indicador');
+    this.chips = page.locator('.acceso-rapido .chip-acceso');
+    this.botonLimpiar = page.getByRole('button', { name: /Limpiar filtros/ });
+    this.botonExportar = page.locator('button[mattooltip="Exportar tabla"]');
+    this.paginador = page.locator('mat-paginator');
     this.selectorVigencia = page.getByRole('combobox').first();
     this.campoVigencia = page.locator('mat-card mat-form-field').filter({ has: page.locator('mat-select') }).first();
     this.filas = page.locator('tr.mat-mdc-row').filter({ has: page.getByRole('button') });
@@ -57,6 +68,30 @@ export class GestionAccionesPage extends BasePage {
     const textos = (await this.page.getByRole('option').allInnerTexts()).map((t) => t.trim()).filter(Boolean);
     await this.page.keyboard.press('Escape');
     await expect(this.page.getByRole('option')).toHaveCount(0);
+    return textos;
+  }
+
+  /** Número entre paréntesis del chip de acceso rápido con ese nombre. */
+  async cuentaChip(nombre: RegExp): Promise<number> {
+    const texto = await this.chips.filter({ hasText: nombre }).first().innerText();
+    return Number((texto.match(/\((\d+)\)/) ?? ['', 'NaN'])[1]);
+  }
+
+  /** Valor numérico de la tarjeta de indicador con ese título. */
+  async valorIndicador(titulo: string | RegExp): Promise<number> {
+    const tarjeta = this.indicadores.filter({ hasText: titulo });
+    await expect(tarjeta).toBeVisible();
+    return Number(((await tarjeta.innerText()).match(/\d+/) ?? ['NaN'])[0]);
+  }
+
+  /** Opciones del menú de la fila (sin el nombre del ícono); lo cierra con Escape. */
+  async opcionesMenuFila(fila: Locator): Promise<string[]> {
+    await fila.getByRole('button').last().click();
+    const opciones = this.page.getByRole('menuitem');
+    await expect(opciones.first()).toBeVisible();
+    const textos = (await opciones.allInnerTexts()).map((t) => t.replace(/^[a-z_]+\s+/, '').replace(/\s+/g, ' ').trim());
+    await this.page.keyboard.press('Escape');
+    await expect(opciones).toHaveCount(0);
     return textos;
   }
 
