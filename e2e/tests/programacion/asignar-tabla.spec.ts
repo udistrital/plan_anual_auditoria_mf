@@ -15,7 +15,7 @@ test('el auditor experto consulta las auditorías del PAA para asignarlas', { ta
   });
 
   await test.step('cada auditoría tiene título, tipo y estado; el subtítulo va después de un guion', async () => {
-    const titulos = await asignar.columna('Auditoria');
+    const titulos = await asignar.columna('Auditoría');
     for (const titulo of titulos) expect(titulo).not.toEqual('');
     for (const tipo of await asignar.columna('Tipo de Evaluación')) expect(tipo).not.toEqual('');
     for (const estado of await asignar.columna('Estado')) expect(estado).not.toEqual('');

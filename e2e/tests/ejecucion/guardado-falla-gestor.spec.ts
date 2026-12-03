@@ -32,6 +32,8 @@ test('si la imagen de un tema nuevo no se puede subir al gestor, el guardado lo 
 
   await test.step('al "Guardar y continuar", el modal dice qué tema no se guardó y por qué', async () => {
     await informe.guardarYContinuarAspectos();
+    // Tras confirmar, el aviso de confirmación sigue unos instantes en pantalla: se espera al modal de resultado
+    await expect.poll(() => informe.textoAlerta(), { timeout: 60_000 }).toContain('No se guardó todo');
     const texto = await informe.textoAlerta();
     // La captura espera a que el modal termine su animación de entrada
     await expect.poll(() => informe.alerta.evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
