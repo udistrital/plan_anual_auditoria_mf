@@ -53,8 +53,8 @@ export class InformeSeguimientoPage extends BasePage {
     this.aspectos = page.locator('app-aspectos-evaluados-seguimiento');
     // Cada tema es un nodo del árbol de aspectos evaluados (no tiene nombre accesible propio)
     this.temas = this.aspectos.locator('.tree > .tree-node');
-    this.botonAgregarTema = this.aspectos.getByRole('button', { name: 'Agregar Tema' });
-    this.botonGuardarYContinuar = page.getByRole('button', { name: 'Guardar y Continuar' });
+    this.botonAgregarTema = this.aspectos.getByRole('button', { name: 'Agregar desarrollo del informe' });
+    this.botonGuardarYContinuar = page.getByRole('button', { name: 'Guardar y continuar' });
   }
 
   async esperarCarga() {
@@ -71,14 +71,14 @@ export class InformeSeguimientoPage extends BasePage {
   async agregarTemaConImagen(nombre: string, imagen: { name: string; mimeType: string; buffer: Buffer }) {
     await this.botonAgregarTema.click();
     const tema = this.temas.last();
-    await tema.getByLabel('Nombre del Tema').fill(nombre);
+    await tema.getByLabel('Nombre del desarrollo del informe').fill(nombre);
     const selector = this.page.waitForEvent('filechooser');
     await tema.locator('quill-editor button.ql-image').click();
     await (await selector).setFiles(imagen);
     await expect(tema.locator('quill-editor .ql-editor img')).toHaveCount(1);
   }
 
-  /** "Guardar y Continuar" del paso 3, aceptando la confirmación. */
+  /** "Guardar y continuar" del paso 3, aceptando la confirmación. */
   async guardarAspectos() {
     await this.botonGuardarYContinuar.click();
     await this.confirmarAlerta();

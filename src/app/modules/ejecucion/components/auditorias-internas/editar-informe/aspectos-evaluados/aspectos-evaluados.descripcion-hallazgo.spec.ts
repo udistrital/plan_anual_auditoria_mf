@@ -18,7 +18,7 @@ const temaConHallazgos = (hallazgos: any[]) => ({
 describe('AspectosEvaluadosComponent - descripción enriquecida del hallazgo', () => {
   let component: AspectosEvaluadosComponent;
   let planService: { get: jest.Mock; post: jest.Mock; put: jest.Mock; delete: jest.Mock };
-  let alertService: { showAlert: jest.Mock; showConfirmAlert: jest.Mock };
+  let alertService: { showAlert: jest.Mock; showConfirmAlert: jest.Mock; showErrorListAlert: jest.Mock };
   let nuxeoService: { obtenerPorUUID: jest.Mock; fileABase64: jest.Mock; guardarArchivos: jest.Mock };
 
   const armar = async (hallazgos: any[]) => {
@@ -29,10 +29,12 @@ describe('AspectosEvaluadosComponent - descripción enriquecida del hallazgo', (
   const controles = () => component.getHallazgos(0, 0);
   const descripcion = (indice: number) => controles().at(indice).get('descripcion')!;
   const putHallazgo = (id: string) => planService.put.mock.calls.find(([url]) => url === `hallazgo/${id}`)?.[1];
+  // Detalle de lo que no se guardó, tal como lo lista el modal "No se guardó todo"
+  const fallosInformados = (): string[] => alertService.showErrorListAlert.mock.calls.at(-1)?.[2] ?? [];
 
   beforeEach(() => {
     planService = { get: jest.fn(), post: jest.fn(() => of({ Data: { _id: 'nuevo' } })), put: jest.fn(() => of({})), delete: jest.fn() };
-    alertService = { showAlert: jest.fn(), showConfirmAlert: jest.fn() };
+    alertService = { showAlert: jest.fn(), showConfirmAlert: jest.fn(), showErrorListAlert: jest.fn() };
     nuxeoService = {
       obtenerPorUUID: jest.fn((uuid: string) =>
         uuid === 'caido' ? Promise.reject(new Error('404')) : Promise.resolve(base64(HTML_CON_IMAGEN))),
@@ -137,7 +139,9 @@ describe('AspectosEvaluadosComponent - descripción enriquecida del hallazgo', (
     expect(putHallazgo('h1')).toBeUndefined();
     expect(putHallazgo('h2')).toBeDefined();
     expect(descripcion(0).value).toBe(HTML_CON_IMAGEN);
-    expect(alertService.showAlert).toHaveBeenCalledWith('Error', expect.stringContaining('Hallazgo h1'));
+    expect(fallosInformados()).toEqual([
+      expect.stringMatching(/Hallazgo "Hallazgo h1": no se pudo guardar la imagen .* gestor documental\. Conserva su versión anterior/),
+    ]);
     expect(alertService.showAlert).not.toHaveBeenCalledWith('Guardado exitoso', expect.anything());
     expect(emitido).not.toHaveBeenCalled();
   });
@@ -149,6 +153,7 @@ describe('AspectosEvaluadosComponent - descripción enriquecida del hallazgo', (
 
     await expect(component.guardarAspectos()).resolves.toBe(false);
     expect(putHallazgo('h1')).toBeUndefined();
+    expect(fallosInformados()).toEqual([expect.stringMatching(/Hallazgo "Hallazgo h1": .* gestor documental/)]);
   });
 
   it('al reintentar tras fallar el PUT no vuelve a subir el documento', async () => {
@@ -158,6 +163,7 @@ describe('AspectosEvaluadosComponent - descripción enriquecida del hallazgo', (
       url === 'hallazgo/h1' ? throwError(() => new Error('CRUD caído')) : of({}));
 
     await expect(component.guardarAspectos()).resolves.toBe(false);
+    expect(fallosInformados()).toEqual([expect.stringMatching(/Hallazgo "Hallazgo h1": no se pudo actualizar en la base de datos/)]);
 
     planService.put.mockImplementation(() => of({}));
     await expect(component.guardarAspectos()).resolves.toBe(true);
@@ -166,12 +172,13 @@ describe('AspectosEvaluadosComponent - descripción enriquecida del hallazgo', (
     expect(putHallazgo('h1').descripcion).toBe('NuxeoEnlace:uuid-nuevo');
   });
 
-  it('también devuelve false si falla un tema o un subtema', async () => {
+  it('también devuelve false si falla un subtema, y sus hallazgos se guardan igual', async () => {
     await armar([hallazgo('h1', 'Texto')]);
     planService.put.mockImplementation((url: string) =>
       url.startsWith('subtema/') ? throwError(() => new Error('CRUD caído')) : of({}));
 
     await expect(component.guardarAspectos()).resolves.toBe(false);
-    expect(alertService.showAlert).toHaveBeenCalledWith('Error', expect.stringContaining('subtema "Subtema"'));
+    expect(fallosInformados()).toEqual([expect.stringMatching(/Eje temático "Subtema": no se pudo actualizar en la base de datos/)]);
+    expect(putHallazgo('h1')).toBeDefined();
   });
 });
