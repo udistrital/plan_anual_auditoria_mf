@@ -393,7 +393,7 @@ export class RegistrarAuditoriasComponent implements OnInit, OnDestroy {
     };
 
     this.planAnualAuditoriaService
-      .deleteWithBody(`auditoria-gestion/${this.id}/auditoria/${element.id}`, payload)
+      .deleteWithBody(`auditoria-gestion/auditoria/${this.id}/${element.id}`, payload)
       .subscribe(
         (response) => {
           if (response) {
@@ -743,7 +743,7 @@ export class RegistrarAuditoriasComponent implements OnInit, OnDestroy {
           };
 
           this.planAnualAuditoriaService
-            .deleteWithBody(`auditoria-gestion/${this.id}/auditoria-padre-borrador`, payload)
+            .deleteWithBody(`auditoria-gestion/auditoria-padre-borrador/${this.id}`, payload)
             .subscribe(
               (response) => {
                 console.log('Respuesta del servidor:', response);
