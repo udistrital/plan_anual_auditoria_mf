@@ -17,6 +17,8 @@ export interface DatosFichaAccion {
   };
   hallazgo: {
     numero?: string;
+    /** Descripción corta del hallazgo; si falta, se muestra la descripción completa. */
+    titulo?: string;
     descripcion?: string;
     causa?: string;
   };

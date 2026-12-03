@@ -460,6 +460,7 @@ export class RegistroAvancesComponent implements OnInit {
       },
       hallazgo: {
         numero: this.hallazgo?.no_hallazgo,
+        titulo: this.hallazgo?.titulo,
         descripcion: this.hallazgo?.descripcion,
         // La causa la escribe la dependencia en la acción; no es el criterio de fase 3 (#947)
         causa: this.accion?.causa,
