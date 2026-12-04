@@ -44,7 +44,7 @@ describe('AspectosEvaluadosComponent - carga de descripciones desde el gestor do
   it('marca sólo el tema cuya descripción falló y avisa al usuario', () => {
     expect(component.descripcionNoDisponible(component.temas.at(0))).toBe(false);
     expect(component.descripcionNoDisponible(component.temas.at(1))).toBe(true);
-    expect(alertService.showAlert).toHaveBeenCalledWith('Descripción no disponible', expect.stringContaining('1 tema(s)'));
+    expect(alertService.showAlert).toHaveBeenCalledWith('Descripción no disponible', expect.stringContaining('1 desarrollo(s) de la auditoría'));
   });
 
   it('al guardar conserva el enlace de Nuxeo del tema no cargado y reutiliza el del tema sin cambios', async () => {
