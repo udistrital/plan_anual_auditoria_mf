@@ -84,4 +84,41 @@ export class AuditoriasExternasPage extends BasePage {
     await expect(this.alerta).toBeVisible();
     return this.textoAlerta();
   }
+
+  // ── Registro con escritura ─────────────────────────────────────────────────────────────────────
+
+  /** Campo del formulario dinámico por su etiqueta (no tienen formcontrolname en el DOM). */
+  private campo(etiqueta: string): Locator {
+    return this.seccionInformacion.locator('mat-form-field').filter({ hasText: etiqueta });
+  }
+
+  async llenarInformacionGeneral(d: { codigo: string; entidad: string; nombre: string; fecha: string; vigencia: string }) {
+    await this.campo('Código de la entidad').locator('input').fill(d.codigo);
+    await this.campo('Nombre de la entidad').locator('input').fill(d.entidad);
+    await this.campo('Nombre de la auditoría').locator('input').fill(d.nombre);
+    const fecha = this.campo('Fecha de emisión').locator('input');
+    await fecha.fill(d.fecha);
+    await fecha.press('Tab');
+    await this.campo('Vigencia').locator('mat-select').click();
+    await this.page.locator('mat-option').filter({ hasText: new RegExp(`^\\s*${d.vigencia}\\s*$`) }).first().click();
+  }
+
+  /** Agrega un hallazgo con el diálogo «Agregar hallazgo». */
+  async agregarHallazgo(d: { vigencia: string; codigo: string; numeral: string; descripcion: string; dependencia: string }) {
+    await this.seccionHallazgos.locator('button', { hasText: /Agregar Hallazgo/i }).click();
+    const dialogo = this.page.locator('mat-dialog-container').filter({ hasText: 'Hallazgo del informe de la auditoría externa' });
+    await expect(dialogo).toBeVisible();
+    const lista = async (formcontrol: string, texto: RegExp | string) => {
+      await dialogo.locator(`mat-select[formcontrolname="${formcontrol}"]`).click();
+      await this.page.locator('mat-option').filter({ hasText: texto }).first().click();
+    };
+    await lista('vigencia_pad', new RegExp(`^\\s*${d.vigencia}\\s*$`));
+    await dialogo.locator('[formcontrolname="codigo_auditoria_pad"]').fill(d.codigo);
+    await dialogo.locator('[formcontrolname="numeral"]').fill(d.numeral);
+    await dialogo.locator('[formcontrolname="descripcion"]').fill(d.descripcion);
+    await lista('dependencia_id', d.dependencia);
+    await this.page.keyboard.press('Escape'); // cierra el desplegable múltiple
+    await dialogo.locator('button', { hasText: /^\s*Agregar\s*$/ }).click();
+    await expect(dialogo).toBeHidden();
+  }
 }
