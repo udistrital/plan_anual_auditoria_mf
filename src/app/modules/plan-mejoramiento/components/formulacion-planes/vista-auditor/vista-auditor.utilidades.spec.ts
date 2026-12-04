@@ -28,7 +28,7 @@ describe('vista-auditor.utilidades', () => {
   });
 
   describe('calcularPlazo', () => {
-    // Revisión radicada el miércoles 12/02/2025: vence 3 días hábiles después (lunes 17/02)
+    // Revisión radicada el miércoles 12/02/2025: vence 5 días hábiles después (miércoles 19/02)
     const radicado = '2025-02-12T10:00:00';
     const aprobacionInforme = { fecha_aprobacion_informe: '2025-01-31T10:00:00' };
 
@@ -60,18 +60,19 @@ describe('vista-auditor.utilidades', () => {
     it('cuenta los días hábiles que le quedan a la revisión del auditor', () => {
       expect(calcularPlazo(fila(ESTADO.REVISION_PLAN_MEJORAMIENTO_AUDITOR, radicado), new Date(2025, 1, 13))).toEqual({
         fecha: null,
-        detalle: 'Revisión: 2 días hábiles restantes',
+        // radicado el miércoles 12/02: 5 días hábiles desde el día siguiente vencen el miércoles 19/02
+        detalle: 'Revisión: 4 días hábiles restantes',
         icono: 'timer',
         clase: 'plazo-vigente',
       });
-      expect(calcularPlazo(fila(ESTADO.REVISION_PLAN_MEJORAMIENTO_AUDITOR, radicado), new Date(2025, 1, 14))?.detalle)
+      expect(calcularPlazo(fila(ESTADO.REVISION_PLAN_MEJORAMIENTO_AUDITOR, radicado), new Date(2025, 1, 18))?.detalle)
         .toBe('Revisión: 1 día hábil restante');
     });
 
     it('marca el plazo vencido o que vence hoy', () => {
-      expect(calcularPlazo(fila(ESTADO.REVISION_PLAN_MEJORAMIENTO_AUDITOR, radicado), new Date(2025, 1, 17))?.detalle)
+      expect(calcularPlazo(fila(ESTADO.REVISION_PLAN_MEJORAMIENTO_AUDITOR, radicado), new Date(2025, 1, 19))?.detalle)
         .toBe('Revisión: vence hoy');
-      expect(calcularPlazo(fila(ESTADO.REVISION_PLAN_MEJORAMIENTO_AUDITOR, radicado), new Date(2025, 1, 19))).toMatchObject({
+      expect(calcularPlazo(fila(ESTADO.REVISION_PLAN_MEJORAMIENTO_AUDITOR, radicado), new Date(2025, 1, 21))).toMatchObject({
         detalle: 'Revisión: vencido hace 2 días hábiles',
         clase: 'plazo-vencido',
       });

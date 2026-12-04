@@ -10,8 +10,8 @@
  *
  * El login corre siempre en un proceso de Node aparte (core/login.mjs): ni trazas ni la
  * configuración del proyecto alcanzan al navegador donde se escribe la contraseña.
- * Si WSO2 rechaza las credenciales NO se reintenta (la cuenta se bloquea tras varios intentos);
- * solo una falla transitoria (red, tiempo agotado) se reintenta una vez.
+ * Dos rechazos seguidos de WSO2 detienen la corrida (la cuenta se bloquea tras varios intentos);
+ * una falla transitoria (red, tiempo agotado) o un authFailure aislado se reintentan una vez; dos authFailure seguidos detienen la corrida.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -75,9 +75,16 @@ export function renovarSesion(rol: string, claves = CLAVES_SESION_POR_DEFECTO): 
     });
     if (r.status === 0) return;
     const causa = (r.stderr || r.error?.message || 'sin detalle').trim().split('\n').pop();
+    // authFailure: WSO2 rechaza a veces credenciales válidas (comprobado: el mismo usuario entró 30 s después).
+    // Se reintenta una sola vez tras una pausa: 2 intentos por corrida, lejos del umbral de bloqueo.
+    if (r.status === 2 && intento === 1) {
+      console.warn(`[e2e] ${rol}: WSO2 rechazó el inicio de sesión (${causa}); se reintenta una vez tras una pausa`);
+      spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},20000)']);
+      continue;
+    }
     if (r.status === 2) {
       throw new Error(
-        `[e2e] login del rol ${rol} rechazado: ${causa}. No se reintenta para no bloquear la cuenta en WSO2; ` +
+        `[e2e] login del rol ${rol} rechazado: ${causa}. Ya se reintentó una vez; no se insiste para no bloquear la cuenta en WSO2; ` +
           `revisa ${prefijoRol(rol)}_USER/_PASS en e2e/.env.e2e o el estado de la cuenta.`,
       );
     }

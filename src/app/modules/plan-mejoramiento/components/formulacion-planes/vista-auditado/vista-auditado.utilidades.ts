@@ -65,7 +65,7 @@ export const indicadoresFormulacion: IndicadorFormulacion<ResumenFormulacionPlan
     valor: (r) => r.en_revision,
     subtitulo: "En validación",
     icono: "rate_review",
-    nota: `Plazo: ${environment.DIAS_REVISION_PLAN_AUDITOR} días`,
+    nota: `Plazo: ${environment.DIAS_REVISION_PLAN_AUDITOR} días hábiles`,
     notaIcono: "schedule",
     variante: "primaria",
   },

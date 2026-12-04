@@ -3,10 +3,13 @@ import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-auditoria.service';
 import { AlertService } from 'src/app/shared/services/alert.service';
+import { NotificacionesPlanMejoramientoService } from 'src/app/shared/services/notificaciones-plan-mejoramiento.service';
 import { environment } from 'src/environments/environment';
 
 export interface DatosModalRechazoPlan {
   planMejoramientoId: string;
+  /** Auditoría del plan: la usa la notificación de devolución para resolver destinatarios. */
+  auditoriaId?: string;
   usuarioId: number;
   role: string | null;
   /** Datos informativos del aviso de devolución */
@@ -32,6 +35,7 @@ export class ModalRechazoPlanComponent implements OnInit {
     private readonly fb: FormBuilder,
     private readonly planAuditoriaService: PlanAnualAuditoriaService,
     private readonly alertService: AlertService,
+    private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
   ) {}
 
   ngOnInit(): void {
@@ -74,6 +78,16 @@ export class ModalRechazoPlanComponent implements OnInit {
 
     this.planAuditoriaService.post('plan-mejoramiento-estado', body).subscribe({
       next: () => {
+        // NOT-007: aviso a la dependencia y a sus ejecutores (inactivo con NOTIFICACIONES_HABILITADAS en false)
+        if (this.data.auditoriaId) {
+          void this.notificacionesPlan.notificar({
+            evento: 'rechazo_plan',
+            planId: this.data.planMejoramientoId,
+            auditoriaId: this.data.auditoriaId,
+            rol: this.data.role,
+            observaciones: body.observacion,
+          });
+        }
         this.alertService.showSuccessAlert('El plan fue devuelto a la dependencia para su subsanación.', 'Plan devuelto');
         this.dialogRef.close(true);
       },

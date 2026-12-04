@@ -33,15 +33,15 @@
         <div class="dato ancho"><span class="etiqueta">Nombre del indicador</span>{{ datos.accion.nombreIndicador || '—' }}</div>
         <div class="dato ancho"><span class="etiqueta">Fórmula del indicador</span>{{ datos.accion.formulaIndicador || '—' }}</div>
         <div class="dato ancho"><span class="etiqueta">Meta</span>{{ datos.accion.meta || '—' }}</div>
-        <div class="dato"><span class="etiqueta">Fecha de inicio</span>{{ (datos.accion.fechaInicio | date: 'dd/MM/yyyy') || '—' }}</div>
-        <div class="dato"><span class="etiqueta">Fecha de fin</span>{{ (datos.accion.fechaFin | date: 'dd/MM/yyyy') || '—' }}</div>
+        <div class="dato"><span class="etiqueta">Fecha de inicio</span>{{ (datos.accion.fechaInicio | date: 'dd/MM/yyyy' : 'UTC') || '—' }}</div>
+        <div class="dato"><span class="etiqueta">Fecha de fin</span>{{ (datos.accion.fechaFin | date: 'dd/MM/yyyy' : 'UTC') || '—' }}</div>
       </div>
     }
     @case ('hallazgo') {
       <div class="ficha">
         <div class="dato"><span class="etiqueta">No. hallazgo</span>{{ datos.hallazgo.numero || '—' }}</div>
         <div class="dato"><span class="etiqueta">No. auditoría</span>{{ datos.auditoria.numero ?? '—' }}</div>
-        <div class="dato ancho"><span class="etiqueta">Descripción del hallazgo</span><app-descripcion-hallazgo class="texto-largo" [valor]="datos.hallazgo.descripcion"></app-descripcion-hallazgo></div>
+        <div class="dato ancho"><span class="etiqueta">Descripción del hallazgo</span>@if (datos.hallazgo.titulo) { <p class="texto-largo">{{ datos.hallazgo.titulo }}</p> } @else { <app-descripcion-hallazgo class="texto-largo" [valor]="datos.hallazgo.descripcion"></app-descripcion-hallazgo> }</div>
         <div class="dato ancho"><span class="etiqueta">Causa</span><p class="texto-largo">{{ datos.hallazgo.causa || '—' }}</p></div>
       </div>
     }

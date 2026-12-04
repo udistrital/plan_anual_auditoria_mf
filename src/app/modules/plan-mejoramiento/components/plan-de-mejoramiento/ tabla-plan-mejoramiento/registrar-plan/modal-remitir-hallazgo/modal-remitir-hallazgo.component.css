@@ -72,3 +72,21 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* Mismo formato del hallazgo que «Agregar acción» */
+.hallazgo {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.chip-hallazgo {
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--md-primary-500);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--md-primary-700);
+}

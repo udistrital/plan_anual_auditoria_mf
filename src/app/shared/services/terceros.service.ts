@@ -1,5 +1,5 @@
 import { Injectable } from "@angular/core";
-import { EMPTY, Observable, from, of, throwError } from "rxjs";
+import { EMPTY, Observable, forkJoin, from, of, throwError } from "rxjs";
 import { switchMap, catchError, map } from "rxjs/operators";
 import { ImplicitAutenticationService } from "src/app/core/services/implicit_autentication.service";
 import {
@@ -168,6 +168,29 @@ export class TercerosService {
     return this.tercerosCrudService.get(url).pipe(
       switchMap((response: VinculacionResponse[]) => of(response[0])),
       switchMap((vinculacion: VinculacionResponse) => of(vinculacion.TerceroPrincipalId)),
+    );
+  }
+
+  /**
+   * Correos del jefe y del asistente vigentes de una dependencia (vinculaciones activas con esos cargos).
+   * Sirve para avisar a una dependencia que no figura entre las de la auditoría (p. ej. la de apoyo o la destino de una remisión).
+   * @param {number} dependenciaId Id de la dependencia en Oikos.
+   * @returns {Observable<string[]>} Correos sin vacíos ni repetidos; vacío si la consulta falla.
+   */
+  public getCorreosDependencia(dependenciaId: number): Observable<string[]> {
+    const porCargo = (cargoId: number): Observable<VinculacionResponse[]> =>
+      this.tercerosCrudService
+        .get(`vinculacion?limit=0&order=desc&sortby=Id&query=Activo:true,DependenciaId:${dependenciaId},CargoId:${cargoId}`)
+        .pipe(catchError(() => of([] as VinculacionResponse[])));
+
+    return forkJoin([porCargo(env.CARGO.JEFE_DEPENDENCIA_ID), porCargo(env.CARGO.ASISTENTE_DEPENDENCIA_ID)]).pipe(
+      map(([jefes, asistentes]) => [
+        ...new Set(
+          [...(jefes ?? []), ...(asistentes ?? [])]
+            .map((v) => v?.TerceroPrincipalId?.UsuarioWSO2)
+            .filter((correo): correo is string => !!correo && correo.includes("@"))
+        ),
+      ]),
     );
   }
 

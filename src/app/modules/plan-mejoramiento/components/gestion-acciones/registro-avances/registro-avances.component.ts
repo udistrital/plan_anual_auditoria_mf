@@ -21,6 +21,8 @@ import { ValoresCalificacion } from './formulario-calificacion/formulario-califi
 import { DatosFichaAccion, PanelFichaAccionComponent, PestanaFicha } from './panel-ficha-accion/panel-ficha-accion.component';
 import { CalificacionHistorial, PanelHistorialCalificacionesComponent } from './panel-historial-calificaciones/panel-historial-calificaciones.component';
 import { DatosPanelForo, PanelForoAccionComponent } from './panel-foro-accion/panel-foro-accion.component';
+import { EntradaNotificacionPlan, NotificacionesPlanMejoramientoService } from 'src/app/shared/services/notificaciones-plan-mejoramiento.service';
+import { nombreTercero } from "src/app/shared/utils/nombre-completo.util";
 
 interface DocumentoAvances extends DocumentoReferenciaPdf {
   tipoArchivo: string;
@@ -96,7 +98,8 @@ export class RegistroAvancesComponent implements OnInit {
     private readonly referenciaService: ReferenciaPdfService,
     private readonly gestorDocumentalService: NuxeoService,
     private readonly descargaService: DescargaService,
-    private readonly tercerosService: TercerosService
+    private readonly tercerosService: TercerosService,
+    private readonly notificacionesPlan: NotificacionesPlanMejoramientoService
   ) { }
 
   ngOnInit(): void {
@@ -218,6 +221,26 @@ export class RegistroAvancesComponent implements OnInit {
     return this.auditores.some(auditor => auditor.auditor_id === this.usuarioId);
   }
 
+  /**
+   * NOT-009, 010 y 011: avisos por acción a las dependencias responsables y a sus ejecutores. Pueden salir muchas veces,
+   * por eso tienen un interruptor rápido (`NOTIFICACIONES_POR_ACCION_HABILITADAS`) y no se repiten el mismo día.
+   */
+  private notificarPorAccion(
+    evento: 'cargue_bloqueado' | 'cargue_habilitado' | 'calificacion_registrada',
+    extra: Partial<EntradaNotificacionPlan> = {}
+  ): void {
+    const planId = this.accion?.plan_mejoramiento_id?._id ?? this.accion?.plan_mejoramiento_id;
+    if (!planId) return;
+    void this.notificacionesPlan.notificar({
+      evento,
+      planId,
+      accionId: this.accionId,
+      accionCode: String(this.accion?.no_accion ?? ''),
+      rol: this.rolService.getRolPrioritario(this.roles),
+      ...extra,
+    });
+  }
+
   // ─── Cargue de evidencias (auditor) ─────────────────────────────────────────
 
   alternarCargue() {
@@ -237,6 +260,7 @@ export class RegistroAvancesComponent implements OnInit {
         next: () => {
           this.accion.en_revision = habilitar;
           this.habilitado = habilitar;
+          this.notificarPorAccion(habilitar ? 'cargue_habilitado' : 'cargue_bloqueado');
           this.alertService.showSuccessAlert(habilitar
             ? 'Se ha habilitado el cargue de documentos para esta acción.'
             : 'Se ha bloqueado el cargue de documentos para esta acción.');
@@ -262,7 +286,7 @@ export class RegistroAvancesComponent implements OnInit {
       if (data) {
         const doc = data?.documento as DocumentoAvances;
         this.tercerosService.getTerceroById(this.usuarioId).subscribe(t => {
-          doc.usuario = t?.NombreCompleto;
+          doc.usuario = nombreTercero(t);
         });
         doc.rol = this.roles.filter(r => r in environment.ROL)[0];
         this.documentos.unshift(doc);
@@ -413,6 +437,7 @@ export class RegistroAvancesComponent implements OnInit {
         this.calificacionActual = guardada;
         this.guardandoCalificacion = false;
         this.editandoCalificacion = false;
+        this.notificarPorAccion('calificacion_registrada', { calificacion: guardada.calificacion });
         this.alertService.showSuccessAlert('La calificación ha sido registrada.');
       });
     });
@@ -435,6 +460,7 @@ export class RegistroAvancesComponent implements OnInit {
       },
       hallazgo: {
         numero: this.hallazgo?.no_hallazgo,
+        titulo: this.hallazgo?.titulo,
         descripcion: this.hallazgo?.descripcion,
         // La causa la escribe la dependencia en la acción; no es el criterio de fase 3 (#947)
         causa: this.accion?.causa,

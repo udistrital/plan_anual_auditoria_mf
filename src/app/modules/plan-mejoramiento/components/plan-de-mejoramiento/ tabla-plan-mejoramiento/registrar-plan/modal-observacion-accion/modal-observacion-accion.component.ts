@@ -10,7 +10,7 @@ import { ModalHistorialObservacionesAccionComponent } from '../modal-historial-o
 const ESTADO_ACCION = environment.ACCION_MEJORA_ESTADOS;
 
 export interface DatosModalObservacionAccion {
-  hallazgo: { indice: string; descripcion: string; causa: string };
+  hallazgo: { indice: string; titulo?: string; descripcion: string; causa: string };
   accion: AccionPlan;
   /** Fuera de la revisión del plan el dictamen solo se consulta */
   soloLectura: boolean;

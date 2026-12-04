@@ -145,11 +145,25 @@
               }
             </div>
           </div>
+          <div class="col-lg-3 col-md-6 col-12">
+            <div class="dato">
+              <span class="etiqueta">Inicio del plan</span>
+              <span class="valor d-flex align-items-center gap-1">
+                {{ (fechaInicioPlan | date:'dd/MM/yyyy') || '—' }}
+                @if (puedeModificarFechaInicio) {
+                  <button mat-icon-button type="button" aria-label="Modificar fecha de inicio del plan"
+                    matTooltip="Modificar fecha de inicio" (click)="cambiarFechaInicio()">
+                    <mat-icon>edit_calendar</mat-icon>
+                  </button>
+                }
+              </span>
+            </div>
+          </div>
           <div class="col-lg-2 col-md-4 col-6">
             <div class="dato">
               <span class="etiqueta">Fechas auditoría</span>
-              <span class="valor d-block">Inicio: {{ (auditoria?.fecha_inicio | date:'dd/MM/yyyy') || '—' }}</span>
-              <span class="valor d-block">Fin: {{ (auditoria?.fecha_fin | date:'dd/MM/yyyy') || '—' }}</span>
+              <span class="valor d-block">Inicio: {{ (auditoria?.fecha_inicio | date:'dd/MM/yyyy':'UTC') || '—' }}</span>
+              <span class="valor d-block">Fin: {{ (auditoria?.fecha_fin | date:'dd/MM/yyyy':'UTC') || '—' }}</span>
             </div>
           </div>
         </div>
@@ -174,6 +188,7 @@
             [planMejoramientoId]="planMejoramientoId"
             [auditoria]="auditoria"
             [soloLectura]="true"
+            [permitirExportar]="true"
             [modoRevision]="modoRevision"
             [vistaDictamen]="true"
             (estadoAccionCambiado)="cargarEstadosAcciones()"

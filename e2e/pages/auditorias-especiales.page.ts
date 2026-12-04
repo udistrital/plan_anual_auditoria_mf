@@ -43,6 +43,21 @@ export class AuditoriasEspecialesPage extends BasePage {
     return this.filasPadre.filter({ hasText: titulo }).first();
   }
 
+  /**
+   * Recorre las páginas del listado hasta que la fila padre es visible y la devuelve. La vigencia de E2E ya tiene las
+   * semillas de Ejecución y Planeación, así que la auditoría recién creada puede quedar en una página siguiente.
+   */
+  async mostrarFilaPadre(titulo: string | RegExp): Promise<Locator> {
+    const fila = this.filaPadre(titulo);
+    const siguiente = this.page.getByRole('button', { name: 'Next page' });
+    for (let pagina = 0; pagina < 30; pagina++) {
+      if (await fila.isVisible()) return fila;
+      if (!(await siguiente.isVisible()) || !(await siguiente.isEnabled())) break;
+      await siguiente.click();
+    }
+    return fila;
+  }
+
   /** Filas de auditorías concretas visibles (se insertan debajo de su padre al expandir). */
   readonly filasConcretas = this.page.locator('tr.fila-auditoria-concreta');
 
