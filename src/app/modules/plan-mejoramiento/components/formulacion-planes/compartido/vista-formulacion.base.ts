@@ -77,8 +77,16 @@ export abstract class VistaFormulacionBase<
   abstract readonly columnas: ColumnaFormulacion<A>[];
   abstract readonly columnasIds: string[];
 
-  /** Ruta del MID sin parámetros; la del resumen agrega /resumen. */
+  /** Ruta del MID sin parámetros; la de la tabla. */
   protected abstract get rutaBase(): string;
+
+  /**
+   * Ruta del resumen (indicadores). Por defecto `${rutaBase}/resumen`;
+   * las vistas la sobrescriben cuando el MID no sigue esa convención.
+   */
+  protected get rutaResumen(): string {
+    return `${this.rutaBase}/resumen`;
+  }
   protected abstract estadosDeGrupo(grupo: ConTodos<G>): number[];
   protected abstract claseEstado(estadoId: number): string;
   /** Acciones de accionesPlanMejoramiento que la vista implementa. */
@@ -219,7 +227,7 @@ export abstract class VistaFormulacionBase<
       tipo_evaluacion_id: String(tipoEvaluacion),
       ...this.paramsExtra(),
     });
-    this.consultaResumen$.next(`${this.rutaBase}/resumen?${params}`);
+    this.consultaResumen$.next(`${this.rutaResumen}?${params}`);
   }
 
   private cargarAuditorias(): void {

@@ -44,7 +44,7 @@ describe('VistaAuditadoComponent', () => {
   const dialog = { open: jest.fn() };
   const documentos = { verDocumentosAuditoria: jest.fn() };
 
-  beforeEach(async () => {
+  async function crear(rol: string): Promise<void> {
     await TestBed.configureTestingModule({
       declarations: [VistaAuditadoComponent],
       imports: [ReactiveFormsModule],
@@ -62,16 +62,21 @@ describe('VistaAuditadoComponent', () => {
     }).compileComponents();
 
     component = TestBed.createComponent(VistaAuditadoComponent).componentInstance;
-    component.rol = environment.ROL.JEFE_DEPENDENCIA;
+    component.rol = rol;
     await component.ngOnInit();
-  });
+  }
 
-  afterEach(() => component.ngOnDestroy());
+  const endpoints = () => midGet.mock.calls.map(([e]) => e);
+
+  beforeEach(() => jest.clearAllMocks());
+  afterEach(() => component?.ngOnDestroy());
+
+  describe('como JEFE_DEPENDENCIA', () => {
+    beforeEach(() => crear(environment.ROL.JEFE_DEPENDENCIA));
 
   it('consulta los endpoints del auditado con persona, cargo y filtros', () => {
-    const endpoints = midGet.mock.calls.map(([e]) => e);
-    expect(endpoints).toContain(`plan-mejoramiento/formulacion/auditado/10/${environment.CARGO.JEFE_DEPENDENCIA_ID}/resumen?vigencia_id=1&tipo_evaluacion_id=${environment.TIPO_EVALUACION.AUDITORIA_INTERNA_ID}`);
-    expect(endpoints.some((e) => e.startsWith(`plan-mejoramiento/formulacion/auditado/10/${environment.CARGO.JEFE_DEPENDENCIA_ID}?`) && e.includes('limit=10&offset=0'))).toBe(true);
+    expect(endpoints()).toContain(`plan-mejoramiento/formulacion/auditado/10/${environment.CARGO.JEFE_DEPENDENCIA_ID}/resumen?vigencia_id=1&tipo_evaluacion_id=${environment.TIPO_EVALUACION.AUDITORIA_INTERNA_ID}`);
+    expect(endpoints().some((e) => e.startsWith(`plan-mejoramiento/formulacion/auditado/10/${environment.CARGO.JEFE_DEPENDENCIA_ID}?`) && e.includes('limit=10&offset=0'))).toBe(true);
   });
 
   it('muestra observaciones del auditor solo en planes rechazados con observaciones', () => {
@@ -134,5 +139,29 @@ describe('VistaAuditadoComponent', () => {
     component.abrirFlujo(plantilla);
 
     expect(dialog.open).toHaveBeenCalledWith(plantilla, expect.objectContaining({ ariaLabel: 'Flujo Institucional del Plan de Mejoramiento' }));
+  });
+  });
+
+  describe('como EJECUTOR', () => {
+    beforeEach(() => crear(environment.ROL.EJECUTOR));
+
+    // El MID expone la lista como `ejecutor/:usuarioId` y el resumen como
+    // `ejecutor/resumen/:usuarioId` (usuarioId al final por restricción de WSO2),
+    // que no sigue la convención `${rutaBase}/resumen`. Si el MF armara la ruta
+    // del resumen como `ejecutor/{id}/resumen`, el MID respondería 404.
+    it('consulta la tabla y el resumen del ejecutor con usuarioId al final', () => {
+      const tipo = environment.TIPO_EVALUACION.AUDITORIA_INTERNA_ID;
+      expect(endpoints()).toContain(`plan-mejoramiento/formulacion/ejecutor/resumen/10?vigencia_id=1&tipo_evaluacion_id=${tipo}`);
+      expect(endpoints().some((e) => e.startsWith('plan-mejoramiento/formulacion/ejecutor/10?') && e.includes('limit=10&offset=0'))).toBe(true);
+    });
+
+    it('no consulta la ruta del resumen con la convención ${rutaBase}/resumen', () => {
+      expect(endpoints().every((e) => !e.startsWith('plan-mejoramiento/formulacion/ejecutor/10/resumen'))).toBe(true);
+    });
+
+    it('carga indicadores y tabla del ejecutor', () => {
+      expect(component.resumen).not.toBeNull();
+      expect(component.dataSource.data.length).toBe(component.totalRegistros);
+    });
   });
 });
