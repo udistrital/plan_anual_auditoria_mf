@@ -72,6 +72,28 @@ export interface Auditoria {
   datos_dependencias: DatosDependencias[];
 }
 
-export function tituloYSubtituloAuditoria(auditoria: Auditoria): string {
-  return auditoria.subtitulo ? `${auditoria.titulo} - ${auditoria.subtitulo}` : auditoria.titulo;
+/**
+ * Nombre complementario (subtítulo) de las auditorías concretas (#974): «Sin Subtítulo (#N)» es solo una guía
+ * que se muestra en pantalla y nunca se guarda. Hasta este cambio el modal de edición la enviaba como valor,
+ * así que puede haber registros que la tengan guardada: se tratan como si no tuvieran subtítulo.
+ */
+const PATRON_SUBTITULO_GUIA = /^\s*sin\s+subt[ií]tulo\s*\(#\d+\)\s*$/i;
+
+export function etiquetaSinSubtitulo(numero: number): string {
+  return `Sin Subtítulo (#${numero})`;
+}
+
+export function esSubtituloGuia(valor?: string | null): boolean {
+  return !!valor && PATRON_SUBTITULO_GUIA.test(valor);
+}
+
+/** Subtítulo que de verdad escribió el usuario; vacío si no hay o si es la guía guardada por error. */
+export function subtituloReal(auditoria?: { subtitulo?: string | null } | null): string {
+  const subtitulo = auditoria?.subtitulo?.trim() ?? "";
+  return esSubtituloGuia(subtitulo) ? "" : subtitulo;
+}
+
+export function tituloYSubtituloAuditoria(auditoria: { titulo: string; subtitulo?: string | null }): string {
+  const subtitulo = subtituloReal(auditoria);
+  return subtitulo ? `${auditoria.titulo} - ${subtitulo}` : auditoria.titulo;
 };

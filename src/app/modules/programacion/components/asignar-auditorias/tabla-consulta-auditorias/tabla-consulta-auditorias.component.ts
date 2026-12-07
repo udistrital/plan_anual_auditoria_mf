@@ -5,7 +5,9 @@ import { MatTableDataSource } from "@angular/material/table";
 import { PlanAnualAuditoriaMid } from "src/app/core/services/plan-anual-auditoria-mid.service";
 import { Auditoria } from "src/app/shared/data/models/auditoria-auditor";
 import { AlertService } from "src/app/shared/services/alert.service";
-import { colocacionesContructorTabla } from "./tabla-consulta-auditorias.utilidades";
+import { colocacionesContructorTabla, posicionEnAuditoriaPadre } from "./tabla-consulta-auditorias.utilidades";
+import { subtituloReal } from "src/app/shared/data/models/auditoria";
+import { catchError, firstValueFrom, map, of } from "rxjs";
 import { MatSort } from "@angular/material/sort";
 import { ModalAgregarAuditorComponent } from "../modal-agregar-auditor/modal-agregar-auditor.component";
 import { RolService } from "src/app/core/services/rol.service";
@@ -171,11 +173,36 @@ export class TablaConsultaAuditoriasComponent {
     this.listarAuditoriasPorVigencia(this.vigenciaId, this.pageSize, offset);
   }
 
-  agregarAuditor(auditoria?: Auditoria) {
+  /**
+   * Número de la auditoría concreta dentro de su padre, para la guía «Sin Subtítulo (#N)» del modal (#974).
+   * Usa la misma consulta que Auditorías Especiales para que el #N coincida en ambas vistas.
+   * Si ya tiene subtítulo, no es concreta o la consulta falla, no hay número y el modal usa la guía genérica.
+   */
+  async numeroConcreto(auditoria?: Auditoria & { auditoria_padre_id?: string }): Promise<number | undefined> {
+    if (!auditoria?._id || !auditoria.auditoria_padre_id || subtituloReal(auditoria)) {
+      return undefined;
+    }
+
+    return firstValueFrom(
+      this.planAuditoriaMid
+        .get(`auditoria?query=activo:true,auditoria_padre_id:${auditoria.auditoria_padre_id}`)
+        .pipe(
+          map((res) => posicionEnAuditoriaPadre(Array.isArray(res?.Data) ? res.Data : [], auditoria._id)),
+          catchError((error) => {
+            console.error("Error al consultar las auditorías de la misma auditoría padre:", error);
+            return of(undefined);
+          })
+        )
+    );
+  }
+
+  async agregarAuditor(auditoria?: Auditoria) {
+    const numeroConcreto = await this.numeroConcreto(auditoria);
     const dialogRef = this.dialog.open(ModalAgregarAuditorComponent, {
       width: "1100px",
       data: {
         auditoria,
+        numeroConcreto,
         usuarioRol: [environment.ROL.AUDITOR_EXPERTO, environment.ROL.AUDITOR, environment.ROL.AUDITOR_ASISTENTE].find(rol => this.rolService.tieneRol(rol)),
       },
     });

@@ -9,6 +9,7 @@ import { NotificacionesPlanMejoramientoService } from "src/app/shared/services/n
 import { AutenticacionMidService } from "src/app/core/services/autenticacion-mid.service";
 import { FormControl } from "@angular/forms";
 import { Auditor } from "src/app/shared/data/models/auditoria-auditor";
+import { subtituloReal } from "src/app/shared/data/models/auditoria";
 import { formatearFechaCalendario } from "../../../../../../shared/utils/fecha-calendario.util";
 
 export interface DatosModalAsignacionAuditores {
@@ -26,6 +27,8 @@ export interface DatosModalAsignacionAuditores {
 export class ModalAsignacionAuditoresComponent implements OnInit {
   /** Texto de descripción del modal (subtítulo con nombre de la auditoría) */
   subtituloModal: string = "";
+  /** Subtítulo sin la guía «Sin Subtítulo (#N)» que pudo quedar guardada antes de #974. */
+  readonly subtituloReal = subtituloReal;
 
   /** Texto formateado del cronograma (fechas inicio/fin) */
   cronogramaTexto: string = "";
