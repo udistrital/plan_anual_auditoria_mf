@@ -26,7 +26,7 @@
           <mat-form-field class="col-6" appearance="outline">
             <mat-label>Nombre Complementario</mat-label>
             <mat-icon matPrefix color="primary">developer_board</mat-icon>
-            <input matInput [value]="data.auditoria?.subtitulo ?? ''" readonly />
+            <input matInput [value]="subtituloReal(data.auditoria)" readonly />
           </mat-form-field>
         </div>
       </div>

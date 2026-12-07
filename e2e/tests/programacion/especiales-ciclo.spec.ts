@@ -42,6 +42,9 @@ test('auditorías especiales: crear la auditoría padre, generar sus concretas h
     const asignacion = new AsignarAuditorModal(page);
     await asignacion.esperarCarga();
     await expect(asignacion.nombre).toHaveValue(datos.nombre);
+    // «Sin Subtítulo (#1)» es solo la guía del campo, no su valor (#974)
+    await expect(asignacion.complementario).toHaveValue('');
+    await expect(asignacion.complementario).toHaveAttribute('placeholder', 'Sin Subtítulo (#1)');
     await testInfo.attach('asignación de la concreta generada', { body: await page.screenshot(), contentType: 'image/png' });
     await asignacion.cerrar();
     expect(await api.concretasDe(padreId)).toHaveLength(1);
@@ -52,6 +55,7 @@ test('auditorías especiales: crear la auditoría padre, generar sus concretas h
     await expect(fila).toBeVisible({ timeout: 90_000 });
     await especiales.expandir(fila);
     await expect(especiales.concretasVisibles).toHaveCount(1, { timeout: 60_000 });
+    await expect(especiales.concretasVisibles.first()).toContainText('Sin Subtítulo (#1)');
     await testInfo.attach('concreta generada', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
   });
 

@@ -2,7 +2,7 @@ import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
 import { catchError, EMPTY, forkJoin, map, Observable, of, switchMap } from 'rxjs';
-import { Auditoria } from 'src/app/shared/data/models/auditoria';
+import { Auditoria, tituloYSubtituloAuditoria } from 'src/app/shared/data/models/auditoria';
 import { PlanAnualAuditoriaMid } from 'src/app/core/services/plan-anual-auditoria-mid.service';
 import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-auditoria.service';
 import { AlertService } from 'src/app/shared/services/alert.service';
@@ -202,7 +202,7 @@ export class RegistroAvancesComponent implements OnInit {
 
   get nombreAuditoria(): string {
     if (!this.auditoria) return '';
-    return this.auditoria.subtitulo ? `${this.auditoria.titulo} - ${this.auditoria.subtitulo}` : this.auditoria.titulo;
+    return tituloYSubtituloAuditoria(this.auditoria);
   }
 
   get documentosGuardados(): number {

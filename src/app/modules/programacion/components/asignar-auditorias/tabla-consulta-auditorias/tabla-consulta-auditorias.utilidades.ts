@@ -1,5 +1,11 @@
 import { tituloYSubtituloAuditoria } from "src/app/shared/data/models/auditoria";
 
+/** Posición (1, 2, …) de la auditoría entre las concretas de su padre; `undefined` si no aparece. */
+export function posicionEnAuditoriaPadre(hermanas: { _id?: string }[], auditoriaId: string): number | undefined {
+  const indice = hermanas.findIndex((hermana) => hermana._id === auditoriaId);
+  return indice >= 0 ? indice + 1 : undefined;
+}
+
 export const colocacionesContructorTabla = [
   {
     columnDef: "numero",
