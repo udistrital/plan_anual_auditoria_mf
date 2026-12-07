@@ -43,6 +43,25 @@ interface Calificacion {
   activo?: boolean;
 }
 
+/**
+ * Prioridad del rol con el que se consulta el foro de la acción. El MID decide
+ * quién puede comentar; aquí solo se elige con qué rol se consulta cuando el
+ * usuario tiene varios. El Ejecutor va antes que los roles de dependencia: quien
+ * es Ejecutor y Jefe/Asistente de Dependencia entra como Ejecutor, para comentar
+ * en las acciones de los planes que tiene asignados (ejecutor_plan).
+ */
+export const PRIORIDAD_ROL_FORO: string[] = [
+  environment.ROL.JEFE,
+  environment.ROL.AUDITOR_EXPERTO,
+  environment.ROL.AUDITOR,
+  environment.ROL.AUDITOR_ASISTENTE,
+  environment.ROL.SECRETARIO,
+  environment.ROL.EJECUTOR,
+  environment.ROL.JEFE_DEPENDENCIA,
+  environment.ROL.ASISTENTE_DEPENDENCIA,
+  environment.ROL.ADMIN,
+];
+
 /** Configuración común de los paneles laterales (ficha, historial y foro). */
 const CONFIG_PANEL_LATERAL: MatDialogConfig = {
   position: { right: '0', top: '0' },
@@ -492,18 +511,7 @@ export class RegistroAvancesComponent implements OnInit {
   }
 
   abrirForo() {
-    // El MID decide quién puede comentar: el rol prioritario va primero Control Interno y luego dependencia
-    const rol = this.rolService.getRolPrioritario([
-      environment.ROL.JEFE,
-      environment.ROL.AUDITOR_EXPERTO,
-      environment.ROL.AUDITOR,
-      environment.ROL.AUDITOR_ASISTENTE,
-      environment.ROL.SECRETARIO,
-      environment.ROL.EJECUTOR,
-      environment.ROL.JEFE_DEPENDENCIA,
-      environment.ROL.ASISTENTE_DEPENDENCIA,
-      environment.ROL.ADMIN,
-    ]);
+    const rol = this.rolService.getRolPrioritario(PRIORIDAD_ROL_FORO);
     const datos: DatosPanelForo = { accionId: this.accionId, personaId: this.usuarioId, rol };
     this.dialog.open(PanelForoAccionComponent, {
       ...CONFIG_PANEL_LATERAL,
