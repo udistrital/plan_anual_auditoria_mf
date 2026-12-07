@@ -190,6 +190,7 @@ export class RegistrarPlanComponent implements OnInit {
       environment.ROL.AUDITOR_ASISTENTE,
       environment.ROL.JEFE_DEPENDENCIA,
       environment.ROL.ASISTENTE_DEPENDENCIA,
+      environment.ROL.EJECUTOR,
     ]);
     this.usuarioId = await this.userService.getPersonaId();
     this.parametrosUtilsService.getFuentesPlanMejoramiento().subscribe({
@@ -502,8 +503,9 @@ export class RegistrarPlanComponent implements OnInit {
   }
 
   /**
-   * Abre el modal de ejecutores del plan. El auditado puede asignar/desasignar
-   * en cualquier estado del plan.
+   * Abre el modal de ejecutores del plan. El auditado (jefe/asistente de
+   * dependencia) puede asignar/desasignar; el Ejecutor solo consulta los
+   * ejecutores disponibles y asignados (sin gestionar).
    */
   gestionarEjecutores(): void {
     if (!this.planMejoramientoId) return;
@@ -520,7 +522,8 @@ export class RegistrarPlanComponent implements OnInit {
     const data: DatosAsignarEjecutoresPlan = {
       plan_mejoramiento_id: this.planMejoramientoId,
       dependencias,
-      soloLectura: false,
+      // El Ejecutor no gestiona otros ejecutores: abre el modal en solo lectura.
+      soloLectura: this.role === environment.ROL.EJECUTOR,
     };
 
     this.dialog.open(ModalAsignarEjecutoresPlanComponent, {

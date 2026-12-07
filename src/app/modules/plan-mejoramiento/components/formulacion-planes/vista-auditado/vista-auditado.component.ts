@@ -48,8 +48,24 @@ export class VistaAuditadoComponent
     await super.ngOnInit();
   }
 
+  /**
+   * Ruta del MID. El Ejecutor usa su propia ruta
+   * `formulacion/ejecutor/:usuarioId`, que resuelve las dependencias desde
+   * ejecutor_dependencia; el auditado usa la ruta por persona y cargo.
+   */
   protected get rutaBase(): string {
+    if (this.rol === environment.ROL.EJECUTOR) {
+      return `plan-mejoramiento/formulacion/ejecutor/${this.personaId}`;
+    }
     return `plan-mejoramiento/formulacion/auditado/${this.personaId}/${this.cargoId}`;
+  }
+   
+  /**El MID expone el resumen del Ejecutor como `ejecutor/resumen/:usuarioId` **/
+
+  protected override get rutaResumen(): string {
+    return this.rol === environment.ROL.EJECUTOR
+      ? `plan-mejoramiento/formulacion/ejecutor/resumen/${this.personaId}`
+      : super.rutaResumen;
   }
 
   protected estadosDeGrupo(grupo: GrupoEstadoPlan): number[] {

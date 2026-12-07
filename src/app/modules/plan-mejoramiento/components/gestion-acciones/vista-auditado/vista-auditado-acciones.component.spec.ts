@@ -28,8 +28,11 @@ const acciones = [accion("1", "CARGUE_ABIERTO"), accion("2", "EN_REVISION"), acc
 
 const resumen = { total: 3, pendiente_habilitar: 0, cargue_abierto: 1, en_revision: 1, calificadas: 1, eficaces: 1, en_riesgo: 0 };
 
+// Resumen del auditado: `.../resumen?...`; del ejecutor: `.../resumen/{id}?...`.
+const esResumen = (endpoint: string) => /\/resumen(\/\d+)?\?/.test(endpoint);
+
 const midGet = jest.fn((endpoint: string) => {
-  if (endpoint.includes("/resumen?")) return of({ Data: resumen });
+  if (esResumen(endpoint)) return of({ Data: resumen });
   return of({ Data: acciones, MetaData: { Count: acciones.length } });
 });
 
@@ -47,7 +50,7 @@ describe("VistaAuditadoAccionesComponent", () => {
   };
 
   const consultas = () => midGet.mock.calls.map(([e]) => e);
-  const consultasDeTabla = () => consultas().filter((e) => !e.includes("/resumen?"));
+  const consultasDeTabla = () => consultas().filter((e) => !esResumen(e));
 
   beforeEach(async () => {
     midGet.mockClear();
@@ -90,6 +93,23 @@ describe("VistaAuditadoAccionesComponent", () => {
     expect(consultasDeTabla()[0]).toContain("gestion-accion/auditado/10/320?");
   });
 
+  it("el ejecutor consulta la tabla y el resumen por sus planes, con usuarioId al final", async () => {
+    await crear(environment.ROL.EJECUTOR);
+
+    // Tabla por planes del ejecutor; resumen con usuarioId al final (restricción WSO2).
+    expect(consultasDeTabla()[0]).toContain(`gestion-accion/ejecutor/10?vigencia_id=1&tipo_evaluacion_id=${tipoEvaluacionId}`);
+    expect(consultas()).toContain(`gestion-accion/ejecutor/resumen/10?vigencia_id=1&tipo_evaluacion_id=${tipoEvaluacionId}`);
+    // No usa la convención ${rutaBase}/resumen (daría ejecutor/10/resumen → 404 en el MID).
+    expect(consultas().every((e) => !e.startsWith("gestion-accion/ejecutor/10/resumen"))).toBe(true);
+  });
+
+  it("el ejecutor tiene los mismos botones de fila que el auditado", async () => {
+    await crear(environment.ROL.EJECUTOR);
+
+    const etiquetas = component.dataSource.data.map((f) => f.boton.etiqueta);
+    expect(etiquetas).toEqual(["Registrar Avances", "Ver Acción", "Ver Calificación"]);
+  });
+
   it("asigna a cada fila el botón que le corresponde", async () => {
     await crear(environment.ROL.JEFE_DEPENDENCIA);
 
@@ -102,12 +122,12 @@ describe("VistaAuditadoAccionesComponent", () => {
 
   it("seleccionarGrupo envía el grupo y no recarga el resumen", async () => {
     await crear(environment.ROL.JEFE_DEPENDENCIA);
-    const resumenesAntes = consultas().filter((e) => e.includes("/resumen?")).length;
+    const resumenesAntes = consultas().filter((e) => esResumen(e)).length;
 
     component.seleccionarGrupo("EN_RIESGO");
 
     expect(consultasDeTabla().at(-1)).toContain("grupo=EN_RIESGO");
-    expect(consultas().filter((e) => e.includes("/resumen?")).length).toBe(resumenesAntes);
+    expect(consultas().filter((e) => esResumen(e)).length).toBe(resumenesAntes);
   });
 
   it("limpiarFiltros conserva la vigencia y el tipo de evaluación", async () => {
