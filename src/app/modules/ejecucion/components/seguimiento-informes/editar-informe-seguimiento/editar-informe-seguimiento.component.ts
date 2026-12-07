@@ -274,6 +274,11 @@ export class EditarInformeSeguimientoComponent implements OnInit, AfterViewInit 
     );
   }
 
+  // Guarda los aspectos evaluados sin avanzar de paso, como en Aspectos Evaluados de auditorías
+  guardarAspectosEvaluadosSinAvanzar(): void {
+    this.confirmarGuardado(() => this.aspectosEvaluadosComp.guardarAspectos());
+  }
+
   async guardarAspectosEvaluados(): Promise<void> {
     this.confirmarGuardado(async () => {
       const ok = await this.aspectosEvaluadosComp.guardarAspectos();

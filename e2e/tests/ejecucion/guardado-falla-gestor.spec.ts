@@ -39,7 +39,7 @@ test('si la imagen de un tema nuevo no se puede subir al gestor, el guardado lo 
     await expect.poll(() => informe.alerta.evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
     await testInfo.attach('modal de guardado con fallos', { body: await page.screenshot(), contentType: 'image/png' });
     expect(texto).toContain('No se guardó todo');
-    expect(texto).toContain(`Tema "${nombre}": no se pudo guardar la imagen de la descripción en el gestor documental`);
+    expect(texto).toContain(`Desarrollo de la auditoría "${nombre}": no se pudo guardar la imagen de la descripción en el gestor documental`);
     expect(texto).not.toContain('Guardado exitoso');
     expect(intentos, 'el MF intentó subir la imagen una vez').toHaveLength(1);
     expect(postsTema, 'el tema no se crea sin su imagen').toEqual([]);

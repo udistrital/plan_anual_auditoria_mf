@@ -55,7 +55,7 @@ describe('AspectosEvaluadosComponent - descripción del subtema desde el gestor 
 
   it('marca sólo el subtema cuya descripción falló y avisa al usuario', () => {
     expect(subtemas().controls.map((s) => component.descripcionSubtemaNoDisponible(s))).toEqual([false, true, false, false]);
-    expect(alertService.showAlert).toHaveBeenCalledWith('Descripción no disponible', expect.stringContaining('1 subtema(s)'));
+    expect(alertService.showAlert).toHaveBeenCalledWith('Descripción no disponible', expect.stringContaining('1 eje(s) temático(s)'));
   });
 
   it('al guardar conserva el enlace del subtema no cargado y reutiliza el del subtema sin cambios', async () => {

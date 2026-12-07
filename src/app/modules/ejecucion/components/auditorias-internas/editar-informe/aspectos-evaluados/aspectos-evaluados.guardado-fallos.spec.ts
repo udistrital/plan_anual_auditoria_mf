@@ -54,7 +54,7 @@ describe('AspectosEvaluadosComponent - guardado sin éxito falso', () => {
     expect(alertService.showErrorListAlert).toHaveBeenCalledWith(
       'No se guardó todo',
       expect.any(String),
-      [expect.stringMatching(/Tema "Tema con imagen": no se pudo guardar la imagen .* gestor documental/)],
+      [expect.stringMatching(/Desarrollo de la auditoría "Tema con imagen": no se pudo guardar la imagen .* gestor documental/)],
     );
     expect(alertService.showAlert).not.toHaveBeenCalledWith('Guardado exitoso', expect.anything());
     expect(datosActualizados).not.toHaveBeenCalled();
@@ -73,7 +73,7 @@ describe('AspectosEvaluadosComponent - guardado sin éxito falso', () => {
     expect(ok).toBe(false);
     expect(planService.post).toHaveBeenCalledWith('tema', expect.objectContaining({ titulo: 'Tema que se guarda' }));
     const [, , detalles] = alertService.showErrorListAlert.mock.calls[0];
-    expect(detalles).toEqual([expect.stringMatching(/Tema "Tema que falla": no se pudo crear en la base de datos/)]);
+    expect(detalles).toEqual([expect.stringMatching(/Desarrollo de la auditoría "Tema que falla": no se pudo crear en la base de datos/)]);
   });
 
   it('si un tema existente no puede subir su nueva imagen, no se actualiza y conserva su versión anterior', async () => {
@@ -87,7 +87,7 @@ describe('AspectosEvaluadosComponent - guardado sin éxito falso', () => {
     expect(ok).toBe(false);
     expect(planService.put).not.toHaveBeenCalledWith('tema/t1', expect.anything());
     const [, , detalles] = alertService.showErrorListAlert.mock.calls[0];
-    expect(detalles[0]).toMatch(/conserva su versión anterior/);
+    expect(detalles[0]).toMatch(/conserva su versión anterior/i);
   });
 
   it('si todo se guarda, muestra "Guardado exitoso" y avisa al padre', async () => {
