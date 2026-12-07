@@ -17,6 +17,8 @@ test('el modal de asignación no repite auditores y admite un solo líder', { ta
   await test.step('el modal trae los datos de la auditoría y el tipo no es editable', async () => {
     await expect(modal.nombre).not.toHaveValue('');
     await expect(modal.tipoEvaluacion).not.toBeEditable();
+    // El nombre complementario nunca trae la guía «Sin Subtítulo (#N)» como valor (#974)
+    await expect(modal.complementario).not.toHaveValue(/sin subt[ií]tulo \(#\d+\)/i);
   });
 
   let elegido = '';
