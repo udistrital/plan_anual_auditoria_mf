@@ -204,7 +204,7 @@ export class TablaAuditoriasEspecialesComponent {
     // Luego se genera la nueva auditoría concreta
     await firstValueFrom(
       this.planAuditoriaMid.post(
-        `auditoria-padre/${auditoriaPadre._id}/generar-auditoria`, generarAuditoriasDto
+        `auditoria-padre/auditorias/${auditoriaPadre._id}`, generarAuditoriasDto
       ).pipe(
         catchError((error) => throwError(() =>
           new Error("Error al generar la auditoría concreta.", error)
@@ -333,7 +333,7 @@ export class TablaAuditoriasEspecialesComponent {
   
     this.planAuditoriaMid
       .post(
-        `auditoria-padre/${auditoriaPadre._id}/generar-auditoria`,
+        `auditoria-padre/auditorias/${auditoriaPadre._id}`,
         generarAuditoriasDto, 
       )
       .subscribe({
