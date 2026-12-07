@@ -1,6 +1,6 @@
 import { Component, Inject, OnInit } from "@angular/core";
 import { MAT_DIALOG_DATA, MatDialogRef } from "@angular/material/dialog";
-import { forkJoin, of } from "rxjs";
+import { forkJoin, from, of } from "rxjs";
 import { catchError } from "rxjs/operators";
 import { PlanAnualAuditoriaService } from "src/app/core/services/plan-anual-auditoria.service";
 import { PlanAnualAuditoriaMid } from "src/app/core/services/plan-anual-auditoria-mid.service";
@@ -10,6 +10,10 @@ import { AutenticacionMidService } from "src/app/core/services/autenticacion-mid
 import { FormControl } from "@angular/forms";
 import { Auditor } from "src/app/shared/data/models/auditoria-auditor";
 import { formatearFechaCalendario } from "../../../../../../shared/utils/fecha-calendario.util";
+import {
+  AuditorDeAuditoria,
+  AuditoresPlanMejoramientoService,
+} from "src/app/shared/services/auditores-plan-mejoramiento.service";
 
 export interface DatosModalAsignacionAuditores {
   auditoria: any;
@@ -53,6 +57,15 @@ export class ModalAsignacionAuditoresComponent implements OnInit {
   /** Auditores marcados para eliminar al guardar */
   private readonly auditoresAEliminar: string[] = [];
 
+  /** #978: el plan no tenía auditores y se propusieron los de la auditoría (se guardan al confirmar). */
+  precargadosDesdeAuditoria = false;
+
+  /** Auditores de la auditoría que no se precargaron porque ya no tienen un rol de auditor vigente. */
+  omitidosEnPrecarga: string[] = [];
+
+  /** Auditores líderes de la auditoría: al heredarse al plan conservan esa marca. */
+  private readonly lideresAuditoria = new Set<string>();
+
   cargando: boolean = false;
 
   constructor(
@@ -62,7 +75,8 @@ export class ModalAsignacionAuditoresComponent implements OnInit {
     private readonly planAuditoriaMid: PlanAnualAuditoriaMid,
     private readonly alertService: AlertService,
     private readonly autenticacionMidService: AutenticacionMidService,
-    private readonly notificacionesPlan: NotificacionesPlanMejoramientoService
+    private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
+    private readonly auditoresPlanService: AuditoresPlanMejoramientoService
   ) {}
 
   ngOnInit(): void {
@@ -125,10 +139,22 @@ export class ModalAsignacionAuditoresComponent implements OnInit {
         })
       );
 
-    forkJoin({ plan: plan$, disponibles: disponibles$ }).subscribe({
-      next: ({ plan, disponibles }) => {
+    const auditoriaId = this.data.auditoria?._id;
+    const deAuditoria$ = auditoriaId
+      ? from(this.auditoresPlanService.auditoresDeLaAuditoria(auditoriaId)).pipe(
+          catchError((err) => {
+            console.error("Error al cargar auditores de la auditoría:", err);
+            return of([] as AuditorDeAuditoria[]);
+          })
+        )
+      : of([] as AuditorDeAuditoria[]);
+
+    forkJoin({ plan: plan$, disponibles: disponibles$, deAuditoria: deAuditoria$ }).subscribe({
+      next: ({ plan, disponibles, deAuditoria }) => {
         this.procesarAuditoresDisponibles(disponibles);
         this.procesarAuditoresPlan(plan);
+        // Sin respuesta del plan no se sabe si ya tiene auditores: no se precarga para no proponer duplicados
+        if (plan) this.precargarAuditoresAuditoria(deAuditoria);
         // Filtra disponibles quitando los ya asignados al plan
         this.auditoresDisponibles = this.auditoresDisponibles.filter(
           (a) => !this.auditoresPlan.some((ap) => ap.id === a.id)
@@ -152,6 +178,33 @@ export class ModalAsignacionAuditoresComponent implements OnInit {
       id: r.auditorId,
       nombre: r.nombre,
     }));
+  }
+
+  /**
+   * #978: si el plan aún no tiene auditores, propone por defecto los de la auditoría. Solo se
+   * proponen los que siguen con rol de auditor vigente; los demás se informan. Quedan guardados
+   * cuando el usuario confirma, y se pueden quitar o cambiar antes (reasignación).
+   */
+  private precargarAuditoresAuditoria(deAuditoria: AuditorDeAuditoria[]): void {
+    if (this.registrosAuditoresPlan.length > 0 || deAuditoria.length === 0) return;
+
+    const vigentes = new Map(this.auditoresDisponibles.map((a) => [a.id, a]));
+    const precargados: { id: string; nombre: string }[] = [];
+    this.omitidosEnPrecarga = [];
+
+    for (const auditor of deAuditoria) {
+      const id = String(auditor.auditor_id);
+      const disponible = vigentes.get(id);
+      if (!disponible) {
+        this.omitidosEnPrecarga.push(auditor.auditor_nombre ?? `Auditor ${id}`);
+        continue;
+      }
+      if (auditor.auditor_lider) this.lideresAuditoria.add(id);
+      precargados.push({ ...disponible });
+    }
+
+    this.auditoresPlan = precargados;
+    this.precargadosDesdeAuditoria = precargados.length > 0;
   }
 
   private procesarAuditoresDisponibles(res: any): void {
@@ -260,7 +313,7 @@ export class ModalAsignacionAuditoresComponent implements OnInit {
           auditor_id: Number(a.id),
           asignado: true,
           asignado_por_id: this.data.usuarioId,
-          auditor_lider: false,
+          auditor_lider: this.lideresAuditoria.has(a.id),
           activo: true,
         })
         .pipe(catchError(() => of(null)))

@@ -15,3 +15,4 @@ Contexto: `formulacion-planes`, la bandeja que cambia según el rol: «Registro 
 | Bandeja del auditor: indicadores, chips y solo las auditorías asignadas (`alcance=asignadas`) | auditor | `@lectura` | `tests/plan-mejoramiento/formulacion-auditor-bandeja.spec.ts` |
 | Opciones del menú de cada plan según su estado para la Jefatura OCI | jefe-oci | `@lectura @simulado` | `tests/plan-mejoramiento/formulacion-acciones-por-estado-jefe-oci.spec.ts` |
 | El auditor experto ve todas las auditorías (`alcance=todas`) y abre «Asignar Auditor(es)» sin guardar | auditor-experto | `@lectura` | `tests/plan-mejoramiento/formulacion-asignar-auditores-modal.spec.ts` |
+| Plan sin auditores (simulado): «Asignar Auditor(es)» propone los de la auditoría y deja reasignar sin guardar (#978) | jefe-oci | `@lectura @simulado` | `tests/plan-mejoramiento/formulacion-asignar-auditores-herencia.spec.ts` |

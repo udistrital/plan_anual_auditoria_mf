@@ -24,6 +24,7 @@ import { DescargaService } from "src/app/shared/services/descarga.service";
 import { NotificacionesService, DestinatariosEmail, VariablesSolicitud } from "src/app/shared/services/notificaciones.service";
 import { NotificacionRegistroCrudService } from "src/app/core/services/notificacion-registro-crud.service";
 import { NotificacionesPlanMejoramientoService } from "src/app/shared/services/notificaciones-plan-mejoramiento.service";
+import { AuditoresPlanMejoramientoService } from "src/app/shared/services/auditores-plan-mejoramiento.service";
 import { PLANTILLA_SOLICITUD_NOMBRE } from "src/app/core/services/notificaciones-mid.service";
 import { TercerosService } from "src/app/shared/services/terceros.service";
 import { TercerosCrudService } from "src/app/core/services/terceros-crud.service";
@@ -119,6 +120,7 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
     private readonly tercerosService: TercerosService,
     private readonly tercerosCrudService: TercerosCrudService,
     private readonly firmaDocumentoService: FirmaDocumentoService,
+    private readonly auditoresPlan: AuditoresPlanMejoramientoService,
   ) { }
 
   ngOnInit(): void {
@@ -575,6 +577,9 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
         })
       );
 
+      // #978: el plan arranca con los mismos auditores de la auditoría (se pueden reasignar después)
+      await this.heredarAuditoresAlPlan(planId);
+
       // NOT-001: aviso a auditores y dependencias de que el plan quedó habilitado (inactivo con NOTIFICACIONES_HABILITADAS en false)
       void this.notificacionesPlan.notificar({
         evento: 'aprobacion_informe_final',
@@ -588,6 +593,15 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
       // No bloquea el flujo de aprobación del informe, pero se le avisa a la persona (el plan se completa al abrirlo)
       console.warn('[Plan de mejoramiento] No se pudo preparar el plan al aprobar el informe final:', error);
       return false;
+    }
+  }
+
+  /** Si falla no bloquea la aprobación: los auditores se pueden asignar luego desde «Asignar Auditor(es)», que los precarga. */
+  private async heredarAuditoresAlPlan(planId: string): Promise<void> {
+    try {
+      await this.auditoresPlan.heredarAuditoresAuditoria(planId, this.auditoriaId, this.usuarioId);
+    } catch (error) {
+      console.warn('[Plan de mejoramiento] No se pudieron heredar los auditores de la auditoría al plan:', error);
     }
   }
 

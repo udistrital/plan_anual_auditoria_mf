@@ -89,6 +89,26 @@
           <b>Auditor(es) Responsables Plan<span class="text-danger">*</span></b>
         </div>
 
+        <!-- #978: sin auditores en el plan se proponen por defecto los de la auditoría -->
+        @if (precargadosDesdeAuditoria) {
+          <div class="aviso-precarga d-flex align-items-start mb-2" role="status">
+            <mat-icon class="aviso-precarga-icono">info</mat-icon>
+            <span>
+              Se proponen por defecto los auditores asignados a la auditoría. Puede quitarlos o agregar otros
+              antes de guardar; quedan asignados al plan cuando confirme con <b>Sí, guardar y cerrar</b>.
+            </span>
+          </div>
+        }
+        @if (omitidosEnPrecarga.length) {
+          <div class="aviso-precarga aviso-precarga-alerta d-flex align-items-start mb-2" role="status">
+            <mat-icon class="aviso-precarga-icono">warning_amber</mat-icon>
+            <span>
+              No se propusieron porque ya no tienen un rol de auditor vigente:
+              {{ omitidosEnPrecarga.join(", ") }}.
+            </span>
+          </div>
+        }
+
         <!-- Lista de auditores del plan ya agregados -->
         <div class="auditores-lista">
           @for (auditor of auditoresPlan; track auditor; let i = $index) {
