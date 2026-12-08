@@ -85,7 +85,7 @@ export class ActaComiteDialog extends BasePage {
     super(page);
     this.dialogo = page.getByRole('dialog').filter({ hasText: 'Adjuntar Acta de CCCI' });
     this.archivo = this.dialogo.locator('input[type=file]');
-    this.botonAprobar = this.dialogo.getByRole('button', { name: 'Si, aprobar' });
+    this.botonAprobar = this.dialogo.getByRole('button', { name: /S[ií], aprobar/ });
     this.botonCerrar = this.dialogo.getByRole('button', { name: 'No, cerrar' });
   }
 
