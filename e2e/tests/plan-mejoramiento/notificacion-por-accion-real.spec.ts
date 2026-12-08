@@ -18,6 +18,9 @@ test(
     test.setTimeout(10 * 60_000);
     const { plan, api, asignadoPor, paginaAuditor } = await sembrarEscenario({ page, request, comoRol, limpieza });
     const [accion] = await sembrarAcciones(api, plan, asignadoPor);
+    limpieza.registrar(`borrar las calificaciones de la acción ${accion._id}`, async () => {
+      for (const c of await api.listar(`calificacion-accion?query=accion_mejora_id:${accion._id},activo:true&limit=0`)) await api.borrar('calificacion-accion', c._id);
+    });
     const enviados = vigilarCorreos(paginaAuditor);
 
     const registro = new RegistroAvancesPage(paginaAuditor);

@@ -21,8 +21,25 @@ export class VistaAuditadoAccionesComponent extends VistaGestionBase implements 
     await super.ngOnInit();
   }
 
+  /**
+   * Ruta del MID. El Ejecutor usa `gestion-accion/ejecutor/:usuarioId`, que
+   * resuelve las acciones de los planes que tiene asignados (ejecutor_plan);
+   * el auditado usa la ruta por persona y cargo (sus dependencias).
+   */
   protected get rutaBase(): string {
+    if (this.rol === environment.ROL.EJECUTOR) {
+      return `gestion-accion/ejecutor/${this.personaId}`;
+    }
     return `gestion-accion/auditado/${this.personaId}/${this.cargoId}`;
+  }
+
+  /**
+   * El MID expone el resumen del Ejecutor como `ejecutor/resumen/:usuarioId`
+   */
+  protected override get rutaResumen(): string {
+    return this.rol === environment.ROL.EJECUTOR
+      ? `gestion-accion/ejecutor/resumen/${this.personaId}`
+      : super.rutaResumen;
   }
 
   botonDe(fila: AccionGestion): BotonFila {

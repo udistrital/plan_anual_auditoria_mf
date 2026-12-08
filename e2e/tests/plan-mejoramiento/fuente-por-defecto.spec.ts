@@ -17,14 +17,16 @@ test(
     const interna = catalogo.find((f) => /auditor[ií]a interna/i.test(f.Nombre));
     expect(interna, 'el catálogo de fuentes debe incluir «Auditoría Interna»').toBeTruthy();
 
-    await test.step('el select de fuente queda en «Auditoría Interna»', async () => {
-      await expect(plan.selectFuente).toContainText('Auditoría Interna');
-      await testInfo.attach('fuente por defecto', { body: await page.screenshot(), contentType: 'image/png' });
-    });
-
-    await test.step('la aplicación guarda esa fuente con un único PUT al plan (bloqueado por @lectura)', async () => {
+    await test.step('la aplicación intenta guardar «Auditoría Interna» con un único PUT al plan (bloqueado por @lectura)', async () => {
       const cuerpo = JSON.parse((await putFuente).postData() ?? '{}');
       expect(cuerpo).toEqual({ fuente: interna!.Id });
+    });
+
+    await test.step('como el PUT no se guardó, la pantalla avisa y no deja elegida una fuente sin registrar', async () => {
+      // Comportamiento de registrar-plan.component.ts (aplicarFuentePorDefecto): ante el error vacía el select.
+      await expect(page.getByText('No se pudo guardar la fuente del plan de mejoramiento.')).toBeVisible();
+      await expect(plan.selectFuente).not.toContainText('Auditoría Interna');
+      await testInfo.attach('fuente por defecto sin guardar', { body: await page.screenshot(), contentType: 'image/png' });
     });
 
     expect(escriturasBloqueadas).toHaveLength(1);

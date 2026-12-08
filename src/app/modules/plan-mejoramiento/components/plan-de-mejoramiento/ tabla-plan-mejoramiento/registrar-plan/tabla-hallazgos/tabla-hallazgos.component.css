@@ -285,3 +285,24 @@ table.tabla-edicion td.mat-column-numero {
 :host ::ng-deep .mat-mdc-table-sticky {
   z-index: 0 !important;
 }
+
+/* Fila del hallazgo: el número no se parte y el texto largo se acomoda en su propia columna */
+.grupo-hallazgo {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.grupo-hallazgo .icono-grupo {
+  flex-shrink: 0;
+}
+
+.grupo-indice {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  margin-right: 0.5rem;
+}
+
+.grupo-texto {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

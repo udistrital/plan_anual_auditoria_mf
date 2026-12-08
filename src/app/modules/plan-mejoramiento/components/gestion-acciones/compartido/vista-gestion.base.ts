@@ -69,8 +69,17 @@ export abstract class VistaGestionBase implements OnInit, OnDestroy {
 
   // ── Configuración de cada vista ───────────────────────────
   abstract readonly textos: TextosVistaGestion;
-  /** Ruta del MID sin parámetros; la del resumen agrega /resumen. */
+  /** Ruta del MID sin parámetros; la de la tabla. */
   protected abstract get rutaBase(): string;
+
+  /**
+   * Ruta del resumen (indicadores). Por defecto `${rutaBase}/resumen`;
+   * las vistas la sobrescriben cuando el MID no sigue esa convención.
+   */
+  protected get rutaResumen(): string {
+    return `${this.rutaBase}/resumen`;
+  }
+
   abstract botonDe(fila: AccionGestion): BotonFila;
 
   readonly indicadores = indicadoresGestion;
@@ -262,7 +271,7 @@ export abstract class VistaGestionBase implements OnInit, OnDestroy {
       tipo_evaluacion_id: String(tipoEvaluacion),
       ...this.paramsExtra(),
     });
-    this.consultaResumen$.next(`${this.rutaBase}/resumen?${params}`);
+    this.consultaResumen$.next(`${this.rutaResumen}?${params}`);
   }
 
   private cargarAcciones(): void {

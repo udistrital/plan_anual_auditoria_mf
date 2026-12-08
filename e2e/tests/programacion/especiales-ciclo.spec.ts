@@ -29,7 +29,7 @@ test('auditorías especiales: crear la auditoría padre, generar sus concretas h
     const id = padreId;
     limpieza.registrar(`borrar la auditoría especial de la prueba (${id}) y sus concretas`, () => api.borrarEspecial(id));
     expect((await resolverAlertas(page)).join(' ')).toContain('Auditoría especial creada exitosamente');
-    await expect(especiales.filaPadre('Sin Titulo')).toBeVisible({ timeout: 90_000 });
+    await expect(await especiales.mostrarFilaPadre('Sin Titulo')).toBeVisible({ timeout: 90_000 });
   });
 
   await test.step('al editarla con cantidad 1 se genera su auditoría concreta y se abre la asignación de auditores', async () => {

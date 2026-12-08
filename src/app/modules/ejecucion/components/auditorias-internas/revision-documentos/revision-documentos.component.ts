@@ -519,7 +519,7 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
     try {
       const res: any = await firstValueFrom(
         this.planAuditoriaMid.put(
-          `informe/auditoria/${this.auditoriaId}/numeracion-hallazgo`,
+          `informe/auditoria/numeracion-hallazgo/${this.auditoriaId}`,
           {},
         )
       );

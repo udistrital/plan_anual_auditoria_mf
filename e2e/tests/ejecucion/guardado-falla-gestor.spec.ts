@@ -32,12 +32,14 @@ test('si la imagen de un tema nuevo no se puede subir al gestor, el guardado lo 
 
   await test.step('al "Guardar y continuar", el modal dice qué tema no se guardó y por qué', async () => {
     await informe.guardarYContinuarAspectos();
+    // Tras confirmar, el aviso de confirmación sigue unos instantes en pantalla: se espera al modal de resultado
+    await expect.poll(() => informe.textoAlerta(), { timeout: 60_000 }).toContain('No se guardó todo');
     const texto = await informe.textoAlerta();
     // La captura espera a que el modal termine su animación de entrada
     await expect.poll(() => informe.alerta.evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
     await testInfo.attach('modal de guardado con fallos', { body: await page.screenshot(), contentType: 'image/png' });
     expect(texto).toContain('No se guardó todo');
-    expect(texto).toContain(`Tema "${nombre}": no se pudo guardar la imagen de la descripción en el gestor documental`);
+    expect(texto).toContain(`Desarrollo de la auditoría "${nombre}": no se pudo guardar la imagen de la descripción en el gestor documental`);
     expect(texto).not.toContain('Guardado exitoso');
     expect(intentos, 'el MF intentó subir la imagen una vez').toHaveLength(1);
     expect(postsTema, 'el tema no se crea sin su imagen').toEqual([]);
