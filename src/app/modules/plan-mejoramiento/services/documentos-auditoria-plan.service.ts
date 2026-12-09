@@ -110,7 +110,7 @@ export class DocumentosAuditoriaPlanService {
     const personaIdAuditado = await this.userService.getPersonaId();
     const documentosVisiblesAuditado: any[] = await lastValueFrom(
       this.planAuditoriaMid
-        .get(`auditado/${personaIdAuditado}/documento?auditoria_id=${auditoriaId}&cargo_id=${cargoId}`)
+        .get(`auditado/documento/${personaIdAuditado}?auditoria_id=${auditoriaId}&cargo_id=${cargoId}`)
         .pipe(
           catchError((error) => {
             console.error("Error consultando documentos visibles para auditado:", error);
