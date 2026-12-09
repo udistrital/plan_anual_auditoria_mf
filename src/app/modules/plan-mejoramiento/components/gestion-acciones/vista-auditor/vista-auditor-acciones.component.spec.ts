@@ -31,7 +31,7 @@ const acciones = [
 let accionesRespuesta: any[] = acciones;
 
 const midGet = jest.fn((endpoint: string) => {
-  if (endpoint.includes("/resumen?")) return of({ Data: null });
+  if (/\/resumen(\/\d+)?\?/.test(endpoint)) return of({ Data: null });
   return of({ Data: accionesRespuesta, MetaData: { Count: accionesRespuesta.length } });
 });
 
@@ -80,7 +80,7 @@ describe("VistaAuditorAccionesComponent", () => {
     await crear(rol);
 
     expect(consultas().every((e) => e.includes("alcance=todas"))).toBe(true);
-    expect(consultas().every((e) => e.startsWith("gestion-accion/auditor/10"))).toBe(true);
+    expect(consultas().every((e) => e.startsWith("gestion-accion/auditor/10") || e.startsWith("gestion-accion/auditor/resumen/10"))).toBe(true);
   });
 
   it.each([environment.ROL.AUDITOR, environment.ROL.AUDITOR_ASISTENTE])("%s consulta con alcance=asignadas", async (rol) => {
@@ -117,6 +117,14 @@ describe("VistaAuditorAccionesComponent", () => {
 
     component.aplicarFiltros();
     expect(midPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("consulta el resumen con la acción antes del id de la persona (WSO2)", async () => {
+    await crear(environment.ROL.AUDITOR);
+
+    const endpoints = midGet.mock.calls.map(([e]) => e as string);
+    expect(endpoints.some((e) => e.startsWith("gestion-accion/auditor/resumen/10?"))).toBe(true);
+    expect(endpoints.every((e) => !e.includes("/10/resumen"))).toBe(true);
   });
 
   it("sin resumen las tarjetas quedan en cero", async () => {
