@@ -16,6 +16,7 @@ import { DocumentosAuditoriaPlanService } from "../../../services/documentos-aud
 
 const ESTADO = environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO;
 const RUTA = 'plan-mejoramiento/formulacion/auditor/10';
+const RUTA_RESUMEN = 'plan-mejoramiento/formulacion/auditor/resumen/10';
 
 const fila = (no: string, estadoId: number, extra: object = {}) => ({
   auditoria_id: `a${no}`, no_auditoria: no, vigencia_nombre: '2025', titulo: `Auditoría ${no}`,
@@ -37,7 +38,7 @@ const auditorias = [
 const midGet = jest.fn((endpoint: string) => {
   const params = new URLSearchParams(endpoint.split('?')[1]);
   const visibles = auditorias.filter((a) => params.get('alcance') === 'todas' || a.asignada);
-  if (endpoint.includes('/resumen?')) {
+  if (endpoint.includes('/resumen/10?')) {
     return of({ Data: {
       total_auditorias: visibles.length, sin_formular: 0, en_formulacion: 0, en_revision: 1,
       con_observaciones: 1, aprobados: visibles.length - 2,
@@ -85,7 +86,7 @@ describe('VistaAuditorComponent', () => {
     beforeEach(() => crear(environment.ROL.JEFE));
 
     it('consulta resumen y tabla con todas las auditorías de la vigencia', () => {
-      expect(llamadas()).toContain(`${RUTA}/resumen?vigencia_id=1&tipo_evaluacion_id=${environment.TIPO_EVALUACION.AUDITORIA_INTERNA_ID}&alcance=todas`);
+      expect(llamadas()).toContain(`${RUTA_RESUMEN}?vigencia_id=1&tipo_evaluacion_id=${environment.TIPO_EVALUACION.AUDITORIA_INTERNA_ID}&alcance=todas`);
       expect(llamadas().some((e) => e.startsWith(`${RUTA}?`) && e.includes('limit=10&offset=0') && e.includes('alcance=todas'))).toBe(true);
       expect(component.dataSource.data.map((f) => f.auditoria_id)).toEqual(['a1', 'a2', 'a3']);
       expect(component.resumen?.total_auditorias).toBe(3);
@@ -99,7 +100,7 @@ describe('VistaAuditorComponent', () => {
 
       expect(component.pageIndex).toBe(0);
       expect(llamadas()).toEqual([
-        expect.stringContaining(`${RUTA}/resumen?vigencia_id=2`),
+        expect.stringContaining(`${RUTA_RESUMEN}?vigencia_id=2`),
         expect.stringMatching(new RegExp(`^${RUTA}\\?vigencia_id=2.*offset=0`)),
       ]);
     });
@@ -108,7 +109,7 @@ describe('VistaAuditorComponent', () => {
       midGet.mockClear();
       component.seleccionarGrupo('CON_OBSERVACIONES');
 
-      expect(llamadas().some((e) => e.includes('/resumen?'))).toBe(false);
+      expect(llamadas().some((e) => e.includes('/resumen/10?'))).toBe(false);
       expect(component.dataSource.data.map((f) => f.estado_plan_id)).toEqual([ESTADO.RECHAZADO_PLAN_MEJORAMIENTO]);
     });
 
@@ -152,7 +153,7 @@ describe('VistaAuditorComponent', () => {
           role: environment.ROL.JEFE,
         },
       }));
-      expect(llamadas().some((e) => e.includes('/resumen?'))).toBe(true);
+      expect(llamadas().some((e) => e.includes('/resumen/10?'))).toBe(true);
     });
 
     it('abre el flujo metodológico en un modal', () => {
@@ -203,7 +204,7 @@ describe('VistaAuditorComponent', () => {
     });
     await crear(environment.ROL.JEFE, getControlado);
 
-    const primera = [...respuestas.keys()].find((e) => !e.includes('/resumen?'))!;
+    const primera = [...respuestas.keys()].find((e) => !e.includes('/resumen/10?'))!;
     component.seleccionarGrupo('APROBADOS');
     const segunda = [...respuestas.keys()].find((e) => e.includes('estado_ids'))!;
 
