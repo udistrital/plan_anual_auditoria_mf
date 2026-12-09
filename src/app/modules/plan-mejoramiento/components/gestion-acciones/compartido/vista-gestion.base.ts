@@ -175,7 +175,7 @@ export abstract class VistaGestionBase implements OnInit, OnDestroy {
 
     planes.forEach((id) => this.planesNumerados.add(id));
     forkJoin(planes.map((id) =>
-      this.planAuditoriaMid.post(`plan-mejoramiento/${id}/numerar-acciones`, {}).pipe(
+      this.planAuditoriaMid.post(`plan-mejoramiento/numeracion-acciones/${id}`, {}).pipe(
         map((res: any) => (res?.acciones ?? []) as { accionId: string; no_accion: string }[]),
         catchError(() => of([])),
       ),

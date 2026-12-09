@@ -110,7 +110,7 @@ describe("VistaAuditorAccionesComponent", () => {
     ];
     await crear(environment.ROL.AUDITOR);
 
-    expect(midPost.mock.calls.map(([e]) => e)).toEqual(["plan-mejoramiento/p2/numerar-acciones"]);
+    expect(midPost.mock.calls.map(([e]) => e)).toEqual(["plan-mejoramiento/numeracion-acciones/p2"]);
     expect(component.dataSource.data.map((f) => f.no_accion)).toEqual([
       "2025-1", "2025-2", "2025-3", "2025-1-111-1", "2025-1-111-2",
     ]);
