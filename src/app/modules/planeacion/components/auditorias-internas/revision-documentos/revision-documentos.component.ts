@@ -1153,7 +1153,7 @@ export class RevisionDocumentosComponent implements OnInit {
         break;
     }
 
-    this.planAuditoriaMid.get(`auditado/${personaId}/documento?auditoria_id=${this.auditoriaId}&cargo_id=${cargoId}`)
+    this.planAuditoriaMid.get(`auditado/documento/${personaId}?auditoria_id=${this.auditoriaId}&cargo_id=${cargoId}`)
       .subscribe(async (res) => {
         await this.cargarDependenciasPorAuditoria();
         const dependenciasAuditado = await this.obtenerDependenciasIdAuditado();

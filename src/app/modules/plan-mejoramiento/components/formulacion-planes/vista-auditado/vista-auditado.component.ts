@@ -60,12 +60,12 @@ export class VistaAuditadoComponent
     return `plan-mejoramiento/formulacion/auditado/${this.personaId}/${this.cargoId}`;
   }
    
-  /**El MID expone el resumen del Ejecutor como `ejecutor/resumen/:usuarioId` **/
+  /** El MID expone el resumen como `ejecutor/resumen/:usuarioId` y `auditado/resumen/:persona_id/:cargo_id`. */
 
   protected override get rutaResumen(): string {
     return this.rol === environment.ROL.EJECUTOR
       ? `plan-mejoramiento/formulacion/ejecutor/resumen/${this.personaId}`
-      : super.rutaResumen;
+      : `plan-mejoramiento/formulacion/auditado/resumen/${this.personaId}/${this.cargoId}`;
   }
 
   protected estadosDeGrupo(grupo: GrupoEstadoPlan): number[] {
