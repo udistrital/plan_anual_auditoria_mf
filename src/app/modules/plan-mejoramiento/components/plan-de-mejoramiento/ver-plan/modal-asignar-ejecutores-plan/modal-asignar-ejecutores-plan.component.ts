@@ -165,7 +165,7 @@ export class ModalAsignarEjecutoresPlanComponent implements OnInit {
    */
   private ejecutoresAsignadosAlPlan$(dependenciaId: number) {
     return this.planService
-      .planilla(`ejecutor-dependencia/dependencia/${dependenciaId}/planes`)
+      .planilla(`ejecutor-dependencia/dependencia/planes/${dependenciaId}`)
       .pipe(
         map((resp: any) => {
           const planes = (resp?.Data ?? []) as any[];

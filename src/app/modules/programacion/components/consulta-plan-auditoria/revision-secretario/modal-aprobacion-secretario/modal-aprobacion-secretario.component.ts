@@ -133,7 +133,7 @@ export class ModalAprobacionSecretarioComponent {
       fase_id: environment.AUDITORIA_FASE.PROGRAMACION,
     };
 
-    this.planAuditoriaMidService.post(`plan-auditoria/${this.infoModal.planAuditoriaId}/generar-auditorias`, generarAuditoriasDto)
+    this.planAuditoriaMidService.post(`plan-auditoria/auditorias/${this.infoModal.planAuditoriaId}`, generarAuditoriasDto)
       .subscribe({
         next: (response: any) => {
           if (response?.Success && response?.Status === 201) {

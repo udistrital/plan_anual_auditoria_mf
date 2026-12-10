@@ -7,7 +7,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { BasePage } from '../core/base.page';
 
-export type FaseAuditoriasInternas = 'planeacion' | 'ejecucion';
+export type FaseAuditoriasInternas = 'planeacion' | 'ejecucion' | 'planeacion-seguimiento';
 
 export class AuditoriasInternasPage extends BasePage {
   readonly selectorVigencia: Locator;
@@ -18,13 +18,15 @@ export class AuditoriasInternasPage extends BasePage {
   constructor(page: Page, private readonly fase: FaseAuditoriasInternas) {
     super(page);
     this.selectorVigencia = page.getByRole('combobox', { name: 'Seleccione una vigencia:' });
-    this.tabla = page.locator('app-tabla-auditorias-internas table').first();
+    // El seguimiento de Planeación tiene su propia ruta y tabla, con las mismas filas y acciones
+    this.tabla = page.locator(fase === 'planeacion-seguimiento' ? 'app-tabla-seguimiento table' : 'app-tabla-auditorias-internas table').first();
     this.filas = this.tabla.locator('tbody tr, tr[mat-row]');
     this.menuAcciones = page.getByRole('menu');
   }
 
   async abrir() {
-    await this.abrirRuta(`/gestion-auditoria/${this.fase}/auditorias-internas`, this.selectorVigencia);
+    const ruta = this.fase === 'planeacion-seguimiento' ? 'planeacion/seguimiento' : `${this.fase}/auditorias-internas`;
+    await this.abrirRuta(`/gestion-auditoria/${ruta}`, this.selectorVigencia);
   }
 
   async elegirVigencia(vigencia: string) {
@@ -166,6 +168,76 @@ export class InformeAuditoriaPage extends BasePage {
       subtemas: await tema.getByLabel('Nombre del eje temático').count(),
       hallazgos: await tema.getByLabel('Hallazgo', { exact: true }).count(),
     };
+  }
+
+  // ── Edición del informe (pasos 1-3) ───────────────────────────────────────────────────────────
+
+  /** Campo del formulario dinámico por su etiqueta (no tiene formcontrolname en el DOM). */
+  campoPorEtiqueta(etiqueta: string): Locator {
+    return this.page.locator('mat-form-field').filter({ hasText: etiqueta }).locator('input, textarea').first();
+  }
+
+  /** «Guardar y continuar» del paso visible. Por CSS: tras alertas el root queda con aria-hidden. */
+  get botonGuardarYContinuar(): Locator {
+    return this.page.locator('button', { hasText: 'Guardar y continuar' }).filter({ visible: true }).first();
+  }
+
+  /** Paso 1: fecha de emisión preliminar (dd/MM/yyyy válida en ambos formatos) y, opcional, la muestra. */
+  async llenarInformacion(d: { fechaEmision: string; muestra?: string }) {
+    const fecha = this.campoPorEtiqueta('Fecha de Emisión Preliminar');
+    await fecha.fill(d.fechaEmision);
+    await fecha.press('Tab');
+    if (d.muestra) await this.campoPorEtiqueta('Muestra').fill(d.muestra);
+  }
+
+  /** Paso 2: texto de los aspectos generales (editor enriquecido del paso visible). */
+  async llenarAspectosGenerales(texto: string) {
+    await this.page.locator('app-editor-enriquecido .ql-editor').filter({ visible: true }).first().fill(texto);
+  }
+
+  /**
+   * Paso 3: un desarrollo de la auditoría (tema) con su descripción, un eje temático (subtema) con descripción y un hallazgo
+   * (criterio, título y descripción). Los editores van en el orden del árbol: tema, subtema, hallazgo.
+   */
+  async llenarAspectosEvaluados(d: {
+    tema: string;
+    descripcionTema: string;
+    subtema: string;
+    descripcionSubtema: string;
+    criterio: string;
+    hallazgo: string;
+    descripcionHallazgo: string;
+  }) {
+    await this.aspectos.getByRole('button', { name: 'Agregar desarrollo de la auditoría' }).click();
+    const tema = this.temas.first();
+    await tema.getByLabel('Nombre del desarrollo de la auditoría').fill(d.tema);
+    await tema.getByRole('button', { name: /Agregar eje temático/ }).click();
+    await tema.getByLabel('Nombre del eje temático').first().fill(d.subtema);
+    await tema.getByRole('button', { name: /Agregar Hallazgo/ }).click();
+    await tema.getByLabel('Criterio').first().fill(d.criterio);
+    await tema.getByLabel('Hallazgo', { exact: true }).first().fill(d.hallazgo);
+    const editores = this.aspectos.locator('quill-editor .ql-editor');
+    await expect(editores).toHaveCount(3);
+    await editores.nth(0).fill(d.descripcionTema);
+    await editores.nth(1).fill(d.descripcionSubtema);
+    await editores.nth(2).fill(d.descripcionHallazgo);
+  }
+
+  /** Visor del documento generado por el MID (informe preliminar / final) con «Guardar documento». */
+  get visorDocumento(): Locator {
+    return this.page.locator('mat-dialog-container').filter({ hasText: 'Visualizador de documento' });
+  }
+
+  /**
+   * Genera el informe con el botón indicado («Ver informe preliminar» / «Ver informe final»), espera a que el visor lo muestre y lo
+   * guarda en el gestor documental (real). La alerta de resultado la atiende quien llama.
+   */
+  async generarYGuardarInforme(boton: RegExp) {
+    await this.page.locator('button', { hasText: boton }).filter({ visible: true }).first().click();
+    const visor = this.visorDocumento;
+    await expect(visor).toBeVisible({ timeout: 120_000 });
+    await expect.poll(async () => ((await visor.textContent()) ?? '').length, { timeout: 90_000 }).toBeGreaterThan(400);
+    await visor.locator('button', { hasText: /Guardar documento/ }).click();
   }
 
   async irAlResumen() {

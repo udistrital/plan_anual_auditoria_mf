@@ -101,7 +101,7 @@ export class DetallePlanesDependenciaComponent implements OnInit {
     this.cargando.set(true);
     this.planService
       .planilla(
-        `ejecutor-dependencia/dependencia/${this.data.dependencia_id}/planes`
+        `ejecutor-dependencia/dependencia/planes/${this.data.dependencia_id}`
       )
       .subscribe({
         next: (resp: any) => {

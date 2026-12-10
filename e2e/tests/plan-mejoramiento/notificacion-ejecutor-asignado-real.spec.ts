@@ -36,7 +36,7 @@ test(
         { dependencia_id: dependenciaId, ejecutores: [{ _id: EJECUTOR_DEPENDENCIA_ID, usuario_id: ejecutorId, usuario_nombre: ejecutorNombre, usuario_documento: null, usuario_correo: null, fecha_asignacion: new Date().toISOString() }] },
       ]);
     });
-    await page.route(/\/ejecutor-dependencia\/dependencia\/\d+\/planes/, (route) => (route.request().method() === 'GET' ? json(route, []) : route.fallback()));
+    await page.route(/\/ejecutor-dependencia\/dependencia\/planes\/\d+/, (route) => (route.request().method() === 'GET' ? json(route, []) : route.fallback()));
 
     let asignacion: any = null;
     await page.route(/\/ejecutor-plan(\?|$)/, async (route) => {
