@@ -11,6 +11,7 @@ import { FormControl } from "@angular/forms";
 import { Auditor } from "src/app/shared/data/models/auditoria-auditor";
 import { subtituloReal } from "src/app/shared/data/models/auditoria";
 import { formatearFechaCalendario } from "../../../../../../shared/utils/fecha-calendario.util";
+import type { AuditoriaFormulacionAuditor } from "src/app/shared/data/models/plan-mejoramiento/plan-mejoramiento.models";
 import {
   AuditorDeAuditoria,
   AuditoresPlanMejoramientoService,
@@ -20,6 +21,27 @@ export interface DatosModalAsignacionAuditores {
   auditoria: any;
   usuarioId: number;
   role: string;
+}
+
+/** Datos del modal a partir de una fila de la bandeja del auditor o de Asignar Planes. */
+export function datosModalAsignacion(
+  fila: AuditoriaFormulacionAuditor,
+  usuarioId: number,
+  role: string,
+): DatosModalAsignacionAuditores {
+  return {
+    auditoria: {
+      _id: fila.auditoria_id,
+      titulo: fila.titulo,
+      tipo_evaluacion_nombre: fila.tipo_evaluacion_nombre,
+      fecha_inicio: fila.fecha_inicio,
+      fecha_fin: fila.fecha_fin,
+      auditores: (fila.auditores_auditoria ?? []).map((auditor_nombre) => ({ auditor_nombre })),
+      planMejoramientoId: fila.plan_mejoramiento_id,
+    },
+    usuarioId,
+    role,
+  };
 }
 
 @Component({

@@ -7,18 +7,20 @@ import { RegistroAvancesComponent } from './components/gestion-acciones/registro
 import { FormulacionPlanesComponent } from './components/formulacion-planes/formulacion-planes.component';
 import { ConsultaEjecutoresComponent } from './components/ejecutor-dependencia/consulta-ejecutores/consulta-ejecutores.component';
 import { AsignarEjecutorComponent } from './components/ejecutor-dependencia/asignar-ejecutor/asignar-ejecutor.component';
+import { AsignarPlanesComponent } from './components/asignar-planes/asignar-planes.component';
 
 const routes: Routes = [
   {
-    // Las opciones del menú y los enlaces guardados siguen llegando a estas dos rutas
+    // Los enlaces guardados a la raíz del módulo siguen llegando a Formulación de Planes
     path: '',
     redirectTo: 'formulacion-planes',
     pathMatch: 'full',
   },
   {
+    // «Asignar Planes» del menú (#978): vista propia para asignar los auditores de cada plan.
+    // Los roles que no asignan auditores se redirigen a formulacion-planes (AsignarPlanesComponent).
     path: 'asignar-auditores',
-    redirectTo: 'formulacion-planes',
-    pathMatch: 'full',
+    component: AsignarPlanesComponent,
   },
   {
     path: 'registrar-plan/:id',

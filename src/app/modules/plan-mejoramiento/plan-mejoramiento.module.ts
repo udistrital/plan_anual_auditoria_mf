@@ -32,6 +32,7 @@ import { VistaAuditorAccionesComponent } from './components/gestion-acciones/vis
 import { ConsultaEjecutoresComponent } from './components/ejecutor-dependencia/consulta-ejecutores/consulta-ejecutores.component';
 import { AsignarEjecutorComponent } from './components/ejecutor-dependencia/asignar-ejecutor/asignar-ejecutor.component';
 import { DetallePlanesDependenciaComponent } from './components/ejecutor-dependencia/detalle-planes-dependencia/detalle-planes-dependencia.component';
+import { AsignarPlanesComponent } from './components/asignar-planes/asignar-planes.component';
 
 @NgModule({
   declarations: [
@@ -61,6 +62,7 @@ import { DetallePlanesDependenciaComponent } from './components/ejecutor-depende
     ConsultaEjecutoresComponent,
     AsignarEjecutorComponent,
     DetallePlanesDependenciaComponent,
+    AsignarPlanesComponent,
   ],
   imports: [
     CommonModule,
