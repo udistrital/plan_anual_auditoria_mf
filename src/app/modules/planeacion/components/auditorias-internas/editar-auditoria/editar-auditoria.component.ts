@@ -36,6 +36,9 @@ import { PLANTILLA_SOLICITUD_NOMBRE } from "src/app/core/services/notificaciones
 import { ParametrosUtilsService } from "src/app/shared/services/parametros.service";
 import { ModalEnviarAprobacionComponent } from "src/app/shared/elements/components/dialogs/modal-enviar-aprobacion/modal-enviar-aprobacion.component";
 import { nombreTercero } from "src/app/shared/utils/nombre-completo.util";
+/** Índice del paso Actividades dentro del stepper */
+const PASO_ACTIVIDADES = 1;
+
 @Component({
     selector: "app-editar-auditoria",
     templateUrl: "./editar-auditoria.component.html",
@@ -74,6 +77,8 @@ export class EditarAuditoriaComponent implements OnInit, AfterViewInit {
   paso1Guardado: boolean = false;
   paso3Guardado: boolean = false;
   soloLectura: boolean = false;
+  /** El Jefe OCI edita en su revisión sin devolver la auditoría al auditor ni enviarla a aprobación */
+  esJefeOCI: boolean = false;
   tipoDocumentoParametros = environment.TIPO_DOCUMENTO_PARAMETROS;
   auditoriaEstados = environment.AUDITORIA_ESTADO;
 
@@ -99,6 +104,8 @@ export class EditarAuditoriaComponent implements OnInit, AfterViewInit {
     this.cargarFormularios();
     this.manejarResponsiveStepper();
     this.soloLectura = this.route.snapshot.queryParamMap.get("modo") === "ver";
+    this.esJefeOCI = this.rolService.tieneRol(environment.ROL.JEFE)
+      && ![environment.ROL.AUDITOR_EXPERTO, environment.ROL.AUDITOR, environment.ROL.AUDITOR_ASISTENTE].some(rol => this.rolService.tieneRol(rol));
     this.auditoriaId = this.route.snapshot.paramMap.get("id")!;
     this.obtenerAuditoria(this.auditoriaId);
     this.userService.getPersonaId().then((usuarioId) => {
@@ -108,7 +115,7 @@ export class EditarAuditoriaComponent implements OnInit, AfterViewInit {
 
   ngAfterViewInit() {
     this.stepper.selectionChange.subscribe((event) => {
-      if (event.previouslySelectedIndex === 3 && event.selectedIndex !== 3) {
+      if (event.previouslySelectedIndex === PASO_ACTIVIDADES && event.selectedIndex !== PASO_ACTIVIDADES) {
         this.registroPlan.onStepLeave();
       }
     });
@@ -116,6 +123,17 @@ export class EditarAuditoriaComponent implements OnInit, AfterViewInit {
     establecerSelectsSecuenciales(this.formularioInformacionComponent, [
       "proceso",
     ]);
+  }
+
+  /** Solo avanza del paso Actividades si las actividades quedaron guardadas en el backend */
+  async continuarDesdeActividades() {
+    if (this.soloLectura) {
+      this.stepper.next();
+      return;
+    }
+    if (await this.registroPlan?.validarActividadesGuardadas()) {
+      this.stepper.next();
+    }
   }
 
   obtenerAuditoria(auditoriaId: string) {
@@ -190,7 +208,7 @@ export class EditarAuditoriaComponent implements OnInit, AfterViewInit {
           this.auditoria = { ...this.auditoria, ...datosActualizados };
         }
 
-        if (this.auditoria.estado_id !== environment.AUDITORIA_ESTADO.PLANEACION.CREANDO_PROGRAMA) {
+        if (!this.esJefeOCI && this.auditoria.estado_id !== environment.AUDITORIA_ESTADO.PLANEACION.CREANDO_PROGRAMA) {
           this.cambiarEstado().subscribe(() => {
             this.auditoria.estado_id = environment.AUDITORIA_ESTADO.PLANEACION.CREANDO_PROGRAMA;
             this.alertaService.showSuccessAlert("Información editada correctamente");
@@ -273,7 +291,9 @@ export class EditarAuditoriaComponent implements OnInit, AfterViewInit {
     this.planAuditoriaService
       .put(`auditoria/${auditoriaId}`, recursosEditar)
       .subscribe((res) => {
-        if (this.auditoria.estado_id !== environment.AUDITORIA_ESTADO.PLANEACION.CREANDO_PROGRAMA) {
+        if (this.esJefeOCI) {
+          this.alertaService.showSuccessAlert("Recursos editados correctamente");
+        } else if (this.auditoria.estado_id !== environment.AUDITORIA_ESTADO.PLANEACION.CREANDO_PROGRAMA) {
           this.cambiarEstado().subscribe(() => {
             this.auditoria.estado_id = environment.AUDITORIA_ESTADO.PLANEACION.CREANDO_PROGRAMA;
             this.alertaService.showSuccessAlert("Recursos editados correctamente");
@@ -285,7 +305,7 @@ export class EditarAuditoriaComponent implements OnInit, AfterViewInit {
   }
 
   finalizarAuditoria(): void {
-    if (this.soloLectura) {
+    if (this.soloLectura || this.esJefeOCI) {
       return;
     }
 

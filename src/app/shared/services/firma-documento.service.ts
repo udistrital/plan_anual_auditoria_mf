@@ -99,6 +99,15 @@ export const DOCUMENTOS_AUDITORIA_FIRMA: Record<
   },
 };
 
+/**
+ * Documentos que firma el Jefe OCI al aprobar la Planeación ("Firmar Documentos"),
+ * en el orden en que se firman: Oficio Anuncio y Programa de trabajo.
+ */
+export const DOCUMENTOS_FIRMA_JEFE_PLANEACION: DocumentoAuditoriaFirma[] = [
+  DOCUMENTOS_AUDITORIA_FIRMA.OFICIO_SOLICITUD_INFORMACION,
+  DOCUMENTOS_AUDITORIA_FIRMA.PROGRAMA_TRABAJO,
+];
+
 /** Opciones para firmar uno de varios documentos del mismo tipo (ej. una carta por dependencia) */
 export interface OpcionesFirmaDocumento {
   /** _id del documento a firmar; si se omite se firma el vigente del tipo */
@@ -292,6 +301,48 @@ export class FirmaDocumentoService {
     if (firmado)
       this.alertService.showSuccessAlert(`${capitalizar(documento.etiqueta)} fue firmado electrónicamente.`);
     return firmado;
+  }
+
+  /**
+   * Documentos vigentes de la auditoría que aún no tienen firma (electrónica ni cargada).
+   * Los que la auditoría no tiene se omiten. Lanza error si no se pueden consultar.
+   */
+  async documentosSinFirmar(
+    auditoriaId: string,
+    documentos: DocumentoAuditoriaFirma[]
+  ): Promise<DocumentoAuditoriaFirma[]> {
+    const vigentes = await lastValueFrom(
+      this.referenciaPdfService.consultarDocumentos(auditoriaId, { propagarError: true })
+    );
+    return documentos.filter((documento) => {
+      const vigente = vigentes.find((item) => item.tipo_id === documento.tipoDocumento);
+      return !!vigente && !obtenerTipoFirma(vigente);
+    });
+  }
+
+  /**
+   * Firma, en orden, los documentos que aún no están firmados, para no firmar dos veces
+   * los que el usuario ya firmó. Muestra el error si alguno falla.
+   * @returns true si todos los documentos quedaron firmados
+   */
+  async firmarPendientesConAlerta(
+    auditoriaId: string,
+    documentos: DocumentoAuditoriaFirma[],
+    cargoFirmante: CargoFirmante
+  ): Promise<boolean> {
+    let pendientes: DocumentoAuditoriaFirma[];
+    try {
+      pendientes = await this.documentosSinFirmar(auditoriaId, documentos);
+    } catch (error) {
+      console.error(error);
+      this.alertService.showErrorAlert("No fue posible verificar la firma de los documentos. Intente nuevamente.");
+      return false;
+    }
+    for (const documento of pendientes) {
+      if (!(await this.firmarDocumentoAuditoriaConAlerta(auditoriaId, documento, cargoFirmante)))
+        return false;
+    }
+    return true;
   }
 
   /** Indica si el documento vigente de la referencia ya fue firmado */

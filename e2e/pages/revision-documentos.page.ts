@@ -31,7 +31,7 @@ export class RevisionDocumentosPage extends BasePage {
     return this.barraAcciones.locator('button.mat-mdc-raised-button').first();
   }
 
-  /** Diálogo de documentos (Firmar Oficio / Firmar Carta / Cargar Carta Firmada). */
+  /** Diálogo de documentos (Firmar Documentos / Firmar Carta / Cargar Carta Firmada). */
   get dialogoDocumentos(): Locator {
     return this.page.locator('mat-dialog-container').filter({ has: this.page.locator('button', { hasText: /Aplicar Firma Electrónica|Cargar|Descargar/ }) });
   }

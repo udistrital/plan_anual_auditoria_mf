@@ -157,6 +157,7 @@ export const accionesPlaneacion: {
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.REVISION_PROGRAMA_JEFE]: [
       "Ver Auditoría",
+      "Editar Auditoría",
       "Revisar Auditoría",
       "Ver Documentos",
       "Historial de Observaciones",
@@ -178,6 +179,7 @@ export const accionesPlaneacion: {
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.RECHAZADO_PROGRAMA_JEFE]: [
       "Ver Auditoría",
+      "Editar Auditoría",
       "Revisar Auditoría",
       "Ver Documentos",
       "Historial de Observaciones",
