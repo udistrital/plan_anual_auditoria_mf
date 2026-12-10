@@ -28,13 +28,20 @@ const PLANEACION_Y_EJECUCION: OpcionFase[] = [
   },
 ];
 
-// Asignar Planes redirige a Formulación de Planes (plan-mejoramiento-routing: asignar-auditores → formulacion-planes): el título
-// depende de la vista del rol. Al llegar desde otro módulo la barra puede quedarse en /asignar-auditores aunque la pantalla ya
-// es Formulación de Planes, por eso se aceptan las dos URL y lo que manda es el título.
+// Asignar Planes (#978): Jefe OCI y Auditor Experto ven su propia vista «Asignar Planes» (AsignarPlanesComponent).
+// Los demás roles se redirigen a Formulación de Planes (FormulacionPlanesComponent) y el título depende de su vista. Al
+// llegar desde otro módulo la barra puede quedarse en /asignar-auditores, por eso se aceptan las dos URL y manda el título.
 export const ASIGNAR_PLANES: OpcionFase = {
   menu: ['Planes de Mejoramiento', 'Asignar Planes'],
   url: '/gestion-auditoria/plan-mejoramiento/(formulacion-planes|asignar-auditores)',
   titulo: 'Bandeja de Revisión y Dictamen de Planes',
+};
+
+/** Bandeja propia de Asignar Planes para quien asigna auditores (rolesAsignacion en asignar-planes.utilidades). */
+export const ASIGNAR_PLANES_ASIGNACION: OpcionFase = {
+  menu: ['Planes de Mejoramiento', 'Asignar Planes'],
+  url: '/gestion-auditoria/plan-mejoramiento/asignar-auditores',
+  titulo: 'Asignar Planes',
 };
 
 export const ASIGNAR_PLANES_AUDITADO: OpcionFase = {

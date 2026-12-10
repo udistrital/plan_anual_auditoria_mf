@@ -24,7 +24,7 @@ Archivo: `tests/navegacion/fases-auditor.spec.ts`
 | Gestión de Auditoría › Planeación › Seguimiento e Informes de Ley | `/gestion-auditoria/planeacion/seguimiento` | Planeación de Seguimientos e Informes de Ley |
 | Gestión de Auditoría › Ejecución › Auditorías Internas | `/gestion-auditoria/ejecucion/auditorias-internas` | Auditorías internas |
 | Gestión de Auditoría › Ejecución › Seguimiento e Informes de Ley | `/gestion-auditoria/ejecucion/seguimiento-informes` | Seguimiento e Informes |
-| Planes de Mejoramiento › Asignar Planes | `/gestion-auditoria/plan-mejoramiento/formulacion-planes` | Bandeja de Revisión y Dictamen de Planes |
+| Planes de Mejoramiento › Asignar Planes | `/gestion-auditoria/plan-mejoramiento/formulacion-planes` | Bandeja de Revisión y Dictamen de Planes (el auditor se redirige a Formulación de Planes; Jefe OCI y Auditor Experto ven la vista propia «Asignar Planes» en `/asignar-auditores`, #978) |
 | Planes de Mejoramiento › Formulación de planes | `/gestion-auditoria/plan-mejoramiento/formulacion-planes` | Bandeja de Revisión y Dictamen de Planes (vista del auditor, #916) |
 | Planes de Mejoramiento › Gestión de Acciones | `/gestion-auditoria/plan-mejoramiento/gestion-acciones` | Seguimiento y Evaluación de Acciones de Mejoramiento (vista del auditor, #916; el auditado ve "Gestión y Consulta de Acciones de Mejoramiento") |
 
