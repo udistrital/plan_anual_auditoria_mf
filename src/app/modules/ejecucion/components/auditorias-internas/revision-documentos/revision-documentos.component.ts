@@ -69,7 +69,7 @@ const configJefe = {
     environment.AUDITORIA_ESTADO.EJECUCION.REVISION_PREINFORME_AUDITADO,
   ],
   estadoRechazo: environment.AUDITORIA_ESTADO.EJECUCION.RECHAZADO_PREINFORME_JEFE,
-  preguntaAprobacion: "¿Está seguro(a) de enviar el informe preliminar al auditado?",
+  preguntaAprobacion: "Al aprobar, el Informe preliminar será firmado electrónicamente. ¿Está seguro(a) de enviar el informe preliminar al auditado?",
   mensajeAprobacion: "El informe fue enviado al auditado",
   botonAprobacion: "Aprobar y Enviar a Auditado",
   botonRechazo: "Rechazar Informe",
@@ -435,6 +435,69 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
     );
   }
 
+  /**
+   * Regenera el PDF del informe preliminar desde el MID y deja su referencia al día antes de firmar,
+   * de modo que el Jefe OCI firme la versión vigente. Si aún no existe la referencia del preliminar
+   * (el auditor no la guardó manualmente), se crea; `guardarReferencia` hace upsert por tipo.
+   */
+  private async prepararDocumentoInformePreliminar(): Promise<void> {
+    if (!this.auditoriaId) {
+      throw new Error("No se identificó la auditoría asociada.");
+    }
+
+    const tipoInformePreliminar = environment.TIPO_DOCUMENTO_PARAMETROS.INFORME_PRELIMINAR;
+    const renderizado: any = await firstValueFrom(
+      this.planAuditoriaMid.get(`plantilla/informe-auditoria/${this.auditoriaId}`)
+    );
+    const pdfBase64 = renderizado?.Data;
+    if (typeof pdfBase64 !== "string" || !pdfBase64.trim()) {
+      throw new Error("El MID no devolvió el informe preliminar generado.");
+    }
+
+    const referencias = await firstValueFrom(
+      this.referenciaPdfService.consultarDocumentos(this.auditoriaId, {
+        tipo_id: tipoInformePreliminar,
+        deduplicarPorTipo: false,
+      })
+    );
+    const referenciaActual = this.referenciaPdfService.filtrarValidos(referencias)[0];
+
+    const respuestaNuxeo: any = await firstValueFrom(
+      this.nuxeoService.guardarArchivos([
+        {
+          IdTipoDocumento: environment.TIPO_DOCUMENTO.INFORMES,
+          nombre: "Informe Preliminar",
+          descripcion: "Documento pdf (informe-auditoria) de auditoría de plan de auditoría",
+          metadatos: {},
+          file: pdfBase64,
+        },
+      ])
+    );
+    const documentoCargado = Array.isArray(respuestaNuxeo) ? respuestaNuxeo[0] : null;
+    const documentoNuxeo = documentoCargado?.res?.Id ? documentoCargado.res : documentoCargado;
+    if (!documentoNuxeo?.Id || !documentoNuxeo?.Enlace) {
+      throw new Error("Nuxeo no devolvió el identificador y enlace del nuevo PDF.");
+    }
+
+    // Se parte de una referencia sin firma para que la firma se aplique sobre el PDF vigente.
+    const metadatos = { ...(referenciaActual?.metadatos ?? {}) };
+    delete metadatos["firmado"];
+    delete metadatos["tipo_firma"];
+    delete metadatos["nuxeo_enlace_sin_firma"];
+
+    await firstValueFrom(
+      this.referenciaPdfService.guardarReferencia(
+        documentoNuxeo,
+        "Auditoria",
+        this.auditoriaId,
+        tipoInformePreliminar,
+        metadatos,
+        false,
+        referenciaActual?._id
+      )
+    );
+  }
+
   async aprobarAuditoria(estados: number[], mensajeAprobacion: string) {
     if (
       estados.includes(environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE) &&
@@ -452,6 +515,29 @@ export class RevisionDocumentosEjecucionComponent implements OnInit {
       ))
     )
       return;
+
+    // El Jefe OCI firma electrónicamente el informe preliminar al aprobarlo, antes de enviarlo al
+    // auditado y antes del cambio de estado, para que no quede enviado sin firmar.
+    if (estados.includes(environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_PREINFORME_JEFE)) {
+      try {
+        // Deja el PDF del preliminar al día (y crea su referencia si no existe) antes de firmar.
+        await this.prepararDocumentoInformePreliminar();
+      } catch (error) {
+        console.error("No se pudo preparar el PDF del informe preliminar antes de firmar:", error);
+        const detalle = error instanceof Error ? ` ${error.message}` : "";
+        this.alertService.showErrorAlert(
+          `No se pudo preparar el informe preliminar para la firma. No se aprobó ni se envió al auditado.${detalle}`
+        );
+        return;
+      }
+
+      if (
+        !(await this.firmaDocumentoService.firmarDocumentoAuditoriaConAlerta(
+          this.auditoriaId, DOCUMENTOS_AUDITORIA_FIRMA.INFORME_PRELIMINAR, CARGO_JEFE_OCI
+        ))
+      )
+        return;
+    }
 
     try {
       for (const estado of estados) {
