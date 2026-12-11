@@ -25,6 +25,7 @@ import {
   CARGO_JEFE_OCI,
   cargoJefeDependencia,
   DOCUMENTOS_AUDITORIA_FIRMA,
+  DOCUMENTOS_FIRMA_JEFE_PLANEACION,
   FirmaDocumentoService,
   obtenerTipoFirma,
   TIPO_FIRMA,
@@ -33,6 +34,7 @@ import { firstValueFrom, forkJoin, lastValueFrom, of, throwError } from "rxjs";
 import { catchError, exhaustMap, switchMap, tap } from "rxjs/operators";
 import { Auditoria } from "src/app/shared/data/models/auditoria";
 import { nombreTercero } from "src/app/shared/utils/nombre-completo.util";
+import { construirTabsFirmaJefe, MODAL_FIRMA_JEFE } from "src/app/shared/utils/firma-documentos-jefe.util";
 
 interface DocumentoAdjuntoRevision {
   _id?: string;
@@ -136,13 +138,24 @@ export class RevisionDocumentosComponent implements OnInit {
       .subscribe((res) => { this.consecutivoOci = res.Data?.consecutivo_OCI ?? ""; });
   }
 
-  async verificarFirmaCartaYPreguntarAprobacion(cartas: DocumentoAdjuntoRevision[]) {
-    // El Jefe OCI puede enviar sin haber aplicado la firma: en ese caso el oficio se firma al enviar
-    if (this.esJefeOCI) {
-      const oficioFirmado = cartas.length > 0 && cartas.every((carta) => carta?.metadatos?.["firmado"]);
-      this.preguntarAprobacionAuditoria(!oficioFirmado);
-      return;
+  /**
+   * El Jefe OCI puede enviar sin haber aplicado la firma: los documentos que falten
+   * (Oficio Anuncio y Programa de trabajo) se firman al enviar
+   */
+  async verificarFirmaDocumentosJefeYPreguntarAprobacion() {
+    try {
+      const pendientes = await this.firmaDocumentoService.documentosSinFirmar(
+        this.auditoriaId, DOCUMENTOS_FIRMA_JEFE_PLANEACION
+      );
+      this.preguntarAprobacionAuditoria(pendientes.length > 0);
+    } catch {
+      this.alertService.showErrorAlert(
+        "No fue posible verificar la firma de los documentos. Intente de nuevo más tarde."
+      );
     }
+  }
+
+  async verificarFirmaCartaYPreguntarAprobacion(cartas: DocumentoAdjuntoRevision[]) {
 
     for (const carta of cartas) {
       if (!carta?.metadatos?.["firmado"]) {
@@ -195,9 +208,9 @@ export class RevisionDocumentosComponent implements OnInit {
   }
 
   /**
-   * @param firmarOficio true si el Oficio Anuncio Solicitud de información se debe firmar al enviar
+   * @param hayDocumentosSinFirmar true si al enviar se firman documentos que aún no tienen firma
    */
-  preguntarAprobacionAuditoria(firmarOficio: boolean = false) {
+  preguntarAprobacionAuditoria(hayDocumentosSinFirmar: boolean = false) {
     const rolAprobacion = this.rolesAprobacion[this.role!];
 
     if (!rolAprobacion) {
@@ -205,7 +218,7 @@ export class RevisionDocumentosComponent implements OnInit {
     }
 
     const { estadoAprobacion, mensajeAprobacion } = rolAprobacion;
-    const preguntaAprobacion = firmarOficio
+    const preguntaAprobacion = hayDocumentosSinFirmar
       ? rolAprobacion.preguntaAprobacionConFirma ?? rolAprobacion.preguntaAprobacion
       : rolAprobacion.preguntaAprobacion;
 
@@ -217,7 +230,7 @@ export class RevisionDocumentosComponent implements OnInit {
         }
 
         if (Array.isArray(estadoAprobacion)) {
-          this.aprobarAuditoriaSecuencial(estadoAprobacion, mensajeAprobacion, firmarOficio);
+          this.aprobarAuditoriaSecuencial(estadoAprobacion, mensajeAprobacion);
         } else {
           this.aprobarAuditoria(estadoAprobacion, mensajeAprobacion).then(() =>
             this.notificarAceptacionAuditado(this.auditoriaId)
@@ -228,14 +241,13 @@ export class RevisionDocumentosComponent implements OnInit {
 
   async aprobarAuditoriaSecuencial(
     estadoAprobacion: number[],
-    mensajeAprobacion: string,
-    firmarOficio: boolean = false
+    mensajeAprobacion: string
   ) {
-    // La firma se hace antes del cambio de estado para que la auditoría no quede aprobada sin firmar
-    const { OFICIO_SOLICITUD_INFORMACION, PROGRAMA_TRABAJO } = DOCUMENTOS_AUDITORIA_FIRMA;
-    if (firmarOficio && !(await this.firmaDocumentoService.firmarDocumentoAuditoriaConAlerta(this.auditoriaId, OFICIO_SOLICITUD_INFORMACION, CARGO_JEFE_OCI)))
-      return;
-    if (!(await this.firmaDocumentoService.firmarDocumentoAuditoriaConAlerta(this.auditoriaId, PROGRAMA_TRABAJO, CARGO_JEFE_OCI)))
+    // La firma se hace antes del cambio de estado para que la auditoría no quede aprobada sin firmar.
+    // Solo se firman los documentos que el Jefe OCI no haya firmado ya desde "Firmar Documentos"
+    if (!(await this.firmaDocumentoService.firmarPendientesConAlerta(
+      this.auditoriaId, DOCUMENTOS_FIRMA_JEFE_PLANEACION, CARGO_JEFE_OCI
+    )))
       return;
 
     try {
@@ -371,18 +383,6 @@ export class RevisionDocumentosComponent implements OnInit {
       return cartas;
   }
 
-  async cargarCartasJefeOCI() {
-    const cartas = (await lastValueFrom(
-      this.referenciaPdfService.consultarDocumentos(this.auditoriaId, {
-        deduplicarPorTipo: false,
-      })
-    )).filter((documento) =>
-      documento.tipo_id === environment.TIPO_DOCUMENTO_PARAMETROS.SOLICITUD_INFORMACION
-    ) as DocumentoAdjuntoRevision[];
-
-    return cartas;
-  }
-
   /**
    * Dependencias en las que el usuario tiene vinculación con alguno de los cargos indicados
    * @param cargosAuditado por defecto Jefe y Asistente de dependencia
@@ -411,7 +411,7 @@ export class RevisionDocumentosComponent implements OnInit {
     if (this.esAuditado) {
       await this.abrirModalCargueCartasRepresentacionFirmadas()
     } else if (this.esJefeOCI) {
-      await this.abrirModalCargueSolicitudInfoFirmada()
+      await this.abrirModalFirmarDocumentosJefe()
     }
   }
 
@@ -543,56 +543,36 @@ export class RevisionDocumentosComponent implements OnInit {
     }
   }
 
-  async abrirModalCargueSolicitudInfoFirmada(): Promise<void> {
+  /** Modal "Firmar Documentos": el Jefe OCI revisa y firma el Oficio Anuncio y el Programa de trabajo */
+  async abrirModalFirmarDocumentosJefe(): Promise<void> {
     try {
-      let cartas = await this.cargarCartasJefeOCI();
-      console.debug("Cartas de representación visibles para modal:", cartas);
+      const documentos = await lastValueFrom(this.referenciaPdfService.consultarDocumentos(this.auditoriaId));
+      const tabs = construirTabsFirmaJefe(documentos, async (documento, contexto) => {
+        const firmado = await this.firmaDocumentoService.aplicarFirmaDocumentoAuditoria(
+          this.auditoriaId, documento, CARGO_JEFE_OCI
+        );
+        if (!firmado) return;
+        this.cargarDocumentos();
+        await contexto?.refresh();
+      });
 
-      if (!Array.isArray(cartas) || cartas.length === 0) {
+      if (tabs.length === 0) {
         this.alertService.showAlert(
-          "Sin oficios disponibles",
-          "No se encontraron oficios de solicitud de información para cargar firma."
+          "Sin documentos disponibles",
+          "No se encontraron el Oficio Anuncio Solicitud de información ni el Programa de trabajo para firmar."
         );
         return;
       }
-
-      const tabs: TabDocumento[] = cartas.map((documento, index): TabDocumento => {
-
-        return {
-          nombre: `Oficio Anuncio Solicitud de información`,
-          nombreDescarga: "oficio-solicitud-informacion",
-          tipoId: environment.TIPO_DOCUMENTO_PARAMETROS.SOLICITUD_INFORMACION,
-          documentoId: documento._id,
-          botones: [{
-            nombre: "Aplicar Firma Electrónica",
-            icono: "draw",
-            color: "primary",
-            tipo: "flat",
-            accion: async (contexto) => {
-              const firmado = await this.firmaDocumentoService.aplicarFirmaDocumentoAuditoria(
-                this.auditoriaId, DOCUMENTOS_AUDITORIA_FIRMA.OFICIO_SOLICITUD_INFORMACION, CARGO_JEFE_OCI
-              );
-              if (!firmado) return;
-              cartas = await this.cargarCartasJefeOCI();
-              this.cargarDocumentos();
-              await contexto?.refresh();
-            }
-          }],
-        };
-      });
 
       this.cargueCartasDialogRef = this.dialog.open(ModalVerDocumentosComponent, {
         width: "1200px",
         data: {
           homologado: true,
           entityId: this.auditoriaId,
-          titulo: "Oficio Anuncio Solicitud de información",
-          descripcion:
-            "Revise y aplique la firma electrónica al Oficio Anuncio Solicitud de información.",
+          titulo: MODAL_FIRMA_JEFE.titulo,
+          descripcion: MODAL_FIRMA_JEFE.descripcion,
           tabs,
           sufijo: `oci-${this.consecutivoOci}`,
-          nombreArchivoDescarga: "oficio-solicitud-informacion",
-          tipo: environment.TIPO_DOCUMENTO_PARAMETROS.SOLICITUD_INFORMACION,
           textoBotonCerrar: "Cerrar",
           ocultarDescargarTodo: true,
           accionesFooter: [
@@ -600,15 +580,15 @@ export class RevisionDocumentosComponent implements OnInit {
               nombre: this.rolesAprobacion[this.role!].botonAprobacion,
               icono: "fact_check",
               color: "primary",
-              accion: async () => this.verificarFirmaCartaYPreguntarAprobacion(cartas),
+              accion: async () => this.verificarFirmaDocumentosJefeYPreguntarAprobacion(),
             },
           ],
         },
       });
     } catch (error) {
-      console.error("Error al abrir modal de cargue de cartas firmadas", error);
+      console.error("Error al abrir el modal de firma de documentos", error);
       this.alertService.showErrorAlert(
-        "No fue posible abrir el modal de cargue de cartas firmadas."
+        "No fue posible abrir el modal de firma de documentos."
       );
     }
   }

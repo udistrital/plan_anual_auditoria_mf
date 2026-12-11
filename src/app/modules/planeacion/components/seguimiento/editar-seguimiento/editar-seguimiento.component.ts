@@ -33,6 +33,9 @@ import { ModalEnviarAprobacionComponent } from "src/app/shared/elements/componen
 import { nombreTercero } from "src/app/shared/utils/nombre-completo.util";
 
 
+/** Índice del paso Actividades dentro del stepper */
+const PASO_ACTIVIDADES = 1;
+
 @Component({
     selector: "app-editar-seguimiento",
     templateUrl: "./editar-seguimiento.component.html",
@@ -66,6 +69,8 @@ export class EditarSeguimientoComponent implements OnInit, AfterViewInit {
   usuarioId: number = 0;
   paso1Guardado: boolean = false;
   soloLectura: boolean = false;
+  /** El Jefe OCI edita en su revisión sin devolver la auditoría al auditor ni enviarla a aprobación */
+  esJefeOCI: boolean = false;
   tipoDocumentoParametros = environment.TIPO_DOCUMENTO_PARAMETROS;
   auditoriaEstados = environment.AUDITORIA_ESTADO;
 
@@ -91,6 +96,8 @@ export class EditarSeguimientoComponent implements OnInit, AfterViewInit {
     this.cargarFormularios();
     this.manejarResponsiveStepper();
     this.soloLectura = this.route.snapshot.queryParamMap.get("modo") === "ver";
+    this.esJefeOCI = this.rolService.tieneRol(environment.ROL.JEFE)
+      && ![environment.ROL.AUDITOR_EXPERTO, environment.ROL.AUDITOR, environment.ROL.AUDITOR_ASISTENTE].some(rol => this.rolService.tieneRol(rol));
     this.auditoriaId = this.route.snapshot.paramMap.get("id")!;
     this.obtenerAuditoria(this.auditoriaId);
     this.userService.getPersonaId().then((usuarioId) => {
@@ -100,7 +107,7 @@ export class EditarSeguimientoComponent implements OnInit, AfterViewInit {
 
   ngAfterViewInit() {
     this.stepper.selectionChange.subscribe((event) => {
-      if (event.previouslySelectedIndex === 2 && event.selectedIndex !== 2) {
+      if (event.previouslySelectedIndex === PASO_ACTIVIDADES && event.selectedIndex !== PASO_ACTIVIDADES) {
         this.registroPlan.onStepLeave();
       }
     });
@@ -108,6 +115,17 @@ export class EditarSeguimientoComponent implements OnInit, AfterViewInit {
     establecerSelectsSecuenciales(this.formularioInformacionComponent, [
       "proceso",
     ]);
+  }
+
+  /** Solo avanza del paso Actividades si las actividades quedaron guardadas en el backend */
+  async continuarDesdeActividades() {
+    if (this.soloLectura) {
+      this.stepper.next();
+      return;
+    }
+    if (await this.registroPlan?.validarActividadesGuardadas()) {
+      this.stepper.next();
+    }
   }
 
   obtenerAuditoria(auditoriaId: string) {
@@ -177,12 +195,15 @@ export class EditarSeguimientoComponent implements OnInit, AfterViewInit {
     this.planAuditoriaService
       .put(`auditoria/${auditoriaId}`, informacionEditar)
       .subscribe((res: any) => {
-        this.cambiarEstado().subscribe(() => {
-          this.alertaService.showSuccessAlert(
-            "Información editados correctamente"
-          );
-          
-        });
+        if (this.esJefeOCI) {
+          this.alertaService.showSuccessAlert("Información editada correctamente");
+        } else {
+          this.cambiarEstado().subscribe(() => {
+            this.alertaService.showSuccessAlert(
+              "Información editados correctamente"
+            );
+          });
+        }
         const datosActualizados = res?.Data;
         if (datosActualizados) {
           this.auditoria = { ...this.auditoria, ...datosActualizados };
@@ -217,7 +238,7 @@ export class EditarSeguimientoComponent implements OnInit, AfterViewInit {
   }
 
   finalizarAuditoria(): void {
-    if (this.soloLectura) {
+    if (this.soloLectura || this.esJefeOCI) {
       return;
     }
 

@@ -399,10 +399,17 @@ export class CicloAuditoria {
   }
 
   async jefeApruebaPrograma() {
-    await test.step('el Jefe OCI firma el oficio y aprueba con la firma del programa: la auditoría pasa al auditado', async () => {
+    await test.step('el Jefe OCI firma el oficio desde Firmar Documentos y aprueba con la firma del programa: la auditoría pasa al auditado', async () => {
       const { p, revision } = await this.revisarComoJefe();
-      await expect(revision.botonPrincipal).toContainText('Firmar Oficio');
+      await expect(revision.botonPrincipal).toContainText('Firmar Documentos');
       await revision.botonPrincipal.click();
+      const dialogo = p.locator('mat-dialog-container').last();
+      await expect(dialogo).toContainText('Firmar Documentos', { timeout: 60_000 });
+      await expect(dialogo).toContainText('Oficio Anuncio Solicitud de información');
+      // El seguimiento solo muestra el Programa de trabajo si la auditoría lo generó
+      if (this.fasePlaneacion === 'planeacion') {
+        await expect(dialogo).toContainText('Programa de trabajo');
+      }
       await revision.aplicarFirmaElectronica();
       const firma = await resolverAlertas(p, { hasta: /firmado electrónicamente/, timeout: 240_000 });
       expect(firma.join(' ')).toContain('Oficio Anuncio Solicitud de información');
