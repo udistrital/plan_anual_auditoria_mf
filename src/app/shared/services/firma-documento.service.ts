@@ -66,7 +66,7 @@ export interface DocumentoAuditoriaFirma extends DocumentoFirma {
 }
 
 export const DOCUMENTOS_AUDITORIA_FIRMA: Record<
-  "PROGRAMA_TRABAJO" | "OFICIO_SOLICITUD_INFORMACION" | "INFORME_FINAL" | "CARTA_REPRESENTACION",
+  "PROGRAMA_TRABAJO" | "OFICIO_SOLICITUD_INFORMACION" | "INFORME_PRELIMINAR" | "INFORME_FINAL" | "CARTA_REPRESENTACION",
   DocumentoAuditoriaFirma
 > = {
   PROGRAMA_TRABAJO: {
@@ -82,6 +82,13 @@ export const DOCUMENTOS_AUDITORIA_FIRMA: Record<
     etiqueta: "el Oficio Anuncio Solicitud de información",
     prefijoNombre: "Oficio_Solicitud_Informacion_Firmado",
     descripcion: "Oficio Anuncio Solicitud de información firmado electrónicamente",
+  },
+  INFORME_PRELIMINAR: {
+    tipoDocumento: environment.TIPO_DOCUMENTO_PARAMETROS.INFORME_PRELIMINAR,
+    idTipoDocumento: environment.TIPO_DOCUMENTO.INFORMES,
+    etiqueta: "el Informe preliminar",
+    prefijoNombre: "Informe_Preliminar_Firmado",
+    descripcion: "Informe preliminar de auditoría firmado electrónicamente",
   },
   INFORME_FINAL: {
     tipoDocumento: environment.TIPO_DOCUMENTO_PARAMETROS.INFORME_FINAL,

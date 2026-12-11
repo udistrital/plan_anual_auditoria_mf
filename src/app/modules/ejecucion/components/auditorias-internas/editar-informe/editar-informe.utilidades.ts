@@ -37,6 +37,8 @@ export const formularioInformacionAuditoria: Formulario = {
         fecha_minima_dependiente: "fecha_emision",
         solo_validar_minimo_dependiente: true,
       },
+      // Obligatoria al registrar el informe.
+      validaciones: [{ tipo: "requerido", valor: "" }],
       deshabilitado: true,
       tipo: "date",
       claseGrid: "col-lg-6 col-md-6 col-sm-12 col-xs-12",
