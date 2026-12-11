@@ -110,7 +110,47 @@ export class EditarInformeComponent implements OnInit, AfterViewInit {
       ].includes(r));
     }
 
-    return false;
+    // Tras aprobar el informe preliminar, el paso de revisión de hallazgos queda visible
+    // (solo lectura) para cualquier rol que abra el informe.
+    if (this.esRevisionHallazgosPreliminarAprobado) {
+      return true;
+    }
+
+    // Visualización del paso de revisión de hallazgos en solo lectura durante el informe final
+    return this.esRevisionHallazgosSoloLectura;
+  }
+
+  /**
+   * El paso de revisión de hallazgos se muestra en solo lectura una vez el informe preliminar
+   * fue aprobado (por el Jefe OCI o por el auditado), antes de pasar al informe final.
+   */
+  get esRevisionHallazgosPreliminarAprobado(): boolean {
+    const estadosPreliminarAprobado = [
+      environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_PREINFORME_JEFE,
+      environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_PREINFORME_AUDITADO,
+      environment.AUDITORIA_ESTADO.EJECUCION.OBSERVACIONES_PREINFORME_AUDITADO,
+    ];
+    return estadosPreliminarAprobado.includes(this.estadoId);
+  }
+
+  /**
+   * Determina si el paso de revisión de hallazgos se muestra en solo lectura:
+   * - El Jefe OCI mientras revisa o rechaza el informe final.
+   * - Cualquier rol una vez aprobado el informe final (APROBADO_INFORME_FINAL_JEFE).
+   */
+  get esRevisionHallazgosSoloLectura(): boolean {
+    // Tras aprobar el informe final, todos los roles pueden ver el stepper en modo lectura.
+    if (this.estadoId === environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE) {
+      return true;
+    }
+    // El Jefe OCI ve el paso desde que revisa el informe final y mientras esté rechazado o aprobado.
+    const estadosJefe = [
+      environment.AUDITORIA_ESTADO.EJECUCION.REVISION_INFORME_FINAL_JEFE,
+      environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE,
+      environment.AUDITORIA_ESTADO.EJECUCION.RECHAZADO_INFORME_FINAL_JEFE,
+    ];
+    if (!estadosJefe.includes(this.estadoId)) return false;
+    return this.rolService.getRoles().some(r => r === environment.ROL.JEFE);
   }
 
   /** Auditado puede escribir su observación solo en REVISION_PREINFORME_AUDITADO y si aún no decidió */
@@ -196,7 +236,6 @@ export class EditarInformeComponent implements OnInit, AfterViewInit {
       respuesta_preliminar: [''],
     });
     this.formInformeFinal = this.fb.group({
-      informe_final: [''],
       observacion_conclusion: [''],
       nota: [''],
     });
@@ -417,9 +456,8 @@ export class EditarInformeComponent implements OnInit, AfterViewInit {
       respuesta_preliminar: this.informeData.respuesta_preliminar
     });
 
-    // Poblar formulario de informe final (paso 6)
+    // Poblar formulario de conclusiones y observaciones (último paso del informe final)
     this.formInformeFinal.patchValue({
-      informe_final: this.informeData.informe_final,
       observacion_conclusion: this.informeData.observacion_conclusion,
       nota: this.informeData.nota,
     });
@@ -513,6 +551,13 @@ export class EditarInformeComponent implements OnInit, AfterViewInit {
     const fechaFinalPropuesta =
       dataForm.fecha_emision_final ??
       this.formularioInformacionComponent?.form.get("fecha_emision_final")?.value;
+    // La fecha de emisión final es obligatoria para el auditor al registrar el informe
+    if (this.puedeEditarFechaEmisionFinal && !fechaFinalPropuesta) {
+      return this.alertaService.showAlert(
+        "Fecha requerida",
+        "Debe diligenciar la Fecha de Emisión Final para registrar el informe.",
+      );
+    }
     if (this.puedeEditarFechaEmisionFinal && fechaFinalPropuesta) {
       const fechaFinal = fechaFinalPropuesta instanceof Date
         ? fechaFinalPropuesta
@@ -583,16 +628,13 @@ export class EditarInformeComponent implements OnInit, AfterViewInit {
     );
   }
 
-  // Confirmación y guardado del antiguo paso "Informe Final".
-  // El paso fue retirado del stepper por el issue #958 (ver editar-informe.component.html).
-  // Se conserva el método y formInformeFinal documentados, sin uso en la plantilla, por si
-  // se requiere reactivar la sección; los campos siguen en el modelo y en la plantilla del PDF.
+  // Confirmación y guardado del paso "Conclusiones y observaciones" del informe final.
   guardarInformeFinal() {
     this.confirmarGuardado(() =>
       this.guardarPaso(
         this.formInformeFinal.value,
-        "El informe final se ha guardado correctamente",
-        "No se pudo guardar el informe final"
+        "Las conclusiones y observaciones se han guardado correctamente",
+        "No se pudieron guardar las conclusiones y observaciones"
       )
     );
   }

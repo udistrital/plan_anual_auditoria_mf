@@ -395,6 +395,8 @@ export const accionesEjecucionPreliminar: {
       "Historial de Observaciones",
     ],
     [environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_PREINFORME_JEFE]: [
+      
+      "Ver Preinforme",
       "Ver Documentos del informe",
       "Historial de Observaciones",
     ],
@@ -403,6 +405,7 @@ export const accionesEjecucionPreliminar: {
       "Historial de Observaciones",
     ],
     [environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_PREINFORME_AUDITADO]: [
+      "Ver Preinforme",
       "Ver Documentos del informe",
       "Historial de Observaciones",
     ],
@@ -411,6 +414,7 @@ export const accionesEjecucionPreliminar: {
       "Historial de Observaciones",
     ],
     [environment.AUDITORIA_ESTADO.EJECUCION.OBSERVACIONES_PREINFORME_AUDITADO]: [
+      "Ver Preinforme",
       "Ver Documentos del informe",
       "Historial de Observaciones",
     ],
@@ -620,6 +624,7 @@ export const accionesEjecucionFinal: {
       "Historial de Observaciones",
     ],
     [environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE]: [
+      "Ver Informe",
       "Ver Documentos del informe",
       "Historial de Observaciones",
     ],
@@ -719,6 +724,7 @@ export const accionesEjecucionFinal: {
       "Ver Documentos del informe",
     ],
     [environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE]: [
+      "Ver Informe",
       "Ver Documentos del informe",
     ],
     [environment.AUDITORIA_ESTADO.EJECUCION.RECHAZADO_INFORME_FINAL_JEFE]: [
@@ -734,6 +740,7 @@ export const accionesEjecucionFinal: {
       "Ver Documentos del informe",
     ],
     [environment.AUDITORIA_ESTADO.EJECUCION.APROBADO_INFORME_FINAL_JEFE]: [
+      "Ver Informe",
       "Ver Documentos del informe",
     ],
     [environment.AUDITORIA_ESTADO.EJECUCION.RECHAZADO_INFORME_FINAL_JEFE]: [
