@@ -43,6 +43,8 @@ describe("RevisionDocumentosEjecucionComponent - informe final con fecha confirm
       ),
     };
     const alertService = { showErrorAlert: jest.fn() };
+    const notificacionesPlan = { notificar: jest.fn().mockResolvedValue(undefined) };
+    const auditoresPlan = { heredarAuditoresAuditoria: jest.fn().mockResolvedValue(2) };
     const component = new RevisionDocumentosEjecucionComponent(
       {} as any,
       alertService as any,
@@ -57,9 +59,11 @@ describe("RevisionDocumentosEjecucionComponent - informe final con fecha confirm
       {} as any,
       {} as any,
       {} as any,
+      notificacionesPlan as any,
       {} as any,
       {} as any,
       {} as any,
+      auditoresPlan as any,
     );
     component.auditoriaId = "auditoria-1";
     return {
@@ -69,6 +73,8 @@ describe("RevisionDocumentosEjecucionComponent - informe final con fecha confirm
       referenciaPdfService,
       nuxeoService,
       alertService,
+      notificacionesPlan,
+      auditoresPlan,
     };
   };
 
@@ -170,5 +176,50 @@ describe("RevisionDocumentosEjecucionComponent - informe final con fecha confirm
         }),
       }),
     );
+  });
+
+  describe("plan de mejoramiento inicial al aprobar el informe final (#978)", () => {
+    const prepararCascaron = (heredar: jest.Mock) => {
+      const ctx = crearComponente("pdf");
+      ctx.auditoresPlan.heredarAuditoresAuditoria = heredar;
+      ctx.component.usuarioId = 99;
+      ctx.planAuditoriaService.get.mockReturnValue(of({ Data: [] }));
+      ctx.planAuditoriaMid.get.mockReturnValue(of({ Data: { vigencia_id: 1, tipo_evaluacion_id: 2 } }));
+      (ctx.planAuditoriaService as any).post = jest.fn((endpoint: string) =>
+        of({ Data: { _id: endpoint === "plan-mejoramiento" ? "plan-nuevo" : "estado-1" } }),
+      );
+      return ctx;
+    };
+
+    it("hereda al plan nuevo los auditores de la auditoría antes de avisar", async () => {
+      const heredar = jest.fn().mockResolvedValue(2);
+      const { component, notificacionesPlan } = prepararCascaron(heredar);
+
+      await expect((component as any).crearCascaronPlanMejoramiento(new Date("2026-11-27T15:00:00.000Z"))).resolves.toBe(true);
+
+      expect(heredar).toHaveBeenCalledWith("plan-nuevo", "auditoria-1", 99);
+      expect(heredar.mock.invocationCallOrder[0]).toBeLessThan(notificacionesPlan.notificar.mock.invocationCallOrder[0]);
+    });
+
+    it("si la herencia falla no bloquea la aprobación ni el aviso", async () => {
+      const heredar = jest.fn().mockRejectedValue(new Error("caído"));
+      const { component, notificacionesPlan } = prepararCascaron(heredar);
+      const aviso = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+
+      await expect((component as any).crearCascaronPlanMejoramiento(new Date("2026-11-27T15:00:00.000Z"))).resolves.toBe(true);
+
+      expect(notificacionesPlan.notificar).toHaveBeenCalled();
+      aviso.mockRestore();
+    });
+
+    it("si el plan ya existía no hereda nada", async () => {
+      const heredar = jest.fn().mockResolvedValue(0);
+      const { component, planAuditoriaService } = prepararCascaron(heredar);
+      planAuditoriaService.get.mockReturnValue(of({ Data: [{ _id: "plan-previo" }] }));
+
+      await (component as any).crearCascaronPlanMejoramiento(new Date());
+
+      expect(heredar).not.toHaveBeenCalled();
+    });
   });
 });

@@ -30,12 +30,12 @@
                     readonly
                     />
                 </mat-form-field>
-                <mat-form-field class="col-6" appearance="outline">
+                <mat-form-field class="col-6" appearance="outline" floatLabel="always">
                   <mat-label>Nombre complementario</mat-label>
                   <mat-icon matPrefix color="primary">developer_board</mat-icon>
                   <input
                     matInput
-                    placeholder="Subtítulo de la Auditoría"
+                    [placeholder]="placeholderSubtitulo"
                     formControlName="subtituloAuditoria"
                   />
                 </mat-form-field>
