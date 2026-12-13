@@ -739,7 +739,7 @@ export class RevisionDocumentosSeguimientoComponent implements OnInit {
     }
 
     this.planAuditoriaMid
-      .get(`auditado/${personaId}/documento?auditoria_id=${this.auditoriaId}&cargo_id=${cargoId}`)
+      .get(`auditado/documento/${personaId}?auditoria_id=${this.auditoriaId}&cargo_id=${cargoId}`)
       .subscribe(async (res: any[]) => {
         const promesas = res.map(async (documento: any) => {
           if (!documento?.nuxeo_enlace) {

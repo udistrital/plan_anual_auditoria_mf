@@ -454,7 +454,7 @@ export class VerPlanComponent implements OnInit {
       };
 
       // El MID genera el no_accion de cada acción y luego registra el estado APROBADO
-      this.planAuditoriaMid.post(`plan-mejoramiento/${this.planMejoramientoId}/aprobar`, body).subscribe({
+      this.planAuditoriaMid.post(`plan-mejoramiento/aprobaciones/${this.planMejoramientoId}`, body).subscribe({
         next: () => {
           // NOT-008: aviso a la dependencia y a sus ejecutores (inactivo con NOTIFICACIONES_HABILITADAS en false)
           void this.notificacionesPlan.notificar({

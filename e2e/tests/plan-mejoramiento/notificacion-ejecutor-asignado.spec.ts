@@ -32,7 +32,7 @@ test(
         },
       ]);
     });
-    await page.route(/\/ejecutor-dependencia\/dependencia\/\d+\/planes/, (route) =>
+    await page.route(/\/ejecutor-dependencia\/dependencia\/planes\/\d+/, (route) =>
       route.request().method() === 'GET' ? json(route, []) : route.fallback(),
     );
 

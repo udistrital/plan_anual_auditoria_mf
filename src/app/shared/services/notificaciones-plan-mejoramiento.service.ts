@@ -279,7 +279,7 @@ export class NotificacionesPlanMejoramientoService {
     const dependencias = idsDependencias.length ? idsDependencias : datosDependencias.map((d) => Number(d?.dependencia_id)).filter(Boolean);
     const porDependencia = await Promise.all(
       [...new Set(dependencias)].map((dependenciaId) =>
-        this.opcional(this.planAuditoria.planilla(`ejecutor-dependencia/dependencia/${dependenciaId}/planes`)),
+        this.opcional(this.planAuditoria.planilla(`ejecutor-dependencia/dependencia/planes/${dependenciaId}`)),
       ),
     );
     const usuarios = porDependencia.flatMap((res: any) =>

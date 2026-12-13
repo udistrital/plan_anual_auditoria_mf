@@ -40,11 +40,11 @@ export class GestionAccionesPage extends BasePage {
 
   /**
    * Elige la vigencia y espera el listado NUEVO: la tabla anterior sigue en pantalla hasta que llega la
-   * respuesta (GET gestion-accion/<vista>/…, sin /resumen), así que se espera la respuesta y sus filas.
+   * respuesta (GET gestion-accion/<vista>/…, sin resumen), así que se espera la respuesta y sus filas.
    */
   async elegirVigencia(vigencia: string) {
     const listado = this.page.waitForResponse(
-      (r) => r.request().method() === 'GET' && /\/gestion-accion\/.+/.test(new URL(r.url()).pathname) && !/\/resumen$/.test(new URL(r.url()).pathname),
+      (r) => r.request().method() === 'GET' && /\/gestion-accion\/.+/.test(new URL(r.url()).pathname) && !/\/resumen(\/|$)/.test(new URL(r.url()).pathname),
       { timeout: 60_000 },
     );
     await this.campoVigencia.click();

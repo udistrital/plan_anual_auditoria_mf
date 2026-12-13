@@ -28,8 +28,8 @@ const acciones = [accion("1", "CARGUE_ABIERTO"), accion("2", "EN_REVISION"), acc
 
 const resumen = { total: 3, pendiente_habilitar: 0, cargue_abierto: 1, en_revision: 1, calificadas: 1, eficaces: 1, en_riesgo: 0 };
 
-// Resumen del auditado: `.../resumen?...`; del ejecutor: `.../resumen/{id}?...`.
-const esResumen = (endpoint: string) => /\/resumen(\/\d+)?\?/.test(endpoint);
+// Resumen del auditado: `.../resumen/{persona}/{cargo}?...`; del ejecutor: `.../resumen/{id}?...`.
+const esResumen = (endpoint: string) => /\/resumen(\/\d+){1,2}\?/.test(endpoint);
 
 const midGet = jest.fn((endpoint: string) => {
   if (esResumen(endpoint)) return of({ Data: resumen });
@@ -82,7 +82,7 @@ describe("VistaAuditadoAccionesComponent", () => {
 
     const cargo = environment.CARGO.JEFE_DEPENDENCIA_ID;
     expect(cargo).toBe(312);
-    expect(consultas()).toContain(`gestion-accion/auditado/10/${cargo}/resumen?vigencia_id=1&tipo_evaluacion_id=${tipoEvaluacionId}`);
+    expect(consultas()).toContain(`gestion-accion/auditado/resumen/10/${cargo}?vigencia_id=1&tipo_evaluacion_id=${tipoEvaluacionId}`);
     expect(consultasDeTabla()).toContain(`gestion-accion/auditado/10/${cargo}?vigencia_id=1&tipo_evaluacion_id=${tipoEvaluacionId}&limit=25&offset=0`);
   });
 

@@ -21,6 +21,11 @@ export class VistaAuditorAccionesComponent extends VistaGestionBase {
     return `gestion-accion/auditor/${this.personaId}`;
   }
 
+  /** El MID expone el resumen como `auditor/resumen/:persona_id` (la acción va antes del id). */
+  protected override get rutaResumen(): string {
+    return `gestion-accion/auditor/resumen/${this.personaId}`;
+  }
+
   protected override paramsExtra(): Record<string, string> {
     return { alcance: rolesVenTodasAcciones.includes(this.rol) ? "todas" : "asignadas" };
   }

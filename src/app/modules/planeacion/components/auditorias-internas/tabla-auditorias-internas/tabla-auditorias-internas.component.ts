@@ -403,7 +403,7 @@ export class TablaAuditoriasInternasComponent implements OnInit {
     const personaIdAuditado = this.personaId || await this.userService.getPersonaId();
     const documentosVisiblesAuditado: any[] = await lastValueFrom(
       this.planAuditoriaMid
-        .get(`auditado/${personaIdAuditado}/documento?auditoria_id=${auditoriaId}&cargo_id=${this.cargoId}`)
+        .get(`auditado/documento/${personaIdAuditado}?auditoria_id=${auditoriaId}&cargo_id=${this.cargoId}`)
         .pipe(
           catchError((error) => {
             console.error("Error consultando documentos visibles para auditado:", error);

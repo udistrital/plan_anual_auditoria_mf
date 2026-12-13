@@ -34,12 +34,13 @@ export class VistaAuditadoAccionesComponent extends VistaGestionBase implements 
   }
 
   /**
-   * El MID expone el resumen del Ejecutor como `ejecutor/resumen/:usuarioId`
+   * El MID expone el resumen como `ejecutor/resumen/:usuarioId` y
+   * `auditado/resumen/:persona_id/:cargo_id` (la acción va antes de los ids).
    */
   protected override get rutaResumen(): string {
     return this.rol === environment.ROL.EJECUTOR
       ? `gestion-accion/ejecutor/resumen/${this.personaId}`
-      : super.rutaResumen;
+      : `gestion-accion/auditado/resumen/${this.personaId}/${this.cargoId}`;
   }
 
   botonDe(fila: AccionGestion): BotonFila {

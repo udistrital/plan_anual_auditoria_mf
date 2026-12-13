@@ -28,8 +28,8 @@ const auditorias = [
   fila('3', ESTADO.RECHAZADO_PLAN_MEJORAMIENTO, { plan_mejoramiento_id: 'p3', total_observaciones: 2 }),
 ];
 
-// Resumen del auditado: `.../resumen?...`; del ejecutor: `.../resumen/{id}?...`.
-const esResumen = (endpoint: string) => /\/resumen(\/\d+)?\?/.test(endpoint);
+// Resumen del auditado: `.../resumen/{persona}/{cargo}?...`; del ejecutor: `.../resumen/{id}?...`.
+const esResumen = (endpoint: string) => /\/resumen(\/\d+){1,2}\?/.test(endpoint);
 
 /** Simula el MID: filtra por estado_ids como lo hace el endpoint real. */
 const midGet = jest.fn((endpoint: string) => {
@@ -78,7 +78,7 @@ describe('VistaAuditadoComponent', () => {
     beforeEach(() => crear(environment.ROL.JEFE_DEPENDENCIA));
 
   it('consulta los endpoints del auditado con persona, cargo y filtros', () => {
-    expect(endpoints()).toContain(`plan-mejoramiento/formulacion/auditado/10/${environment.CARGO.JEFE_DEPENDENCIA_ID}/resumen?vigencia_id=1&tipo_evaluacion_id=${environment.TIPO_EVALUACION.AUDITORIA_INTERNA_ID}`);
+    expect(endpoints()).toContain(`plan-mejoramiento/formulacion/auditado/resumen/10/${environment.CARGO.JEFE_DEPENDENCIA_ID}?vigencia_id=1&tipo_evaluacion_id=${environment.TIPO_EVALUACION.AUDITORIA_INTERNA_ID}`);
     expect(endpoints().some((e) => e.startsWith(`plan-mejoramiento/formulacion/auditado/10/${environment.CARGO.JEFE_DEPENDENCIA_ID}?`) && e.includes('limit=10&offset=0'))).toBe(true);
   });
 
