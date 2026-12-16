@@ -1,11 +1,79 @@
 <plantilla-modal
   [icono]="'file_copy'"
-  [titulo]="'Cargar archivo'"
-  [descripcion]="'Cargue de un archivo para procesamiento'"
+  [titulo]="data.multiple ? 'Cargar evidencias' : 'Cargar archivo'"
+  [descripcion]="data.multiple ? 'Seleccione los archivos de evidencia que desea cargar' : 'Cargue de un archivo para procesamiento'"
   [contenido]="contenidoDeModal"
 ></plantilla-modal>
 
 <ng-template #contenidoDeModal>
+  @if (data.multiple) {
+    <!-- Modo múltiple (#980): varios archivos, con validación de formato, tamaño y cantidad -->
+    <div class="row">
+      <div class="col-12">
+        <div class="row d-flex align-items-center mt-4" data-testid="cargue-multiple">
+          <div class="col-12 col-md-9">
+            <p class="mb-1"><strong>Formatos permitidos:</strong> {{ formatosPermitidos }}</p>
+            <p class="mb-0">Máximo {{ maxArchivos }} archivos por cargue, de {{ maxMb }} MB cada uno.</p>
+          </div>
+          <input
+            type="file"
+            hidden
+            multiple
+            #fileInput
+            data-testid="input-archivos"
+            (change)="onArchivosSeleccionados($event)"
+            [accept]="aceptarMultiple"
+          />
+          <div class="col-12 col-md-3 d-flex justify-content-center">
+            <button
+              mat-raised-button
+              color="primary"
+              type="button"
+              data-testid="examinar-archivos"
+              [disabled]="archivos.length >= maxArchivos"
+              (click)="onArchivoInputClick()"
+            >
+              <mat-icon>search</mat-icon>
+              Examinar
+            </button>
+          </div>
+        </div>
+
+        @if (archivos.length) {
+          <ul class="list-unstyled mt-3 mb-0" data-testid="lista-archivos" aria-label="Archivos seleccionados">
+            @for (archivo of archivos; track archivo.name + archivo.size; let i = $index) {
+              <li class="d-flex align-items-center justify-content-between py-1">
+                <span class="d-flex align-items-center">
+                  <mat-icon class="me-2" color="primary">description</mat-icon>
+                  <span>{{ archivo.name }}</span>
+                  <small class="ms-2 text-muted">({{ (archivo.size / 1048576) | number: '1.0-2' }} MB)</small>
+                </span>
+                <button
+                  mat-icon-button
+                  type="button"
+                  [attr.aria-label]="'Quitar ' + archivo.name"
+                  (click)="quitarArchivoDeLista(i)"
+                >
+                  <mat-icon>close</mat-icon>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+
+        @if (erroresSeleccion.length) {
+          <div class="mt-3 text-danger" role="alert" data-testid="errores-archivos">
+            <p class="mb-1"><strong>No se agregaron estos archivos:</strong></p>
+            <ul class="mb-0">
+              @for (error of erroresSeleccion; track error.nombre) {
+                <li>{{ error.nombre }}: {{ error.motivo }}</li>
+              }
+            </ul>
+          </div>
+        }
+      </div>
+    </div>
+  } @else {
   <!-- Selector de archivo -->
   <div class="row">
     <div class="col-12">
@@ -43,11 +111,14 @@
       </div>
     </div>
   </div>
+  }
 
   <!-- Confirmación -->
   <div class="d-flex justify-content-center align-items-center fondo-acento-50 mb-2 mt-4">
     <mat-icon>info</mat-icon>
-    <p class="mx-2">¿Hacer el cargue del archivo seleccionado?</p>
+    <p class="mx-2">
+      {{ data.multiple ? '¿Hacer el cargue de los archivos seleccionados?' : '¿Hacer el cargue del archivo seleccionado?' }}
+    </p>
   </div>
 
   <!-- Acciones -->
@@ -67,7 +138,7 @@
       color="primary"
       (click)="cargarArchivo()"
       class="mb-sm"
-      [disabled]="!archivo"
+      [disabled]="data.multiple ? !archivos.length : !archivo"
       data-tour="boton-subir-archivo"
     >
       <mat-icon>cloud_upload</mat-icon>

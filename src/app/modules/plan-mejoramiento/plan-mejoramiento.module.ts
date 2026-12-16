@@ -23,6 +23,7 @@ import { RegistroAvancesComponent } from './components/gestion-acciones/registro
 import { FormularioCalificacionComponent } from './components/gestion-acciones/registro-avances/formulario-calificacion/formulario-calificacion.component';
 import { PanelFichaAccionComponent } from './components/gestion-acciones/registro-avances/panel-ficha-accion/panel-ficha-accion.component';
 import { PanelHistorialCalificacionesComponent } from './components/gestion-acciones/registro-avances/panel-historial-calificaciones/panel-historial-calificaciones.component';
+import { ProgresoCargueEvidenciasComponent } from './components/gestion-acciones/registro-avances/progreso-cargue-evidencias/progreso-cargue-evidencias.component';
 import { PanelForoAccionComponent } from './components/gestion-acciones/registro-avances/panel-foro-accion/panel-foro-accion.component';
 import { FormulacionPlanesComponent } from './components/formulacion-planes/formulacion-planes.component';
 import { VistaAuditadoComponent } from './components/formulacion-planes/vista-auditado/vista-auditado.component';
@@ -46,6 +47,7 @@ import { AsignarPlanesComponent } from './components/asignar-planes/asignar-plan
     PanelFichaAccionComponent,
     PanelHistorialCalificacionesComponent,
     PanelForoAccionComponent,
+    ProgresoCargueEvidenciasComponent,
     ModalObservacionAccionComponent,
     ModalHistorialObservacionesAccionComponent,
     ModalRechazoPlanComponent,

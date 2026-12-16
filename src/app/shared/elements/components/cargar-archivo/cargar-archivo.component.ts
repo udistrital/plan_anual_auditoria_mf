@@ -7,6 +7,13 @@ import { AlertService } from "src/app/shared/services/alert.service";
 import { ReferenciaPdfService } from "src/app/core/services/referencia-pdf.service";
 import { environment } from "src/environments/environment";
 import * as XLSX from "xlsx";
+import {
+  ErrorArchivoEvidencia,
+  agregarEvidencias,
+  atributoAccept,
+  extensionesPermitidasTexto,
+  nombreAcotado,
+} from "src/app/shared/utils/evidencias-cargue.util";
 
 @Component({
     selector: "app-cargar-archivo",
@@ -15,6 +22,13 @@ import * as XLSX from "xlsx";
 })
 export class CargarArchivoComponent {
   archivo: File | null = null;
+  /** Modo `multiple` (#980): archivos elegidos y rechazos de la última selección. */
+  archivos: File[] = [];
+  erroresSeleccion: ErrorArchivoEvidencia[] = [];
+  readonly formatosPermitidos = extensionesPermitidasTexto();
+  readonly aceptarMultiple = atributoAccept();
+  readonly maxArchivos = environment.EVIDENCIAS_CARGUE.MAX_ARCHIVOS;
+  readonly maxMb = environment.EVIDENCIAS_CARGUE.TAMANO_MAXIMO_MB;
   @ViewChild("fileInput", { static: false }) fileInput!: ElementRef;
 
   constructor(
@@ -42,8 +56,41 @@ export class CargarArchivoComponent {
       nuevo?: boolean;
       documentoIdActualizar?: string;
       soloSeleccionar?: boolean;
+      /**
+       * Selección de varios archivos de evidencia (#980). Valida formato, tamaño y cantidad con
+       * `environment.EVIDENCIAS_CARGUE` y devuelve `{ documentos }` sin subir nada (como `soloSeleccionar`).
+       * Sin este flag el componente se comporta como siempre.
+       */
+      multiple?: boolean;
     }
   ) {}
+
+  /** Modo `multiple`: suma los archivos elegidos a la lista, validándolos. */
+  onArchivosSeleccionados(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const elegidos = Array.from(input.files ?? []);
+    const { lista, errores } = agregarEvidencias(this.archivos, elegidos);
+    this.archivos = lista;
+    this.erroresSeleccion = errores;
+    // Se limpia para poder volver a elegir el mismo archivo si lo quitaron
+    input.value = "";
+  }
+
+  quitarArchivoDeLista(indice: number): void {
+    this.archivos = this.archivos.filter((_, i) => i !== indice);
+    this.erroresSeleccion = [];
+  }
+
+  retornarArchivos(): void {
+    const fecha = new Date().toLocaleString();
+    const documentos = this.archivos.map((archivo) => ({
+      ...this.data,
+      nombre: nombreAcotado(archivo.name),
+      archivo,
+      fecha_creacion: fecha,
+    }));
+    this.dialogRef.close({ documentos });
+  }
 
   onArchivoSelecionado(event: any): void {
     const input = event.target as HTMLInputElement;
@@ -77,6 +124,15 @@ export class CargarArchivoComponent {
   }
 
   async cargarArchivo(): Promise<void> {
+    if (this.data.multiple) {
+      if (!this.archivos.length) {
+        this.alertService.showErrorAlert("No se ha seleccionado ningún archivo.");
+        return;
+      }
+      this.retornarArchivos();
+      return;
+    }
+
     if (!this.archivo) {
       this.alertService.showErrorAlert("No se ha seleccionado ningún archivo.");
       return;

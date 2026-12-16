@@ -117,7 +117,7 @@
             </h5>
           </div>
           <small class="texto-secundario">
-            {{ documentosGuardados }} {{ documentosGuardados === 1 ? 'documento guardado' : 'documentos guardados' }} · solo se admiten archivos PDF
+            {{ documentosGuardados }} {{ documentosGuardados === 1 ? 'documento guardado' : 'documentos guardados' }} · formatos: {{ formatosPermitidos }}
           </small>
         </div>
         @if (esAuditorAsignado()) {
@@ -125,9 +125,9 @@
             <mat-icon>{{ habilitado ? 'lock' : 'lock_open' }}</mat-icon>
             {{ habilitado ? 'Bloquear cargue para revisar' : 'Habilitar cargue' }}
           </button>
-        } @else {
-          <button mat-flat-button color="primary" [disabled]="!habilitado" (click)="agregarDocumento()">
-            <mat-icon>add</mat-icon> Añadir documento
+        } @else if (puedeCargarEvidencias) {
+          <button mat-flat-button color="primary" [disabled]="!habilitado || subiendoEvidencias" data-testid="anadir-documentos" (click)="agregarDocumento()">
+            <mat-icon>add</mat-icon> Añadir documentos
           </button>
         }
       </div>
@@ -153,43 +153,31 @@
       @if (documentos.length) {
         <ul class="evidencias">
           @for (documento of documentos; track documento; let i = $index) {
-            <li class="evidencia" [class.evidencia-pendiente]="!documento.nuxeo_enlace">
+            <li class="evidencia">
               <span class="icono-archivo" aria-hidden="true">
-                <mat-icon>{{ documento.nuxeo_enlace ? 'picture_as_pdf' : 'upload_file' }}</mat-icon>
+                <mat-icon>{{ iconoEvidencia(documento.nombre) }}</mat-icon>
               </span>
               <div>
                 <div class="evidencia-nombre">
                   {{ documento.nombre }}
-                  @if (!documento.nuxeo_enlace) {
-                    <span class="chip chip-alerta">Sin guardar</span>
-                  }
                 </div>
                 <div class="evidencia-meta">
-                  @if (documento.nuxeo_enlace) {
-                    {{ documento.usuario || 'Usuario' }}@if (documento.rol) { · {{ nombreRol(documento.rol) }} } · {{ documento.fecha_creacion | date: 'dd/MM/yyyy' }}
-                  } @else {
-                    Seleccionado por {{ documento.usuario || 'usted' }} · aún no se ha enviado al gestor documental
-                  }
+                  {{ documento.usuario || 'Usuario' }}@if (documento.rol) { · {{ nombreRol(documento.rol) }} } · {{ documento.fecha_creacion | date: 'dd/MM/yyyy' }}
                 </div>
               </div>
               <div class="evidencia-acciones">
-                <button mat-button color="primary" (click)="verDocumento(i)">
-                  <mat-icon>visibility</mat-icon> Ver
-                </button>
-                @if (documento.nuxeo_enlace) {
-                  <button mat-icon-button (click)="descargarDocumento(i)" [attr.aria-label]="'Descargar ' + documento.nombre" matTooltip="Descargar">
-                    <mat-icon>download</mat-icon>
-                  </button>
-                } @else {
-                  <button mat-flat-button color="primary" [disabled]="!habilitado" (click)="subirDocumento(i)">
-                    <mat-icon>cloud_upload</mat-icon> Guardar
+                @if (esPdf(documento.nombre)) {
+                  <button mat-button color="primary" (click)="verDocumento(i)">
+                    <mat-icon>visibility</mat-icon> Ver
                   </button>
                 }
-                @if (esAuditorAsignado() || !documento.nuxeo_enlace) {
+                <button mat-icon-button (click)="descargarDocumento(i)" [attr.aria-label]="'Descargar ' + documento.nombre" matTooltip="Descargar">
+                  <mat-icon>download</mat-icon>
+                </button>
+                @if (esAuditorAsignado()) {
                   <button mat-icon-button (click)="eliminarDocumento(i)"
-                    [attr.aria-label]="(documento.nuxeo_enlace ? 'Eliminar ' : 'Quitar ') + documento.nombre"
-                    [matTooltip]="documento.nuxeo_enlace ? 'Eliminar' : 'Quitar'">
-                    <mat-icon>{{ documento.nuxeo_enlace ? 'delete_outline' : 'close' }}</mat-icon>
+                    [attr.aria-label]="'Eliminar ' + documento.nombre" matTooltip="Eliminar">
+                    <mat-icon>delete_outline</mat-icon>
                   </button>
                 }
               </div>
@@ -204,7 +192,7 @@
             @if (esAuditorAsignado()) {
               La dependencia aún no ha cargado soportes.
             } @else if (habilitado) {
-              Use “Añadir documento” para adjuntar el primer soporte en PDF.
+              Use “Añadir documentos” para adjuntar los primeros soportes.
             } @else {
               Podrá adjuntar soportes cuando el auditor habilite el cargue.
             }

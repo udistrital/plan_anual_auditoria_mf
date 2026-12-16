@@ -247,6 +247,16 @@ export const environment = {
     PLAN_MEJORAMIENTO: "PLAN DE MEJORAMIENTO",
   },
 
+  // Cargue de evidencias de avance (#980). El gestor documental corta las peticiones a los ~30 s: un archivo por POST.
+  // El gestor rechaza (400) archivos de menos de 748 bytes (base64 < 1000 caracteres).
+  EVIDENCIAS_CARGUE: {
+    EXTENSIONES: ['pdf', 'xlsx', 'xls', 'doc', 'docx', 'zip', 'rar', 'jpg', 'jpeg', 'png'],
+    TAMANO_MAXIMO_MB: 10,
+    TAMANO_MINIMO_BYTES: 748,
+    MAX_ARCHIVOS: 10,
+    LONGITUD_MAXIMA_NOMBRE: 120,
+  },
+
   TIPO_DOCUMENTO: {
     ACTA_COMITE_COORDINADOR: 179,
     PROGRAMA_TRABAJO_AUDITORIA: 180,

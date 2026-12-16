@@ -1,7 +1,7 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
-import { catchError, EMPTY, forkJoin, map, Observable, of, switchMap } from 'rxjs';
+import { catchError, EMPTY, firstValueFrom, forkJoin, map, Observable, of, switchMap } from 'rxjs';
 import { Auditoria, tituloYSubtituloAuditoria } from 'src/app/shared/data/models/auditoria';
 import { PlanAnualAuditoriaMid } from 'src/app/core/services/plan-anual-auditoria-mid.service';
 import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-auditoria.service';
@@ -23,6 +23,9 @@ import { CalificacionHistorial, PanelHistorialCalificacionesComponent } from './
 import { DatosPanelForo, PanelForoAccionComponent } from './panel-foro-accion/panel-foro-accion.component';
 import { EntradaNotificacionPlan, NotificacionesPlanMejoramientoService } from 'src/app/shared/services/notificaciones-plan-mejoramiento.service';
 import { nombreTercero } from "src/app/shared/utils/nombre-completo.util";
+import { esPdf, extensionesPermitidasTexto, iconoEvidencia, tipoMimeDe } from 'src/app/shared/utils/evidencias-cargue.util';
+import { CargueBloqueadoError, crearEstadoCargue, EstadoCargue, ItemCargue, subirEnSecuencia } from './cargue-evidencias';
+import { ProgresoCargueEvidenciasComponent } from './progreso-cargue-evidencias/progreso-cargue-evidencias.component';
 
 interface DocumentoAvances extends DocumentoReferenciaPdf {
   tipoArchivo: string;
@@ -103,6 +106,12 @@ export class RegistroAvancesComponent implements OnInit {
 
   usuarioId = 0;
   roles: string[] = [];
+
+  /** Hay evidencias subiéndose: se avisa antes de recargar o salir de la pantalla (#980). */
+  subiendoEvidencias = false;
+  readonly iconoEvidencia = iconoEvidencia;
+  readonly esPdf = esPdf;
+  readonly formatosPermitidos = extensionesPermitidasTexto();
 
   constructor(
     private readonly route: ActivatedRoute,
@@ -197,6 +206,7 @@ export class RegistroAvancesComponent implements OnInit {
       doc.nombre = metadata?.['nombre'] || 'Sin nombre';
       doc.rol = metadata?.['rol'] || '';
       doc.usuario = metadata?.['creado_por'];
+      doc.tipoArchivo = tipoMimeDe(doc.nombre);
     }
   }
 
@@ -226,6 +236,19 @@ export class RegistroAvancesComponent implements OnInit {
 
   get documentosGuardados(): number {
     return this.documentos.filter(d => d.nuxeo_enlace).length;
+  }
+
+  /**
+   * Jefe OCI y Auditor Experto solo bloquean y habilitan el cargue (desde el listado, de todo el plan): no suben
+   * evidencias. Se usa la misma prioridad de roles que el foro, donde ambos van primero (#980).
+   */
+  get soloBloqueaCargue(): boolean {
+    const rol = this.rolService.getRolPrioritario(PRIORIDAD_ROL_FORO);
+    return rol === environment.ROL.JEFE || rol === environment.ROL.AUDITOR_EXPERTO;
+  }
+
+  get puedeCargarEvidencias(): boolean {
+    return !this.esAuditorAsignado() && !this.soloBloqueaCargue;
   }
 
   get criterioActual(): CriterioEvaluacion | undefined {
@@ -291,7 +314,9 @@ export class RegistroAvancesComponent implements OnInit {
 
   // ─── Evidencias ─────────────────────────────────────────────────────────────
 
+  /** Elige varios archivos; al confirmar se validan y se suben de a uno, sin paso «Guardar» posterior (#980). */
   agregarDocumento() {
+    if (!this.habilitado || !this.puedeCargarEvidencias || this.subiendoEvidencias) return;
     const ref = this.dialog.open(CargarArchivoComponent, {
       width: "800px",
       data: {
@@ -299,17 +324,12 @@ export class RegistroAvancesComponent implements OnInit {
         id: this.accionId,
         cargaLambda: false,
         soloSeleccionar: true,
+        multiple: true,
       }
     });
     ref.afterClosed().subscribe((data) => {
-      if (data) {
-        const doc = data?.documento as DocumentoAvances;
-        this.tercerosService.getTerceroById(this.usuarioId).subscribe(t => {
-          doc.usuario = nombreTercero(t);
-        });
-        doc.rol = this.roles.filter(r => r in environment.ROL)[0];
-        this.documentos.unshift(doc);
-      }
+      const documentos = data?.documentos as { archivo: File; nombre: string }[] | undefined;
+      if (documentos?.length) void this.iniciarCargue(documentos);
     });
   }
 
@@ -328,52 +348,115 @@ export class RegistroAvancesComponent implements OnInit {
     });
   }
 
-  subirDocumento(index: number) {
-    const archivo = this.documentos[index];
-    const archivoSubir = {
-      IdTipoDocumento: environment.TIPO_DOCUMENTO.PLAN_MEJORAMIENTO,
-      nombre: archivo?.nombre,
-      descripcion: "Soporte de avance de acciones del plan de mejoramiento",
-      file: archivo.archivo,
-    };
-    const metadata = {
-      creado_por: archivo.usuario,
-      nombre: archivo?.nombre,
-      rol: archivo.rol,
-    };
-    this.alertService.showConfirmAlert(
-      '¿Está seguro de guardar este documento? Si requiere modificarlo debe notificar al auditor',
-      'Guardar documento'
-    ).then((resp) => {
-      if (!resp.isConfirmed) return;
-      this.gestorDocumentalService.guardarArchivos([archivoSubir]).pipe(
-        switchMap((nuxeoResp: any[]) => {
-          const archivoGuardado = nuxeoResp[0]?.res;
-          return this.referenciaService.guardarReferencia(
-            archivoGuardado,
-            "Accion Mejora",
-            this.accionId,
-            environment.TIPO_DOCUMENTO_PARAMETROS.SOPORTE_AVANCE_ACCIONES,
-            metadata,
-            true,
-          );
-        }),
-      ).subscribe({
-        next: (referencia: any) => {
-          // Se ubica por referencia: si mientras se subía se añadió otro archivo, el índice ya no es el mismo
-          const posicion = this.documentos.indexOf(archivo);
-          if (posicion >= 0) {
-            this.documentos[posicion] = referencia?.Data as DocumentoAvances;
-          }
-          this.completarDatosDocs();
-          this.alertService.showSuccessAlert('El archivo ha sido guardado con éxito.');
-        },
-        error: (err) => {
-          console.error(err);
-          this.alertService.showErrorAlert('No se ha podido guardar el documento.');
-        },
-      });
+  /** Autor de los documentos: se consulta una sola vez; sin él no se carga nada (no se guarda un documento sin autor). */
+  private async obtenerAutor(): Promise<{ usuario: string; rol: string } | null> {
+    try {
+      const usuario = nombreTercero(await firstValueFrom(this.tercerosService.getTerceroById(this.usuarioId)));
+      if (!usuario) throw new Error('El tercero no tiene nombre');
+      return { usuario, rol: this.rolService.getRolPrioritario(PRIORIDAD_ROL_FORO) ?? '' };
+    } catch (error) {
+      console.error(error);
+      this.alertService.showErrorAlert('No se pudo verificar su usuario, por eso no se cargó ningún archivo. Intente de nuevo.');
+      return null;
+    }
+  }
+
+  private async iniciarCargue(documentos: { archivo: File; nombre: string }[]) {
+    const autor = await this.obtenerAutor();
+    if (!autor) return;
+    const estado = crearEstadoCargue(documentos);
+    this.dialog.open(ProgresoCargueEvidenciasComponent, {
+      width: '640px',
+      disableClose: true,
+      autoFocus: 'dialog',
+      data: { estado, reintentar: () => void this.reintentarCargue(estado, autor) },
     });
+    await this.subirPendientes(estado, autor);
+  }
+
+  private async subirPendientes(estado: EstadoCargue, autor: { usuario: string; rol: string }, nombresGuardados?: Set<string>) {
+    this.subiendoEvidencias = true;
+    try {
+      await subirEnSecuencia(estado, (item) => this.subirUno(item, autor), {
+        existe: nombresGuardados ? (item) => nombresGuardados.has(item.nombre) : undefined,
+        alCambiar: () => this.changeDetector.detectChanges(),
+      });
+    } finally {
+      this.subiendoEvidencias = false;
+      this.changeDetector.detectChanges();
+    }
+  }
+
+  /**
+   * El cargue puede bloquearse (por la acción o de forma masiva) con la pantalla ya abierta: antes de cada archivo se
+   * vuelve a leer `en_revision` y, si ya no está habilitado, no se sube y la pantalla pasa a «bloqueado» (#980).
+   */
+  private async verificarCargueHabilitado(): Promise<void> {
+    const res: any = await firstValueFrom(this.planAuditoriaCrud.get(`accion-mejora?query=_id:${this.accionId}&fields=en_revision&limit=1`));
+    if (res?.Data?.[0]?.en_revision !== true) {
+      this.habilitado = false;
+      if (this.accion) this.accion.en_revision = false;
+      this.changeDetector.detectChanges();
+      throw new CargueBloqueadoError();
+    }
+  }
+
+  /** Un archivo: se sube al gestor y, apenas termina, se guarda su referencia en la acción. */
+  private async subirUno(item: ItemCargue, autor: { usuario: string; rol: string }) {
+    await this.verificarCargueHabilitado();
+    const guardado = await firstValueFrom(this.gestorDocumentalService.guardarArchivo({
+      IdTipoDocumento: environment.TIPO_DOCUMENTO.PLAN_MEJORAMIENTO,
+      nombre: item.nombre,
+      descripcion: "Soporte de avance de acciones del plan de mejoramiento",
+      file: item.archivo,
+    }));
+    const referencia: any = await firstValueFrom(this.referenciaService.guardarReferencia(
+      guardado,
+      "Accion Mejora",
+      this.accionId,
+      environment.TIPO_DOCUMENTO_PARAMETROS.SOPORTE_AVANCE_ACCIONES,
+      { creado_por: autor.usuario, nombre: item.nombre, rol: autor.rol },
+      true,
+    ));
+    if (!referencia?.Data) throw new Error('No se guardó la referencia del documento');
+    this.documentos.unshift(referencia.Data as DocumentoAvances);
+    this.completarDatosDocs();
+  }
+
+  /**
+   * Reintenta solo los fallidos. Antes compara con los documentos que la acción ya tiene en el servidor: un archivo
+   * puede haberse guardado aunque su respuesta se perdiera, y subirlo otra vez lo duplicaría.
+   */
+  private async reintentarCargue(estado: EstadoCargue, autor: { usuario: string; rol: string }) {
+    if (estado.enCurso) return;
+    try {
+      const guardados = await firstValueFrom(this.referenciaService.consultarDocumentos(this.accionId, {
+        tipo_id: environment.TIPO_DOCUMENTO_PARAMETROS.SOPORTE_AVANCE_ACCIONES,
+        referenciaTipo: 'Accion Mejora',
+        limit: 0,
+      }));
+      this.documentos = (guardados as DocumentoAvances[]) || [];
+      this.completarDatosDocs();
+      const nombres = new Set(this.documentos.map((d) => String(d.metadatos?.['nombre'] ?? '')));
+      await this.subirPendientes(estado, autor, nombres);
+    } catch (error) {
+      console.error(error);
+      this.alertService.showErrorAlert('No se pudo verificar lo ya guardado; no se reintentó para no duplicar archivos.');
+    }
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  avisarAntesDeSalir(evento: BeforeUnloadEvent) {
+    if (!this.subiendoEvidencias) return;
+    evento.preventDefault();
+    evento.returnValue = '';
+  }
+
+  /** Guardia de salida de la ruta: no se abandona la pantalla con archivos subiéndose. */
+  puedeSalir(): boolean {
+    if (!this.subiendoEvidencias) return true;
+    this.alertService.showErrorAlert('Hay archivos guardándose. Espere a que termine el cargue para salir.');
+    return false;
   }
 
   async descargarDocumento(index: number) {
