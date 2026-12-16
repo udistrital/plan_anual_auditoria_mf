@@ -2,8 +2,12 @@ import type { AccionGestion } from "src/app/shared/data/models/plan-mejoramiento
 import {
   botonAuditado,
   botonAuditor,
+  botonesCargueVisibles,
+  mensajeErrorCargueMasivo,
   porcentaje,
+  textoResultadoCargue,
   textoVencimiento,
+  textosCargueMasivo,
 } from "./gestion-acciones.utilidades";
 
 const accion = (extra: Partial<AccionGestion> = {}): AccionGestion => ({
@@ -90,5 +94,52 @@ describe("porcentaje", () => {
 
   it("es 0 sin total", () => {
     expect(porcentaje(0, 0)).toBe(0);
+  });
+});
+
+describe("cargue masivo de todas las acciones (#980)", () => {
+  it("el texto de confirmación aclara que aplica a todas, sin importar plan ni filtros", () => {
+    const bloquear = textosCargueMasivo(false);
+    expect(bloquear.titulo).toBe("Bloquear cargue de todas las acciones");
+    expect(bloquear.mensaje).toContain("todos los planes y vigencias");
+    expect(bloquear.mensaje).toContain("sin importar los filtros");
+    expect(bloquear.mensaje).toContain("no podrán subir evidencias");
+
+    const habilitar = textosCargueMasivo(true);
+    expect(habilitar.titulo).toBe("Habilitar cargue de todas las acciones");
+    expect(habilitar.mensaje).toContain("podrán subir evidencias");
+  });
+
+  it("el resultado distingue lo que cambió, lo que ya estaba y cuando no hay acciones", () => {
+    expect(textoResultadoCargue(false, { total: 5, actualizadas: 3 })).toBe("Se ha bloqueado el cargue de 3 de 5 acción(es).");
+    expect(textoResultadoCargue(true, { total: 5, actualizadas: 5 })).toBe("Se ha habilitado el cargue de 5 de 5 acción(es).");
+    expect(textoResultadoCargue(false, { total: 4, actualizadas: 0 })).toContain("ya estaba bloqueado");
+    expect(textoResultadoCargue(true, { total: 0, actualizadas: 0 })).toContain("No hay acciones");
+    expect(textoResultadoCargue(true, undefined)).toContain("No hay acciones");
+  });
+
+  it("el mensaje de error depende del estado HTTP", () => {
+    expect(mensajeErrorCargueMasivo(403)).toContain("no tiene permiso");
+    expect(mensajeErrorCargueMasivo(502)).toContain("se devolvieron las ya cambiadas");
+    expect(mensajeErrorCargueMasivo(500)).toBe("No se pudo cambiar el cargue de las acciones.");
+    expect(mensajeErrorCargueMasivo()).toBe("No se pudo cambiar el cargue de las acciones.");
+  });
+});
+
+describe("botones del cargue masivo según el estado global (#980)", () => {
+  it("todas bloqueadas: solo «Habilitar»", () => {
+    expect(botonesCargueVisibles({ total: 23, habilitadas: 0 })).toEqual({ bloquear: false, habilitar: true });
+  });
+  it("todas habilitadas: solo «Bloquear»", () => {
+    expect(botonesCargueVisibles({ total: 23, habilitadas: 23 })).toEqual({ bloquear: true, habilitar: false });
+  });
+  it("mezcladas: los dos", () => {
+    expect(botonesCargueVisibles({ total: 23, habilitadas: 5 })).toEqual({ bloquear: true, habilitar: true });
+  });
+  it("sin acciones: ninguno", () => {
+    expect(botonesCargueVisibles({ total: 0, habilitadas: 0 })).toEqual({ bloquear: false, habilitar: false });
+  });
+  it("estado desconocido: los dos", () => {
+    expect(botonesCargueVisibles(null)).toEqual({ bloquear: true, habilitar: true });
   });
 });
