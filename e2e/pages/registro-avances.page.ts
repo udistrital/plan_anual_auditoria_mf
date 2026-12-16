@@ -22,6 +22,16 @@ export class RegistroAvancesPage extends BasePage {
   readonly botonHistorial: Locator;
   readonly enlacesVerDetalle: Locator;
   readonly botonAnadirDocumento: Locator;
+  /** Selector de archivos (modo múltiple, #980) y modal de progreso del cargue. */
+  readonly selector: Locator;
+  readonly inputArchivos: Locator;
+  readonly erroresSeleccion: Locator;
+  readonly listaSeleccion: Locator;
+  readonly botonSubir: Locator;
+  readonly resumenCargue: Locator;
+  readonly botonReintentar: Locator;
+  readonly botonCerrarCargue: Locator;
+  readonly estadoArchivos: Locator;
   readonly botonCargue: Locator;
   readonly botonNuevaCalificacion: Locator;
   readonly stepper: Locator;
@@ -42,7 +52,16 @@ export class RegistroAvancesPage extends BasePage {
     this.botonHistorial = page.getByRole('button', { name: /Historial \(\d+\)/ });
     // Enlaces retirados en #947 (se usan para comprobar que ya no están)
     this.enlacesVerDetalle = page.getByRole('button', { name: /^Ver (hallazgo|acción)$/ });
-    this.botonAnadirDocumento = page.getByRole('button', { name: 'Añadir documento' });
+    this.botonAnadirDocumento = page.getByRole('button', { name: /^\s*add\s*Añadir documentos?\s*$|Añadir documentos?/ });
+    this.selector = page.locator('mat-dialog-container').filter({ has: page.getByTestId('cargue-multiple') });
+    this.inputArchivos = page.getByTestId('input-archivos');
+    this.erroresSeleccion = page.getByTestId('errores-archivos');
+    this.listaSeleccion = page.getByTestId('lista-archivos');
+    this.botonSubir = page.getByRole('button', { name: 'Sí, subir' });
+    this.resumenCargue = page.getByTestId('resumen-cargue');
+    this.botonReintentar = page.getByTestId('reintentar-fallidos');
+    this.botonCerrarCargue = page.getByTestId('cerrar-cargue');
+    this.estadoArchivos = page.getByTestId('estado-archivos').locator('li');
     this.botonCargue = page.getByRole('button', { name: /Bloquear cargue para revisar|Habilitar cargue/ });
     this.botonNuevaCalificacion = page.getByRole('button', { name: 'Nueva calificación' });
     this.stepper = page.locator('mat-stepper');
@@ -51,6 +70,18 @@ export class RegistroAvancesPage extends BasePage {
     this.formulario = new FormularioCalificacion(page);
     this.ficha = new PanelFichaAccion(page);
     this.foro = new PanelForo(page);
+  }
+
+  /** Abre el selector múltiple y elige los archivos (sin confirmar todavía). */
+  async elegirArchivos(rutas: string[]) {
+    await this.botonAnadirDocumento.click();
+    await expect(this.inputArchivos).toBeAttached();
+    await this.inputArchivos.setInputFiles(rutas);
+  }
+
+  /** Fila de una evidencia ya guardada en la lista. */
+  evidencia(nombre: string): Locator {
+    return this.page.locator('li.evidencia').filter({ hasText: nombre });
   }
 
   async abrir(accionId: string, variante: VarianteRegistro) {
