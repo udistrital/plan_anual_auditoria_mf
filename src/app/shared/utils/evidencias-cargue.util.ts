@@ -122,10 +122,23 @@ export function tipoMimeDe(nombre: string | null | undefined): string {
   return TIPOS_MIME[extensionDe(nombre ?? '')] ?? 'application/octet-stream';
 }
 
-/** Solo el PDF se puede ver en el visor de la aplicación; el resto se descarga. */
+const EXTENSIONES_IMAGEN = ['jpg', 'jpeg', 'png'];
+
 export function esPdf(nombre: string | null | undefined): boolean {
   return extensionDe(nombre ?? '') === 'pdf';
 }
+
+export function esImagen(nombre: string | null | undefined): boolean {
+  return EXTENSIONES_IMAGEN.includes(extensionDe(nombre ?? ''));
+}
+
+/** Se pueden ver en el visor de la aplicación el PDF y las imágenes; el resto (Office, zip, rar) se descarga. */
+export function puedeVerse(nombre: string | null | undefined): boolean {
+  return esPdf(nombre) || esImagen(nombre);
+}
+
+/** Motivo mostrado en el botón «Ver» deshabilitado de los formatos sin vista previa. */
+export const MENSAJE_SIN_VISTA_PREVIA = 'Este formato no tiene vista previa; use Descargar.';
 
 /** Ícono de Material según el tipo de archivo. */
 export function iconoEvidencia(nombre: string | null | undefined): string {

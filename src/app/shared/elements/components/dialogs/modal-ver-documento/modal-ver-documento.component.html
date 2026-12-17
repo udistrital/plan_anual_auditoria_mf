@@ -1,5 +1,5 @@
 <plantilla-modal
-  [icono]="'picture_as_pdf'"
+  [icono]="modoImagen ? 'image' : 'picture_as_pdf'"
   [titulo]="'Visualizador de documento'"
   [descripcion]="'Vista previa del documento seleccionado'"
   [contenido]="contenidoDeModal"
@@ -8,7 +8,13 @@
 ></plantilla-modal>
 
 <ng-template #contenidoDeModal>
-  @if (!modoMultiple) {
+  @if (modoImagen) {
+    <div class="visor-imagen mt-3">
+      <img [src]="imagenSrc" [alt]="tituloImagen" data-testid="visor-imagen" />
+    </div>
+  }
+
+  @if (!modoMultiple && !modoImagen) {
     <div class="sui-visor mt-3">
       <app-pdf-visualizador
         [base64Document]="base64Actual"

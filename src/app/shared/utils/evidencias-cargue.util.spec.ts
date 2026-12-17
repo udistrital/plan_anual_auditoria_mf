@@ -1,7 +1,10 @@
 import { environment } from '../../../environments/environment';
 import {
   agregarEvidencias,
+  esImagen,
   esPdf,
+  MENSAJE_SIN_VISTA_PREVIA,
+  puedeVerse,
   iconoEvidencia,
   tipoMimeDe,
   atributoAccept,
@@ -128,9 +131,30 @@ describe('tipo de archivo de la evidencia', () => {
     expect(tipoMimeDe('sin-extension')).toBe('application/octet-stream');
   });
 
-  it('solo el PDF se ve en el visor', () => {
+  it('solo el PDF se reconoce como PDF', () => {
     expect(esPdf('a.pdf')).toBe(true);
     expect(esPdf('a.docx')).toBe(false);
+  });
+
+  it('las imágenes jpg, jpeg y png se reconocen sin importar mayúsculas', () => {
+    expect(esImagen('foto.JPG')).toBe(true);
+    expect(esImagen('foto.jpeg')).toBe(true);
+    expect(esImagen('foto.png')).toBe(true);
+    expect(esImagen('foto.gif')).toBe(false);
+    expect(esImagen('informe.pdf')).toBe(false);
+    expect(esImagen(null)).toBe(false);
+  });
+
+  it('se ven en el visor el PDF y las imágenes; Office, zip y rar solo se descargan', () => {
+    for (const nombre of ['a.pdf', 'a.PNG', 'a.jpg', 'a.jpeg']) expect(puedeVerse(nombre)).toBe(true);
+    for (const nombre of ['a.doc', 'a.docx', 'a.xls', 'a.xlsx', 'a.zip', 'a.rar', 'sin-extension']) expect(puedeVerse(nombre)).toBe(false);
+  });
+
+  it('cada formato permitido se puede ver o tiene su razón para no verse', () => {
+    for (const extension of environment.EVIDENCIAS_CARGUE.EXTENSIONES) {
+      expect(typeof puedeVerse(`a.${extension}`)).toBe('boolean');
+    }
+    expect(MENSAJE_SIN_VISTA_PREVIA).toContain('Descargar');
   });
 
   it('elige el ícono por tipo', () => {
