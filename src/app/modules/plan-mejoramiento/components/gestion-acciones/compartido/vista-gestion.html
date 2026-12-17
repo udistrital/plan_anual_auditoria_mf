@@ -130,7 +130,8 @@
         </h6>
         <small class="texto-subtitulo">{{ textos.subtituloTabla }}</small>
       </div>
-      <button mat-icon-button color="primary" type="button" matTooltip="Exportar tabla" (click)="exportarTabla()">
+      <button mat-icon-button color="primary" type="button" matTooltip="Exportar tabla a Excel"
+              [disabled]="exportando" (click)="exportarTabla()">
         <mat-icon>file_download</mat-icon>
       </button>
     </div>

@@ -25,6 +25,10 @@ export class VistaAuditadoAccionesComponent extends VistaGestionBase implements 
     return `gestion-accion/auditado/${this.personaId}/${this.cargoId}`;
   }
 
+  protected get rutaResumen(): string {
+    return `gestion-accion/auditado/resumen/${this.personaId}/${this.cargoId}`;
+  }
+
   botonDe(fila: AccionGestion): BotonFila {
     return botonAuditado(fila);
   }

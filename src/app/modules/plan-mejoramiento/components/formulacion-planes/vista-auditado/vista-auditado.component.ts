@@ -32,10 +32,19 @@ export class VistaAuditadoComponent
   /** Perfiles disponibles, indexados por el Id de tipo de evaluación. */
   private readonly perfiles: Perfil[] = [perfilInterna, perfilExterna];
 
-  protected override readonly tiposEvaluacion = this.perfiles.map((p) => ({
+  protected override tiposEvaluacion = this.perfiles.map((p) => ({
     Id: p.tipoEvaluacionId,
     Nombre: p.nombreTipoEvaluacion,
   }));
+
+  /** El Id del perfil externo se resuelve desde Parámetros (como en el MID), no se fija en el ambiente. */
+  protected override alResolverTipoExterna(externaId: number): void {
+    perfilExterna.tipoEvaluacionId = externaId;
+    this.tiposEvaluacion = this.perfiles.map((p) => ({
+      Id: p.tipoEvaluacionId,
+      Nombre: p.nombreTipoEvaluacion,
+    }));
+  }
 
   /** Perfil activo según el tipo de evaluación seleccionado en el filtro. */
   private get perfil(): Perfil {
@@ -65,6 +74,11 @@ export class VistaAuditadoComponent
   // hoy comparte el contrato interno y el tipo de evaluación viaja como parámetro de consulta.
   protected get rutaBase(): string {
     return `plan-mejoramiento/formulacion/auditado/${this.personaId}/${this.cargoId}`;
+  }
+
+  // WSO2: el id no puede ir en medio de la ruta; el resumen lleva /resumen antes de los ids.
+  protected get rutaResumen(): string {
+    return `plan-mejoramiento/formulacion/auditado/resumen/${this.personaId}/${this.cargoId}`;
   }
 
   /** Al cambiar de tipo, el grupo de estado seleccionado vuelve a "TODOS" para evitar filtros inválidos. */

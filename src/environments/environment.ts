@@ -235,8 +235,15 @@ export const environment = {
   TIPO_EVALUACION: {
     TIPO_PARAMETRO_ID: 136,
     AUDITORIA_INTERNA_ID: 6770,
-    // TODO: confirmar el Id real del parámetro "Auditoría Externa" en este ambiente.
-    AUDITORIA_EXTERNA_ID: 6773,
+    // El Id de "Auditoría Externa" se resuelve en tiempo de ejecución desde Parámetros, igual que
+    // el MID resuelve la fuente del plan (por CodigoAbreviacion dentro del TipoParametro). El código
+    // y el nombre permiten localizar el parámetro; AUDITORIA_EXTERNA_ID solo es el respaldo si la
+    // consulta falla. Ver ParametrosUtilsService.getTipoEvaluacionExternaId.
+    AUDITORIA_EXTERNA_CODIGO: "Auditoría Externa",
+    AUDITORIA_EXTERNA_NOMBRE: "Auditoría Externa",
+    // Pruebas: mientras el parámetro "Auditoría Externa" no exista en Parámetros, su id es 0 (igual
+    // que el respaldo del MID). Así el MF consulta con el mismo id con que se registran los planes.
+    AUDITORIA_EXTERNA_ID: 0,
     SEGUIMIENTO_ID: 6771,
     INFORME_ID: 6772,
   },

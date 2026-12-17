@@ -14,6 +14,7 @@ import { UserService } from "src/app/core/services/user.service";
 import { AlertService } from "src/app/shared/services/alert.service";
 import { DescargaService } from "src/app/shared/services/descarga.service";
 import { ParametrosUtilsService } from "src/app/shared/services/parametros.service";
+import { SpinnerService } from "src/app/shared/services/spinner.service";
 import { Vigencia } from "src/app/shared/data/models/vigencia.model";
 import type { AccionGestion, ResumenGestionAcciones } from "src/app/shared/data/models/plan-mejoramiento/plan-mejoramiento.models";
 import {
@@ -24,6 +25,7 @@ import {
   BotonFila,
   FiltroGrupo,
   TextosVistaGestion,
+  anchoColumna,
   chipsGrupo,
   columnasGestion,
   estadoPorGrupo,
@@ -66,11 +68,17 @@ export abstract class VistaGestionBase implements OnInit, OnDestroy {
   private readonly parametrosUtilsService = inject(ParametrosUtilsService);
   private readonly userService = inject(UserService);
   private readonly descargaService = inject(DescargaService);
+  private readonly spinnerService = inject(SpinnerService);
+
+  /** Evita lanzar una segunda descarga mientras una está en curso. */
+  protected exportando = false;
 
   // ── Configuración de cada vista ───────────────────────────
   abstract readonly textos: TextosVistaGestion;
-  /** Ruta del MID sin parámetros; la del resumen agrega /resumen. */
+  /** Ruta del listado (sin parámetros de consulta). */
   protected abstract get rutaBase(): string;
+
+  protected abstract get rutaResumen(): string;
   abstract botonDe(fila: AccionGestion): BotonFila;
 
   readonly indicadores = indicadoresGestion;
@@ -262,7 +270,7 @@ export abstract class VistaGestionBase implements OnInit, OnDestroy {
       tipo_evaluacion_id: String(tipoEvaluacion),
       ...this.paramsExtra(),
     });
-    this.consultaResumen$.next(`${this.rutaBase}/resumen?${params}`);
+    this.consultaResumen$.next(`${this.rutaResumen}?${params}`);
   }
 
   private cargarAcciones(): void {
@@ -318,23 +326,62 @@ export abstract class VistaGestionBase implements OnInit, OnDestroy {
   }
 
   // ── Exportar ──────────────────────────────────────────────
+  /**
+   * Descarga un .xlsx que consolida, por acción, los datos del hallazgo del auditor y los del plan
+   * de mejoramiento de la dependencia (una fila por acción, los mismos filtros de la tabla).
+   * Pide todas las filas (limit=0), no solo la página visible, y muestra el spinner mientras consulta.
+   */
   exportarTabla(): void {
+    if (this.exportando) return;
+    this.exportando = true;
+    this.spinnerService.show();
+
     const params = this.construirParams(0, 0);
 
-    this.planAuditoriaMid.get(`${this.rutaBase}?${params}`).subscribe({
-      next: (res) => {
-        const acciones: AccionGestion[] = res?.Data ?? [];
-        if (!acciones.length) {
-          this.alertaService.showAlert("Sin resultados", "No hay acciones para exportar con los filtros aplicados.");
-          return;
-        }
+    this.planAuditoriaMid
+      .get(`${this.rutaBase}?${params}`)
+      .pipe(takeUntil(this._onDestroy))
+      .subscribe({
+        next: (res) => this.generarArchivo(res?.Data ?? []),
+        error: () => {
+          this.finalizarExportacion();
+          this.alertaService.showErrorAlert("No fue posible exportar la tabla.");
+        },
+      });
+  }
 
-        const libro = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(acciones.map(filaExportacion)), "Acciones");
-        const buffer: ArrayBuffer = XLSX.write(libro, { bookType: "xlsx", type: "array" });
-        this.descargaService.descargarArchivoBuffer(buffer, MIME_XLSX, `${this.textos.nombreExportacion}_${this.nombreVigencia}`);
-      },
-      error: () => this.alertaService.showErrorAlert("No fue posible exportar la tabla."),
-    });
+  /** Arma el libro con una hoja "Acciones" y dispara la descarga; informa si no hay datos. */
+  private async generarArchivo(acciones: AccionGestion[]): Promise<void> {
+    try {
+      if (!acciones.length) {
+        this.alertaService.showAlert("Sin resultados", "No hay acciones para exportar con los filtros aplicados.");
+        return;
+      }
+
+      // Encabezados en el orden de filaExportacion: json_to_sheet infiere las columnas de la primera
+      // fila, pero fijar `header` garantiza el orden aunque una fila traiga campos vacíos.
+      const filas = acciones.map(filaExportacion);
+      const encabezados = Object.keys(filas[0]);
+      const hoja = XLSX.utils.json_to_sheet(filas, { header: encabezados });
+      hoja["!cols"] = encabezados.map((h) => ({ wch: anchoColumna(h) }));
+
+      const libro = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(libro, hoja, "Acciones");
+      const buffer: ArrayBuffer = XLSX.write(libro, { bookType: "xlsx", type: "array" });
+      await this.descargaService.descargarArchivoBuffer(
+        buffer,
+        MIME_XLSX,
+        `${this.textos.nombreExportacion}_${this.nombreVigencia}`,
+      );
+    } catch (error) {
+      this.alertaService.showErrorAlert(DescargaService.mensajeError(error, "No fue posible exportar la tabla."));
+    } finally {
+      this.finalizarExportacion();
+    }
+  }
+
+  private finalizarExportacion(): void {
+    this.exportando = false;
+    this.spinnerService.hide();
   }
 }

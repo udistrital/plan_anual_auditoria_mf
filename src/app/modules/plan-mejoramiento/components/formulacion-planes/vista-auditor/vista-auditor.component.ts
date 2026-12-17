@@ -38,10 +38,18 @@ export class VistaAuditorComponent
   /** Perfiles disponibles, indexados por el Id de tipo de evaluación. */
   private readonly perfiles: Perfil[] = [perfilAuditorInterna, perfilAuditorExterna];
 
-  protected override readonly tiposEvaluacion = this.perfiles.map((p) => ({
+  protected override tiposEvaluacion = this.perfiles.map((p) => ({
     Id: p.tipoEvaluacionId,
     Nombre: p.nombreTipoEvaluacion,
   }));
+
+  protected override alResolverTipoExterna(externaId: number): void {
+    perfilAuditorExterna.tipoEvaluacionId = externaId;
+    this.tiposEvaluacion = this.perfiles.map((p) => ({
+      Id: p.tipoEvaluacionId,
+      Nombre: p.nombreTipoEvaluacion,
+    }));
+  }
 
   /** Perfil activo según el tipo de evaluación seleccionado en el filtro. */
   private get perfil(): Perfil {
@@ -60,6 +68,10 @@ export class VistaAuditorComponent
 
   protected get rutaBase(): string {
     return `plan-mejoramiento/formulacion/auditor/${this.personaId}`;
+  }
+
+  protected get rutaResumen(): string {
+    return `plan-mejoramiento/formulacion/auditor/resumen/${this.personaId}`;
   }
 
   protected override paramsExtra(): Record<string, string> {
@@ -81,15 +93,35 @@ export class VistaAuditorComponent
 
   protected mapearFila(auditoria: AuditoriaFormulacionAuditor): FilaAuditor {
     const datos = this.datosVista(auditoria);
-    // En revisión, "Ver Plan" abre ver-plan con Aprobar/Rechazar para quien puede dictaminar
-    const dictamina =
-      auditoria.estado_plan_id === environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.REVISION_PLAN_MEJORAMIENTO_AUDITOR &&
-      rolesDictamen.includes(this.rol);
+    const estadosPlan = environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO;
+    const puedeDictaminar =
+      rolesDictamen.includes(this.rol)
+      && (
+        auditoria.estado_plan_id === estadosPlan.REVISION_PLAN_MEJORAMIENTO_AUDITOR
+        || (this.esExterna && auditoria.estado_plan_id === estadosPlan.RECHAZADO_PLAN_MEJORAMIENTO)
+      );
+    const acciones = puedeDictaminar
+      ? datos.acciones.map((a) => (a === "Ver Plan" ? "Dictaminar causas y acciones" : a))
+      : datos.acciones;
+
+    if (puedeDictaminar && this.esExterna) {
+      // En rechazo externo la configuración puede no ofrecer "Ver Plan"; mantener el acceso
+      // al dictamen y ubicarlo después de la primera acción de la fila.
+      if (!acciones.includes("Dictaminar causas y acciones")) {
+        acciones.push("Dictaminar causas y acciones");
+      }
+
+      const indiceDictaminar = acciones.indexOf("Dictaminar causas y acciones");
+      if (indiceDictaminar !== 1 && acciones.length > 1) {
+        const [dictaminar] = acciones.splice(indiceDictaminar, 1);
+        acciones.splice(1, 0, dictaminar);
+      }
+    }
 
     return {
       ...auditoria,
       ...datos,
-      acciones: dictamina ? datos.acciones.map((a) => (a === "Ver Plan" ? "Dictaminar causas y acciones" : a)) : datos.acciones,
+      acciones,
       plazo: calcularPlazo(auditoria),
     };
   }
@@ -105,7 +137,7 @@ export class VistaAuditorComponent
 
   /** true cuando el tipo de evaluación activo es Auditoría Externa (revisión incremental, issue 2). */
   private get esExterna(): boolean {
-    return this.perfil.tipoEvaluacionId === environment.TIPO_EVALUACION.AUDITORIA_EXTERNA_ID;
+    return this.perfil.tipoEvaluacionId === this.tipoEvaluacionExternaId;
   }
 
   realizarAccion(fila: FilaAuditor, accion: string): void {

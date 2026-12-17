@@ -16,6 +16,7 @@ import { DocumentosAuditoriaPlanService } from "../../../services/documentos-aud
 
 const ESTADO = environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO;
 const RUTA = 'plan-mejoramiento/formulacion/auditor/10';
+const RUTA_RESUMEN = 'plan-mejoramiento/formulacion/auditor/resumen/10';
 
 const fila = (no: string, estadoId: number, extra: object = {}) => ({
   auditoria_id: `a${no}`, no_auditoria: no, vigencia_nombre: '2025', titulo: `Auditoría ${no}`,
@@ -62,7 +63,10 @@ describe('VistaAuditorComponent', () => {
         { provide: Router, useValue: router },
         { provide: MatDialog, useValue: dialog },
         { provide: PlanAnualAuditoriaMid, useValue: { get } },
-        { provide: ParametrosUtilsService, useValue: { getVigencias: () => of([{ Id: 1, Nombre: '2025' }, { Id: 2, Nombre: '2024' }]) } },
+        { provide: ParametrosUtilsService, useValue: {
+          getVigencias: () => of([{ Id: 1, Nombre: '2025' }, { Id: 2, Nombre: '2024' }]),
+          getTipoEvaluacionExternaId: () => of(environment.TIPO_EVALUACION.AUDITORIA_EXTERNA_ID),
+        } },
         { provide: UserService, useValue: { getPersonaId: () => Promise.resolve(10) } },
         { provide: AlertService, useValue: { showAlert: jest.fn(), showErrorAlert: jest.fn() } },
         { provide: DescargaService, useValue: { descargarArchivoBuffer: jest.fn() } },
@@ -85,7 +89,7 @@ describe('VistaAuditorComponent', () => {
     beforeEach(() => crear(environment.ROL.JEFE));
 
     it('consulta resumen y tabla con todas las auditorías de la vigencia', () => {
-      expect(llamadas()).toContain(`${RUTA}/resumen?vigencia_id=1&tipo_evaluacion_id=${environment.TIPO_EVALUACION.AUDITORIA_INTERNA_ID}&alcance=todas`);
+      expect(llamadas()).toContain(`${RUTA_RESUMEN}?vigencia_id=1&tipo_evaluacion_id=${environment.TIPO_EVALUACION.AUDITORIA_INTERNA_ID}&alcance=todas`);
       expect(llamadas().some((e) => e.startsWith(`${RUTA}?`) && e.includes('limit=10&offset=0') && e.includes('alcance=todas'))).toBe(true);
       expect(component.dataSource.data.map((f) => f.auditoria_id)).toEqual(['a1', 'a2', 'a3']);
       expect(component.resumen?.total_auditorias).toBe(3);
@@ -99,7 +103,7 @@ describe('VistaAuditorComponent', () => {
 
       expect(component.pageIndex).toBe(0);
       expect(llamadas()).toEqual([
-        expect.stringContaining(`${RUTA}/resumen?vigencia_id=2`),
+        expect.stringContaining(`${RUTA_RESUMEN}?vigencia_id=2`),
         expect.stringMatching(new RegExp(`^${RUTA}\\?vigencia_id=2.*offset=0`)),
       ]);
     });
@@ -118,6 +122,31 @@ describe('VistaAuditorComponent', () => {
       expect(enRevision.acciones).toEqual(['Asignar Auditor(es)', 'Dictaminar causas y acciones', 'Ver Observaciones']);
       expect(rechazado.claseEstado).toBe('estado-rechazado');
       expect(rechazado.mostrarObservaciones).toBe(true);
+    });
+
+    it('mantiene Dictaminar causas y acciones en planes externos rechazados', () => {
+      component.filtrosForm.patchValue(
+        { tipoEvaluacion: environment.TIPO_EVALUACION.AUDITORIA_EXTERNA_ID },
+        { emitEvent: false },
+      );
+      component.rol = environment.ROL.AUDITOR;
+
+      const rechazado = (component as any).mapearFila(auditorias[1]);
+
+      expect(rechazado.acciones[1]).toBe('Dictaminar causas y acciones');
+      expect(rechazado.acciones).toContain('Ver Observaciones');
+    });
+
+    it('ubica Dictaminar causas y acciones en segunda posición en revisión externa', () => {
+      component.filtrosForm.patchValue(
+        { tipoEvaluacion: environment.TIPO_EVALUACION.AUDITORIA_EXTERNA_ID },
+        { emitEvent: false },
+      );
+      component.rol = environment.ROL.AUDITOR;
+
+      const enRevision = (component as any).mapearFila(auditorias[0]);
+
+      expect(enRevision.acciones[1]).toBe('Dictaminar causas y acciones');
     });
 
     it('calcula la fecha y el plazo de cada fila', () => {

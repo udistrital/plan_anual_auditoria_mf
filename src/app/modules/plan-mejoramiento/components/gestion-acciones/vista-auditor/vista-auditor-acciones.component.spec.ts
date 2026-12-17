@@ -80,7 +80,8 @@ describe("VistaAuditorAccionesComponent", () => {
     await crear(rol);
 
     expect(consultas().every((e) => e.includes("alcance=todas"))).toBe(true);
-    expect(consultas().every((e) => e.startsWith("gestion-accion/auditor/10"))).toBe(true);
+    // Listado: gestion-accion/auditor/10 ; resumen (WSO2): gestion-accion/auditor/resumen/10
+    expect(consultas().every((e) => e.startsWith("gestion-accion/auditor/"))).toBe(true);
   });
 
   it.each([environment.ROL.AUDITOR, environment.ROL.AUDITOR_ASISTENTE])("%s consulta con alcance=asignadas", async (rol) => {

@@ -139,6 +139,8 @@ export const perfilExterna: PerfilFormulacion<AuditoriaFormulacionPlan, ResumenF
   opcionesEstadoPlan:   opcionesEstadoPlan,
   columnas:             columnasExterna,
   estadosDeGrupo:       estadosDeGrupo,
-  claseEstado:          (estadoId) => claseChipPorGrupo[grupoDeEstado(estadoId)],
+  claseEstado:          (estadoId) => estadoId === ESTADO.RECHAZADO_PLAN_MEJORAMIENTO
+    ? "estado-rechazado"
+    : claseChipPorGrupo[grupoDeEstado(estadoId)],
   accionesHabilitadas:  accionesHabilitadas,
 };

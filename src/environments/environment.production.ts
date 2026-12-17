@@ -229,7 +229,10 @@ export const environment = {
   TIPO_EVALUACION: {
     TIPO_PARAMETRO_ID: 101,
     AUDITORIA_INTERNA_ID: 5246,
-    // TODO: confirmar el Id real del parámetro "Auditoría Externa" en este ambiente.
+    // El SQL de Parámetros (#970) crea el parámetro con código y nombre "Auditoría Externa".
+    // Se resuelve en runtime; el id queda como respaldo (confirmar el real en producción).
+    AUDITORIA_EXTERNA_CODIGO: "Auditoría Externa",
+    AUDITORIA_EXTERNA_NOMBRE: "Auditoría Externa",
     AUDITORIA_EXTERNA_ID: 5249,
     SEGUIMIENTO_ID: 5247,
     INFORME_ID: 5248,
