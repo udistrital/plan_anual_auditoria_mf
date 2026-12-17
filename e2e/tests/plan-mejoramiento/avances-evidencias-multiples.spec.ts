@@ -71,11 +71,13 @@ test(
       await expect(auditado.locator('mat-dialog-container')).toBeHidden();
     });
 
-    await test.step('la lista muestra cada archivo con su ícono; solo el PDF tiene «Ver» y todos se descargan', async () => {
+    await test.step('la lista muestra cada archivo con su ícono; el PDF y la imagen tienen «Ver»; el resto, «Ver» deshabilitado, y todos se descargan', async () => {
       for (const nombre of nombres) await expect(registro.evidencia(nombre)).toBeVisible();
       await expect(auditado.getByText(/5 documentos guardados/)).toBeVisible();
-      await expect(registro.evidencia(nombres[0]).getByRole('button', { name: /Ver/ })).toBeVisible();
-      for (const nombre of nombres.slice(1)) await expect(registro.evidencia(nombre).getByRole('button', { name: /Ver/ })).toHaveCount(0);
+      for (const nombre of [nombres[0], nombres[2]]) await expect(registro.evidencia(nombre).getByRole('button', { name: /Ver/ })).toBeEnabled();
+      for (const nombre of [nombres[1], nombres[3], nombres[4]]) {
+        await expect(registro.evidencia(nombre).getByTestId('sin-vista-previa').getByRole('button')).toBeDisabled();
+      }
       for (const nombre of nombres) await expect(registro.evidencia(nombre).getByRole('button', { name: `Descargar ${nombre}` })).toBeVisible();
       await testInfo.attach('evidencias guardadas', { body: await auditado.screenshot(), contentType: 'image/png' });
     });
