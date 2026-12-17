@@ -12,11 +12,17 @@ function crear(roles: string[], opciones: { tercero?: any; habilitado?: boolean;
   const gestor = {
     guardarArchivo: jest.fn((f: any) => of({ Id: `id-${f.nombre}`, Enlace: `enlace-${f.nombre}` })),
   };
+  // El servidor: lo que se guarda aparece al volver a pedir la lista (más reciente primero)
+  const enServidor: any[] = [];
   const referencias = {
-    guardarReferencia: jest.fn((guardado: any, _tipo: string, _id: string, _tipoId: number, metadatos: any, _nuevo?: boolean) =>
-      of({ Data: { _id: `doc-${metadatos.nombre}`, nuxeo_enlace: guardado.Enlace, metadatos } }),
+    guardarReferencia: jest.fn((guardado: any, _tipo: string, _id: string, _tipoId: number, metadatos: any, _nuevo?: boolean) => {
+      const Data = { _id: `doc-${metadatos.nombre}`, nuxeo_enlace: guardado.Enlace, metadatos };
+      enServidor.push(Data);
+      return of({ Data });
+    }),
+    consultarDocumentosPaginados: jest.fn((_id: string, _tipoId: number, consulta: any): any =>
+      of(consulta?.nombreExacto ? { documentos: [], total: 0 } : { documentos: [...enServidor].reverse(), total: enServidor.length }),
     ),
-    consultarDocumentos: jest.fn((..._args: any[]): any => of([])),
   };
   const crud = { get: jest.fn((..._args: any[]): any => of({ Data: [{ en_revision: opciones.enRevisionServidor ?? true }] })) };
   const terceros = { getTerceroById: jest.fn(() => ('tercero' in opciones ? opciones.tercero : of(TERCERO))) };
@@ -96,6 +102,12 @@ describe('RegistroAvancesComponent · cargue de evidencias (#980)', () => {
       expect(primera[2]).toBe('accion1');
       expect(primera[3]).toBe(environment.TIPO_DOCUMENTO_PARAMETROS.SOPORTE_AVANCE_ACCIONES);
       expect(primera[5]).toBe(true); // nuevo: cada archivo es un documento nuevo
+      // Los tres archivos llevan la misma carga (id, fecha y cuántos eran) para agruparlos en la lista
+      const metadatos = referencias.guardarReferencia.mock.calls.map((c: any[]) => c[4]);
+      expect(new Set(metadatos.map((m: any) => m.carga_id)).size).toBe(1);
+      expect(metadatos.every((m: any) => m.total_carga === 3 && !!m.fecha_carga)).toBe(true);
+      expect(componente.grupos).toHaveLength(1);
+      expect(componente.grupos[0].items).toHaveLength(3);
       expect(componente.documentos).toHaveLength(3);
       expect(componente.subiendoEvidencias).toBe(false);
     });
@@ -177,14 +189,19 @@ describe('RegistroAvancesComponent · cargue de evidencias (#980)', () => {
       expect(estado.items.map((i: any) => i.estado)).toEqual(['error', 'error', 'guardado']);
 
       // En el servidor ya estaba a.pdf (la respuesta se perdió); b.pdf no llegó
-      referencias.consultarDocumentos.mockReturnValue(of([{ _id: '1', nuxeo_enlace: 'e', metadatos: { nombre: 'a.pdf' } }]));
+      referencias.consultarDocumentosPaginados.mockImplementation((_id: string, _tipo: number, consulta: any) =>
+        of({ documentos: [], total: consulta?.nombreExacto === 'a.pdf' ? 1 : 0 }),
+      );
       gestor.guardarArchivo.mockImplementation((f: any) => of({ Id: 'x', Enlace: `enlace-${f.nombre}` }));
       gestor.guardarArchivo.mockClear();
       reintentar();
       await new Promise((r) => setTimeout(r));
       await new Promise((r) => setTimeout(r));
 
-      expect(referencias.consultarDocumentos).toHaveBeenCalledWith('accion1', expect.objectContaining({ referenciaTipo: 'Accion Mejora' }));
+      // Se pregunta solo por los nombres que no se guardaron (no por c.pdf, ya guardado), de a uno y sin traer la lista
+      const porNombre = referencias.consultarDocumentosPaginados.mock.calls.filter((c: any[]) => c[2]?.nombreExacto);
+      expect(porNombre.map((c: any[]) => c[2].nombreExacto)).toEqual(['a.pdf', 'b.pdf']);
+      expect(porNombre.every((c: any[]) => c[0] === 'accion1' && c[2].limit === 1)).toBe(true);
       expect(gestor.guardarArchivo.mock.calls.map((c: any) => c[0].nombre)).toEqual(['b.pdf']);
       expect(estado.items.map((i: any) => i.estado)).toEqual(['guardado', 'guardado', 'guardado']);
       expect(estado.items[0].yaExistia).toBe(true);
@@ -194,13 +211,86 @@ describe('RegistroAvancesComponent · cargue de evidencias (#980)', () => {
       const { componente, gestor, referencias, dialog, alertas } = crear([environment.ROL.JEFE_DEPENDENCIA]);
       gestor.guardarArchivo.mockImplementation(() => throwError(() => ({ status: 0 })));
       await iniciar(componente, documentos('a.pdf'));
-      referencias.consultarDocumentos.mockReturnValue(throwError(() => new Error('sin red')));
+      referencias.consultarDocumentosPaginados.mockReturnValue(throwError(() => new Error('sin red')));
       gestor.guardarArchivo.mockClear();
       dialog.open.mock.calls[0][1].data.reintentar();
       await new Promise((r) => setTimeout(r));
       await new Promise((r) => setTimeout(r));
       expect(gestor.guardarArchivo).not.toHaveBeenCalled();
       expect(alertas.showErrorAlert).toHaveBeenCalledWith(expect.stringContaining('no se reintentó'));
+    });
+  });
+
+  describe('lista paginada de evidencias', () => {
+    const pagina = (n: number, total: number) => of({ documentos: Array.from({ length: n }, (_, i) => ({ _id: `d${i}`, nuxeo_enlace: 'e', metadatos: { nombre: `x${i}.pdf` } })), total });
+
+    it('al terminar un cargue recarga la primera página desde el servidor', async () => {
+      const { componente, referencias } = crear([environment.ROL.JEFE_DEPENDENCIA]);
+      referencias.consultarDocumentosPaginados.mockReturnValue(pagina(3, 3));
+      await iniciar(componente, documentos('a.pdf', 'b.pdf'));
+      const ultima = referencias.consultarDocumentosPaginados.mock.calls.at(-1)!;
+      expect(ultima[0]).toBe('accion1');
+      expect(ultima[2]).toEqual(expect.objectContaining({ limit: 10, offset: 0 }));
+      expect(componente.documentos).toHaveLength(3);
+      expect(componente.totalGuardados).toBe(3);
+    });
+
+    it('con filtros activos, un cargue nuevo los limpia para que se vea lo recién guardado', async () => {
+      const { componente } = crear([environment.ROL.JEFE_DEPENDENCIA]);
+      componente.textoBusqueda = 'acta';
+      componente.tipoFiltro = 'pdf';
+      componente.pagina = 2;
+      await iniciar(componente, documentos('a.pdf'));
+      expect(componente.hayFiltros).toBe(false);
+      expect(componente.pagina).toBe(0);
+    });
+
+    it('cambiar de página pide esa página; buscar vuelve a la primera con el texto', async () => {
+      const { componente, referencias } = crear([environment.ROL.JEFE_DEPENDENCIA]);
+      referencias.consultarDocumentosPaginados.mockReturnValue(pagina(10, 35));
+      componente.alCambiarPagina({ pageIndex: 2, pageSize: 10, length: 35 } as any);
+      await new Promise((r) => setTimeout(r));
+      expect(referencias.consultarDocumentosPaginados.mock.calls.at(-1)![2]).toEqual(expect.objectContaining({ limit: 10, offset: 20 }));
+
+      componente.textoBusqueda = 'acta';
+      componente.aplicarFiltros();
+      await new Promise((r) => setTimeout(r));
+      expect(componente.pagina).toBe(0);
+      expect(referencias.consultarDocumentosPaginados.mock.calls.at(-1)![2]).toEqual(expect.objectContaining({ texto: 'acta', offset: 0 }));
+    });
+
+    it('con filtros el total del encabezado no cambia: es el de la acción', async () => {
+      const { componente, referencias } = crear([environment.ROL.JEFE_DEPENDENCIA]);
+      referencias.consultarDocumentosPaginados.mockReturnValue(pagina(10, 35));
+      await componente.cargarEvidencias();
+      expect(componente.documentosGuardados).toBe(35);
+      referencias.consultarDocumentosPaginados.mockReturnValue(pagina(2, 2));
+      componente.textoBusqueda = 'acta';
+      await componente.cargarEvidencias();
+      expect(componente.totalDocumentos).toBe(2);
+      expect(componente.documentosGuardados).toBe(35);
+    });
+
+    it('si borra lo último de la página vuelve a la anterior', async () => {
+      const { componente, referencias } = crear([environment.ROL.JEFE_DEPENDENCIA]);
+      componente.pagina = 3;
+      referencias.consultarDocumentosPaginados
+        .mockReturnValueOnce(of({ documentos: [], total: 30 }))
+        .mockReturnValue(pagina(10, 30));
+      await componente.cargarEvidencias();
+      expect(componente.pagina).toBe(2);
+      expect(componente.documentos).toHaveLength(10);
+    });
+
+    it('si la consulta falla conserva lo que se veía y avisa', async () => {
+      const { componente, referencias, alertas } = crear([environment.ROL.JEFE_DEPENDENCIA]);
+      referencias.consultarDocumentosPaginados.mockReturnValue(pagina(2, 2));
+      await componente.cargarEvidencias();
+      referencias.consultarDocumentosPaginados.mockReturnValue(throwError(() => new Error('sin red')));
+      await componente.cargarEvidencias();
+      expect(componente.documentos).toHaveLength(2);
+      expect(componente.errorEvidencias).toBe(true);
+      expect(alertas.showErrorAlert).toHaveBeenCalled();
     });
   });
 

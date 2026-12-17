@@ -150,40 +150,118 @@
         }
       </div>
 
+      <div class="panel-evidencias">
+      @if (totalGuardados > 0 || hayFiltros) {
+        <div class="evidencias-filtros" role="search" aria-label="Buscar entre las evidencias">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="campo-busqueda">
+            <mat-label>Buscar por nombre</mat-label>
+            <input matInput type="search" maxlength="100" autocomplete="off" data-testid="buscar-evidencia"
+              [(ngModel)]="textoBusqueda" (ngModelChange)="alEscribirBusqueda()" (keydown.enter)="aplicarFiltros()" />
+            <mat-icon matSuffix>search</mat-icon>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="campo-filtro">
+            <mat-label>Tipo de archivo</mat-label>
+            <mat-select [(ngModel)]="tipoFiltro" (selectionChange)="aplicarFiltros()" data-testid="filtro-tipo-evidencia">
+              <mat-option value="">Todos</mat-option>
+              @for (filtro of filtrosTipo; track filtro.clave) {
+                <mat-option [value]="filtro.clave">{{ filtro.etiqueta }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="campo-filtro">
+            <mat-label>Cargado por</mat-label>
+            <input matInput type="search" maxlength="100" autocomplete="off" data-testid="filtro-autor-evidencia"
+              [(ngModel)]="autorBusqueda" (ngModelChange)="alEscribirBusqueda()" (keydown.enter)="aplicarFiltros()" />
+          </mat-form-field>
+          <button mat-button type="button" (click)="limpiarFiltros()" [disabled]="!hayFiltros" data-testid="limpiar-filtros-evidencias">
+            <mat-icon>filter_alt_off</mat-icon> Limpiar
+          </button>
+        </div>
+        @if (hayFiltros) {
+          <p class="texto-secundario resultado-filtro" aria-live="polite" data-testid="resultado-filtro-evidencias">
+            {{ totalDocumentos }} {{ totalDocumentos === 1 ? 'resultado' : 'resultados' }} de {{ totalGuardados }}
+          </p>
+        }
+      }
+
       @if (documentos.length) {
-        <ul class="evidencias">
-          @for (documento of documentos; track documento; let i = $index) {
-            <li class="evidencia">
-              <span class="icono-archivo" aria-hidden="true">
-                <mat-icon>{{ iconoEvidencia(documento.nombre) }}</mat-icon>
-              </span>
-              <div>
-                <div class="evidencia-nombre">
-                  {{ documento.nombre }}
-                </div>
-                <div class="evidencia-meta">
-                  {{ documento.usuario || 'Usuario' }}@if (documento.rol) { · {{ nombreRol(documento.rol) }} } · {{ documento.fecha_creacion | date: 'dd/MM/yyyy' }}
-                </div>
-              </div>
-              <div class="evidencia-acciones">
-                @if (esPdf(documento.nombre)) {
-                  <button mat-button color="primary" (click)="verDocumento(i)">
-                    <mat-icon>visibility</mat-icon> Ver
-                  </button>
+        <div class="evidencias-scroll" tabindex="0" role="region" aria-label="Lista de evidencias">
+        <ul class="evidencias" [class.cargando-lista]="cargandoEvidencias" [attr.aria-busy]="cargandoEvidencias">
+          @for (grupo of grupos; track grupo.clave) {
+            @if (hayGrupos) {
+              <li class="grupo-carga" role="presentation" data-testid="grupo-carga">
+                <mat-icon aria-hidden="true">{{ grupo.cargaId ? 'upload_file' : 'folder_open' }}</mat-icon>
+                @if (grupo.cargaId) {
+                  <span>
+                    Carga del {{ grupo.fecha | date: 'dd/MM/yyyy HH:mm' }}
+                    @if (grupo.totalCarga) {
+                      · {{ grupo.totalCarga }} {{ grupo.totalCarga === 1 ? 'archivo' : 'archivos' }}
+                      @if (grupo.items.length < grupo.totalCarga) { ({{ grupo.items.length }} en esta página) }
+                    }
+                  </span>
+                } @else {
+                  <span>Sin carga asociada</span>
                 }
-                <button mat-icon-button (click)="descargarDocumento(i)" [attr.aria-label]="'Descargar ' + documento.nombre" matTooltip="Descargar">
-                  <mat-icon>download</mat-icon>
-                </button>
-                @if (esAuditorAsignado()) {
-                  <button mat-icon-button (click)="eliminarDocumento(i)"
-                    [attr.aria-label]="'Eliminar ' + documento.nombre" matTooltip="Eliminar">
-                    <mat-icon>delete_outline</mat-icon>
+              </li>
+            }
+            @for (item of grupo.items; track item.documento) {
+              @let documento = item.documento;
+              @let i = item.indice;
+              <li class="evidencia">
+                <span class="icono-archivo" aria-hidden="true">
+                  <mat-icon>{{ iconoEvidencia(documento.nombre) }}</mat-icon>
+                </span>
+                <div>
+                  <div class="evidencia-nombre">
+                    {{ documento.nombre }}
+                  </div>
+                  <div class="evidencia-meta">
+                    {{ documento.usuario || 'Usuario' }}@if (documento.rol) { · {{ nombreRol(documento.rol) }} } · {{ documento.fecha_creacion | date: 'dd/MM/yyyy' }}
+                  </div>
+                </div>
+                <div class="evidencia-acciones">
+                  @if (puedeVerse(documento.nombre)) {
+                    <button mat-icon-button color="primary" (click)="verDocumento(i)"
+                      [attr.aria-label]="'Ver ' + documento.nombre" matTooltip="Ver">
+                      <mat-icon>visibility</mat-icon>
+                    </button>
+                  } @else {
+                    <!-- El tooltip va en el span: un botón deshabilitado no recibe el puntero -->
+                    <span [matTooltip]="mensajeSinVistaPrevia" data-testid="sin-vista-previa">
+                      <button mat-icon-button disabled [attr.aria-label]="'Sin vista previa: ' + documento.nombre">
+                        <mat-icon>visibility_off</mat-icon>
+                      </button>
+                    </span>
+                  }
+                  <button mat-icon-button (click)="descargarDocumento(i)" [attr.aria-label]="'Descargar ' + documento.nombre" matTooltip="Descargar">
+                    <mat-icon>download</mat-icon>
                   </button>
-                }
-              </div>
-            </li>
+                  @if (esAuditorAsignado()) {
+                    <button mat-icon-button (click)="eliminarDocumento(i)"
+                      [attr.aria-label]="'Eliminar ' + documento.nombre" matTooltip="Eliminar">
+                      <mat-icon>delete_outline</mat-icon>
+                    </button>
+                  }
+                </div>
+              </li>
+            }
           }
         </ul>
+        </div>
+      } @else if (errorEvidencias) {
+        <div class="vacio" role="alert">
+          <mat-icon>cloud_off</mat-icon>
+          <p class="mb-1"><b>No se pudieron cargar las evidencias.</b></p>
+          <button mat-stroked-button color="primary" type="button" (click)="cargarEvidencias()" data-testid="reintentar-evidencias">
+            <mat-icon>refresh</mat-icon> Reintentar
+          </button>
+        </div>
+      } @else if (hayFiltros) {
+        <div class="vacio" data-testid="sin-resultados-evidencias">
+          <mat-icon>search_off</mat-icon>
+          <p class="mb-1"><b>Ninguna evidencia coincide con la búsqueda.</b></p>
+          <button mat-stroked-button color="primary" type="button" (click)="limpiarFiltros()">Limpiar filtros</button>
+        </div>
       } @else {
         <div class="vacio">
           <mat-icon>folder_open</mat-icon>
@@ -199,6 +277,12 @@
           </p>
         </div>
       }
+      @if (totalDocumentos > tamanoPagina) {
+        <mat-paginator class="paginador-evidencias" data-testid="paginador-evidencias"
+          [length]="totalDocumentos" [pageSize]="tamanoPagina" [pageIndex]="pagina" [hidePageSize]="true"
+          showFirstLastButtons (page)="alCambiarPagina($event)"></mat-paginator>
+      }
+      </div>
       @if (!esAuditorAsignado()) {
         <p class="pie-lista texto-secundario mb-0">Un documento guardado ya no se puede reemplazar. Si necesita corregirlo, comuníqueselo al auditor.</p>
       }

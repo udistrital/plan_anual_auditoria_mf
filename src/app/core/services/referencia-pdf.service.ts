@@ -2,6 +2,7 @@ import { Injectable } from "@angular/core";
 import { Observable, of, throwError } from "rxjs";
 import { catchError, map, switchMap } from "rxjs/operators";
 import { PlanAnualAuditoriaService } from "./plan-anual-auditoria.service";
+import { ConsultaEvidencias, rutaEvidencias } from "src/app/shared/utils/evidencias-consulta.util";
 
 export type DocumentoReferenciaPdf = {
   _id?: string;
@@ -148,6 +149,29 @@ export class ReferenciaPdfService {
           return of([]); // Retorna un arreglo vacío en caso de error (of = observable)
         })
       );
+  }
+
+  /**
+   * Una página de documentos de una referencia (#980: evidencias de avance). El filtro, el orden y la página los resuelve
+   * el CRUD; `total` es el conteo de lo que coincide con el filtro. A diferencia de `consultarDocumentos`, un error se
+   * propaga: no se debe confundir «falló la consulta» con «no hay documentos».
+   */
+  consultarDocumentosPaginados(
+    referenciaId: string,
+    tipoDocumentoId: number,
+    consulta: ConsultaEvidencias = {}
+  ): Observable<{ documentos: DocumentoReferenciaPdf[]; total: number }> {
+    return this.planAnualAuditoriaService.get(rutaEvidencias(referenciaId, tipoDocumentoId, consulta)).pipe(
+      map((response: any) => {
+        if (!Array.isArray(response?.Data)) {
+          throw new Error("La respuesta no trae la lista de documentos.");
+        }
+        const documentos = response.Data.filter(
+          (item: DocumentoReferenciaPdf) => item?.nuxeo_enlace && item?.tipo_id
+        );
+        return { documentos, total: Number(response?.MetaData?.Count ?? documentos.length) };
+      })
+    );
   }
 
   // Filtra los documentos para quedarse solo con el más reciente por tipo_id,

@@ -19,13 +19,65 @@ export interface ItemCargue {
 export interface EstadoCargue {
   items: ItemCargue[];
   enCurso: boolean;
+  /** Identifica la carga: todos sus archivos (y sus reintentos) lo llevan en los metadatos, para agruparlos en la lista. */
+  cargaId: string;
+  /** Cuándo se eligieron los archivos (ISO). */
+  fechaCarga: string;
 }
 
-export function crearEstadoCargue(documentos: { archivo: File; nombre: string }[]): EstadoCargue {
+function nuevoIdCarga(): string {
+  const aleatorio = globalThis.crypto?.randomUUID?.();
+  return aleatorio ?? `carga-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function crearEstadoCargue(documentos: { archivo: File; nombre: string }[], ahora = new Date()): EstadoCargue {
   return {
     items: documentos.map((d) => ({ archivo: d.archivo, nombre: d.nombre, estado: 'pendiente' as const })),
     enCurso: false,
+    cargaId: nuevoIdCarga(),
+    fechaCarga: ahora.toISOString(),
   };
+}
+
+/** Metadatos que identifican a qué carga pertenece un archivo y de cuántos constaba. */
+export function metadatosDeCarga(estado: EstadoCargue): { carga_id: string; fecha_carga: string; total_carga: number } {
+  return { carga_id: estado.cargaId, fecha_carga: estado.fechaCarga, total_carga: estado.items.length };
+}
+
+export interface GrupoCarga<T> {
+  /** Único dentro de la página (una misma carga no se repite, pero «sin carga» sí puede aparecer más de una vez). */
+  clave: string;
+  cargaId: string | null;
+  fecha: Date | null;
+  /** Cuántos archivos tenía la carga completa (puede ser más de los que caben en esta página). */
+  totalCarga: number | null;
+  items: { documento: T; indice: number }[];
+}
+
+/**
+ * Agrupa los documentos de la página por carga, conservando el orden (más recientes primero). Los guardados antes de
+ * que existiera la carga no traen `carga_id` y quedan en grupos «sin carga».
+ */
+export function agruparPorCarga<T extends { metadatos?: Record<string, any> }>(documentos: T[]): GrupoCarga<T>[] {
+  const grupos: GrupoCarga<T>[] = [];
+  documentos.forEach((documento, indice) => {
+    const cargaId = documento.metadatos?.['carga_id'] ? String(documento.metadatos['carga_id']) : null;
+    const ultimo = grupos[grupos.length - 1];
+    if (ultimo && ultimo.cargaId === cargaId) {
+      ultimo.items.push({ documento, indice });
+      return;
+    }
+    const fecha = cargaId && documento.metadatos?.['fecha_carga'] ? new Date(documento.metadatos['fecha_carga']) : null;
+    const total = Number(documento.metadatos?.['total_carga']);
+    grupos.push({
+      clave: `${cargaId ?? 'sin-carga'}#${grupos.length}`,
+      cargaId,
+      fecha: fecha && !Number.isNaN(fecha.getTime()) ? fecha : null,
+      totalCarga: cargaId && Number.isFinite(total) && total > 0 ? total : null,
+      items: [{ documento, indice }],
+    });
+  });
+  return grupos;
 }
 
 /**

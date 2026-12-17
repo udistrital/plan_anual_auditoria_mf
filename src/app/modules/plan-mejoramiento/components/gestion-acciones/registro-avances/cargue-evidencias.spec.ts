@@ -1,4 +1,4 @@
-import { crearEstadoCargue, mensajeDeError, resumenCargue, subirEnSecuencia, textoResumenCargue } from './cargue-evidencias';
+import { agruparPorCarga, crearEstadoCargue, mensajeDeError, metadatosDeCarga, resumenCargue, subirEnSecuencia, textoResumenCargue } from './cargue-evidencias';
 
 const documentos = (...nombres: string[]) => nombres.map((nombre) => ({ nombre, archivo: { name: nombre } as File }));
 
@@ -90,5 +90,59 @@ describe('cargue de evidencias en secuencia (#980)', () => {
     expect(textoResumenCargue(estado)).toContain('1 no se pudo guardar');
     estado.items[1].estado = 'error';
     expect(textoResumenCargue(estado)).toContain('2 no se pudieron guardar');
+  });
+});
+
+describe('carga de evidencias: identificación y agrupación (#980)', () => {
+  it('cada carga lleva su id, su fecha y cuántos archivos tenía', () => {
+    const ahora = new Date('2026-12-16T10:30:00.000Z');
+    const estado = crearEstadoCargue(documentos('a.pdf', 'b.pdf', 'c.pdf'), ahora);
+    expect(estado.cargaId).toBeTruthy();
+    expect(metadatosDeCarga(estado)).toEqual({ carga_id: estado.cargaId, fecha_carga: ahora.toISOString(), total_carga: 3 });
+    expect(crearEstadoCargue(documentos('a.pdf')).cargaId).not.toBe(estado.cargaId);
+  });
+
+  it('los reintentos conservan el id de la carga (el estado es el mismo)', async () => {
+    const estado = crearEstadoCargue(documentos('a.pdf', 'b.pdf'));
+    const id = estado.cargaId;
+    await subirEnSecuencia(estado, async (item) => {
+      if (item.nombre === 'b.pdf') throw { status: 504 };
+    });
+    await subirEnSecuencia(estado, async () => undefined);
+    expect(estado.cargaId).toBe(id);
+    expect(metadatosDeCarga(estado).total_carga).toBe(2);
+  });
+
+  const doc = (nombre: string, meta: Record<string, any> = {}) => ({ metadatos: { nombre, ...meta } });
+
+  it('agrupa los documentos seguidos de una misma carga y conserva el orden y el índice', () => {
+    const grupos = agruparPorCarga([
+      doc('a', { carga_id: 'X', fecha_carga: '2026-12-16T10:30:00.000Z', total_carga: 10 }),
+      doc('b', { carga_id: 'X', fecha_carga: '2026-12-16T10:30:00.000Z', total_carga: 10 }),
+      doc('c', { carga_id: 'Y', fecha_carga: '2026-12-15T09:00:00.000Z', total_carga: 2 }),
+      doc('d'),
+      doc('e'),
+    ]);
+    expect(grupos.map((g) => [g.cargaId, g.items.map((i) => i.indice)])).toEqual([['X', [0, 1]], ['Y', [2]], [null, [3, 4]]]);
+    expect(grupos[0].totalCarga).toBe(10);
+    expect(grupos[0].fecha?.toISOString()).toBe('2026-12-16T10:30:00.000Z');
+    expect(grupos[2].fecha).toBeNull();
+    expect(grupos[2].totalCarga).toBeNull();
+  });
+
+  it('lo guardado antes de las cargas queda en «sin carga» y una carga partida no se mezcla con ellos', () => {
+    const grupos = agruparPorCarga([doc('a'), doc('b', { carga_id: 'X' }), doc('c')]);
+    expect(grupos.map((g) => g.cargaId)).toEqual([null, 'X', null]);
+    expect(new Set(grupos.map((g) => g.clave)).size).toBe(3);
+  });
+
+  it('una fecha o un total inválidos no rompen el grupo', () => {
+    const [grupo] = agruparPorCarga([doc('a', { carga_id: 'X', fecha_carga: 'no-es-fecha', total_carga: 'abc' })]);
+    expect(grupo.fecha).toBeNull();
+    expect(grupo.totalCarga).toBeNull();
+  });
+
+  it('sin documentos no hay grupos', () => {
+    expect(agruparPorCarga([])).toEqual([]);
   });
 });
