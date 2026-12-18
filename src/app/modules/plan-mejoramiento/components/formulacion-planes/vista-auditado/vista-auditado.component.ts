@@ -37,7 +37,7 @@ export class VistaAuditadoComponent
     Nombre: p.nombreTipoEvaluacion,
   }));
 
-  /** El Id del perfil externo se resuelve desde Parámetros (como en el MID), no se fija en el ambiente. */
+  /** Id numérico configurado del perfil externo. */
   protected override alResolverTipoExterna(externaId: number): void {
     perfilExterna.tipoEvaluacionId = externaId;
     this.tiposEvaluacion = this.perfiles.map((p) => ({

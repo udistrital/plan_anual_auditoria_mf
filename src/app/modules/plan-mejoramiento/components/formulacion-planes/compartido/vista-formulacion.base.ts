@@ -117,7 +117,7 @@ export abstract class VistaFormulacionBase<
   readonly pageSizeOptions = [5, 10, 25, 50];
 
   protected personaId = 0;
-  /** Id del tipo de evaluación externa resuelto desde Parámetros (igual que el MID). */
+  /** Id numérico configurado del tipo de evaluación externa. */
   protected tipoEvaluacionExternaId = environment.TIPO_EVALUACION.AUDITORIA_EXTERNA_ID;
   protected readonly _onDestroy = new Subject<void>();
   private readonly consultaResumen$ = new Subject<string>();
@@ -128,7 +128,7 @@ export abstract class VistaFormulacionBase<
     this.escucharBusqueda();
     this.escucharConsultas();
     this.personaId = await this.userService.getPersonaId().catch(() => 0);
-    // El Id del tipo externo no se fija en el ambiente: se resuelve desde Parámetros como en el MID.
+    // Se obtiene el id numérico configurado, sin resolver nombres ni códigos en Parámetros.
     this.tipoEvaluacionExternaId = await firstValueFrom(
       this.parametrosUtilsService.getTipoEvaluacionExternaId(),
     ).catch(() => environment.TIPO_EVALUACION.AUDITORIA_EXTERNA_ID);
