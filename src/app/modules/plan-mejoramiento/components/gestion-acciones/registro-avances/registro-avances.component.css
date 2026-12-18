@@ -251,17 +251,65 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
 }
+
+/* Lista de evidencias (#980): sin cajas de color, solo líneas finas; el color queda para íconos y acentos */
+.panel-evidencias { margin-top: 8px; }
+
+.evidencias-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 0 0 10px;
+  --mat-form-field-container-height: 40px;
+  --mat-form-field-container-vertical-padding: 8px;
+}
+
+.campo-busqueda { flex: 2 1 260px; }
+.campo-filtro { flex: 1 1 160px; }
+.resultado-filtro { margin: 0 0 6px; font-size: 0.8rem; font-weight: 600; color: var(--md-primary-700); }
+.cargando-lista { opacity: 0.55; transition: opacity 0.15s; }
+
+/* La lista se desplaza dentro de su caja: no alarga la pantalla con 10 filas por página */
+.evidencias-scroll {
+  max-height: min(400px, 50vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid #e0e0e0;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+.evidencias-scroll:focus-visible { outline: 2px solid var(--md-primary-500); outline-offset: -2px; }
+.paginador-evidencias { background: transparent; border: 0; }
+.panel-evidencias .vacio { border: 0; border-radius: 0; }
+
+/* Encabezado de carga: texto discreto con filete, sin banda de color */
+.grupo-carga {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px 4px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fff;
+  border-bottom: 1px solid var(--md-primary-100);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--md-primary-700);
+}
+
+.grupo-carga mat-icon { font-size: 16px; width: 16px; height: 16px; }
 
 .evidencia {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) auto;
-  gap: 14px;
+  gap: 12px;
   align-items: center;
-  padding: 12px 14px;
-  border-bottom: 1px solid #eeeeee;
+  padding: 6px 4px;
+  border-bottom: 1px solid #f0f0f0;
 }
 
 .evidencia:last-child { border-bottom: 0; }
@@ -269,8 +317,8 @@
 .evidencia-pendiente { background-color: #fffdf5; }
 
 .icono-archivo {
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   border-radius: 6px;
   display: grid;
   place-items: center;

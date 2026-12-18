@@ -1,7 +1,8 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { PageEvent } from '@angular/material/paginator';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatDialog, MatDialogConfig } from '@angular/material/dialog';
-import { catchError, EMPTY, forkJoin, map, Observable, of, switchMap } from 'rxjs';
+import { catchError, EMPTY, firstValueFrom, forkJoin, map, Observable, of, switchMap } from 'rxjs';
 import { Auditoria, tituloYSubtituloAuditoria } from 'src/app/shared/data/models/auditoria';
 import { PlanAnualAuditoriaMid } from 'src/app/core/services/plan-anual-auditoria-mid.service';
 import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-auditoria.service';
@@ -23,6 +24,13 @@ import { CalificacionHistorial, PanelHistorialCalificacionesComponent } from './
 import { DatosPanelForo, PanelForoAccionComponent } from './panel-foro-accion/panel-foro-accion.component';
 import { EntradaNotificacionPlan, NotificacionesPlanMejoramientoService } from 'src/app/shared/services/notificaciones-plan-mejoramiento.service';
 import { nombreTercero } from "src/app/shared/utils/nombre-completo.util";
+import { ConsultaEvidencias, FILTROS_TIPO_EVIDENCIA, TAMANO_PAGINA_EVIDENCIAS } from 'src/app/shared/utils/evidencias-consulta.util';
+import { datosDeDescarga, esImagen, extensionesPermitidasTexto, iconoEvidencia, MENSAJE_SIN_VISTA_PREVIA, puedeVerse, tipoMimeDe } from 'src/app/shared/utils/evidencias-cargue.util';
+import { agruparPorCarga, CargueBloqueadoError, crearEstadoCargue, EstadoCargue, GrupoCarga, ItemCargue, metadatosDeCarga, subirEnSecuencia } from './cargue-evidencias';
+import { ProgresoCargueEvidenciasComponent } from './progreso-cargue-evidencias/progreso-cargue-evidencias.component';
+
+/** Tipo de documento de las evidencias de avance de una acción. */
+const TIPO_EVIDENCIA = environment.TIPO_DOCUMENTO_PARAMETROS.SOPORTE_AVANCE_ACCIONES;
 
 interface DocumentoAvances extends DocumentoReferenciaPdf {
   tipoArchivo: string;
@@ -79,7 +87,7 @@ const CONFIG_PANEL_LATERAL: MatDialogConfig = {
   styleUrl: './registro-avances.component.css',
   standalone: false,
 })
-export class RegistroAvancesComponent implements OnInit {
+export class RegistroAvancesComponent implements OnInit, OnDestroy {
   readonly nombreRol = nombreRol;
 
   accionId!: string;
@@ -91,7 +99,22 @@ export class RegistroAvancesComponent implements OnInit {
   auditores: any[] = [];
   /** Todos los auditores que ha tenido el plan: nombran al autor de calificaciones antiguas. */
   auditoresHistorial: any[] = [];
+  /** Evidencias de la página que se está viendo (la lista se pagina en el servidor). */
   documentos: DocumentoAvances[] = [];
+  /** La misma página agrupada por carga (se recalcula cada vez que cambia la lista). */
+  grupos: GrupoCarga<DocumentoAvances>[] = [];
+  /** Total que deja el filtro vigente (para el paginador) y total de la acción sin filtros (para el encabezado). */
+  totalDocumentos = 0;
+  totalGuardados = 0;
+  pagina = 0;
+  readonly tamanoPagina = TAMANO_PAGINA_EVIDENCIAS;
+  textoBusqueda = '';
+  autorBusqueda = '';
+  tipoFiltro = '';
+  readonly filtrosTipo = FILTROS_TIPO_EVIDENCIA;
+  cargandoEvidencias = false;
+  errorEvidencias = false;
+  private temporizadorBusqueda?: ReturnType<typeof setTimeout>;
   calificaciones: Calificacion[] = [];
   calificacionActual: Calificacion | null = null;
 
@@ -103,6 +126,16 @@ export class RegistroAvancesComponent implements OnInit {
 
   usuarioId = 0;
   roles: string[] = [];
+
+  /** Hay evidencias subiéndose: se avisa antes de recargar o salir de la pantalla (#980). */
+  subiendoEvidencias = false;
+  private reintentando = false;
+  /** Número de la última consulta de la lista: una respuesta de una anterior se descarta. */
+  private peticionEvidencias = 0;
+  readonly iconoEvidencia = iconoEvidencia;
+  readonly puedeVerse = puedeVerse;
+  readonly mensajeSinVistaPrevia = MENSAJE_SIN_VISTA_PREVIA;
+  readonly formatosPermitidos = extensionesPermitidasTexto();
 
   constructor(
     private readonly route: ActivatedRoute,
@@ -146,11 +179,14 @@ export class RegistroAvancesComponent implements OnInit {
       accion: this.planAuditoriaCrud.get(`accion-mejora?query=_id:${accionId}&populate=true`),
       responsables: this.planAuditoriaMid.get(`responsable-accion?query=activo:true,accion_mejora_id:${accionId}`),
       calificaciones: this.planAuditoriaCrud.get(`calificacion-accion?query=activo:true,accion_mejora_id:${accionId}&sortby=fecha_calificacion&order=desc&limit=0`),
-      documentos: this.referenciaService.consultarDocumentos(accionId, {
-        tipo_id: environment.TIPO_DOCUMENTO_PARAMETROS.SOPORTE_AVANCE_ACCIONES,
-        referenciaTipo: 'Accion Mejora',
-        limit: 0
-      }),
+      // Solo la primera página de evidencias (#980): la lista puede tener cientos y se pagina en el servidor
+      documentos: this.referenciaService.consultarDocumentosPaginados(accionId, TIPO_EVIDENCIA, { limit: this.tamanoPagina }).pipe(
+        // Un fallo de la lista no tumba la pantalla: se avisa en la lista, con «Reintentar»
+        catchError((error) => {
+          console.error(error);
+          return of({ documentos: [] as DocumentoReferenciaPdf[], total: 0, fallo: true });
+        }),
+      ),
     }).pipe(
       switchMap(({ accion, responsables, calificaciones, documentos }) => {
         this.accion = accion?.Data?.[0] ?? null;
@@ -162,7 +198,10 @@ export class RegistroAvancesComponent implements OnInit {
           fecha_calificacion: new Date(c.fecha_calificacion),
         }));
         this.calificacionActual = this.calificaciones.find(c => c.actual) ?? null;
-        this.documentos = (documentos as DocumentoAvances[]) || [];
+        this.documentos = (documentos.documentos as DocumentoAvances[]) || [];
+        this.totalDocumentos = documentos.total;
+        this.totalGuardados = documentos.total;
+        this.errorEvidencias = 'fallo' in documentos;
         this.completarDatosDocs();
         return forkJoin({
           auditoria: this.planAuditoriaMid.get(`auditoria/${this.hallazgo?.auditoria_id}`),
@@ -197,7 +236,14 @@ export class RegistroAvancesComponent implements OnInit {
       doc.nombre = metadata?.['nombre'] || 'Sin nombre';
       doc.rol = metadata?.['rol'] || '';
       doc.usuario = metadata?.['creado_por'];
+      doc.tipoArchivo = tipoMimeDe(doc.nombre);
     }
+    this.grupos = agruparPorCarga(this.documentos);
+  }
+
+  /** Los encabezados por carga solo se muestran si algún documento de la página pertenece a una. */
+  get hayGrupos(): boolean {
+    return this.grupos.some((g) => g.cargaId);
   }
 
   // ─── Datos derivados para la vista ──────────────────────────────────────────
@@ -224,8 +270,102 @@ export class RegistroAvancesComponent implements OnInit {
     return tituloYSubtituloAuditoria(this.auditoria);
   }
 
+  /** Documentos guardados de la acción (todos, no solo los de la página ni los que deja el filtro). */
   get documentosGuardados(): number {
-    return this.documentos.filter(d => d.nuxeo_enlace).length;
+    return this.totalGuardados;
+  }
+
+  // ─── Lista de evidencias: página, búsqueda y filtros (#980) ─────────────────
+
+  get hayFiltros(): boolean {
+    return Boolean(this.textoBusqueda.trim() || this.autorBusqueda.trim() || this.tipoFiltro);
+  }
+
+  private consultaActual(): ConsultaEvidencias {
+    return {
+      texto: this.textoBusqueda,
+      autor: this.autorBusqueda,
+      tipo: this.tipoFiltro,
+      limit: this.tamanoPagina,
+      offset: this.pagina * this.tamanoPagina,
+    };
+  }
+
+  /** Pide al servidor la página actual con los filtros vigentes. Un fallo conserva lo que ya se veía. */
+  async cargarEvidencias(): Promise<void> {
+    const peticion = ++this.peticionEvidencias;
+    this.cargandoEvidencias = true;
+    this.changeDetector.detectChanges();
+    try {
+      const { documentos, total } = await firstValueFrom(
+        this.referenciaService.consultarDocumentosPaginados(this.accionId, TIPO_EVIDENCIA, this.consultaActual()),
+      );
+      // Una respuesta que llega después de pedir otra consulta ya no corresponde a lo que se ve: se descarta
+      if (peticion !== this.peticionEvidencias) return;
+      // Si se borró lo último de la página, se vuelve a la anterior (solo si realmente retrocede: el total del servidor
+      // puede incluir filas que no se muestran y así no se repite la misma consulta sin fin)
+      const ultimaPagina = Math.max(0, Math.ceil(total / this.tamanoPagina) - 1);
+      if (!documentos.length && total > 0 && ultimaPagina < this.pagina) {
+        this.pagina = ultimaPagina;
+        return this.cargarEvidencias();
+      }
+      this.documentos = documentos as DocumentoAvances[];
+      this.totalDocumentos = total;
+      if (!this.hayFiltros) this.totalGuardados = total;
+      this.errorEvidencias = false;
+      this.completarDatosDocs();
+    } catch (error) {
+      if (peticion !== this.peticionEvidencias) return;
+      console.error(error);
+      this.errorEvidencias = true;
+      this.alertService.showErrorAlert('No se pudieron cargar las evidencias. Intente de nuevo.');
+    } finally {
+      if (peticion === this.peticionEvidencias) {
+        this.cargandoEvidencias = false;
+        this.changeDetector.detectChanges();
+      }
+    }
+  }
+
+  alCambiarPagina(evento: PageEvent): void {
+    this.pagina = evento.pageIndex;
+    void this.cargarEvidencias();
+  }
+
+  /** Mientras el usuario escribe se espera una pausa antes de consultar (no se pide una página por tecla). */
+  alEscribirBusqueda(): void {
+    clearTimeout(this.temporizadorBusqueda);
+    this.temporizadorBusqueda = setTimeout(() => this.aplicarFiltros(), 400);
+  }
+
+  aplicarFiltros(): void {
+    clearTimeout(this.temporizadorBusqueda);
+    this.pagina = 0;
+    void this.cargarEvidencias();
+  }
+
+  limpiarFiltros(): void {
+    this.textoBusqueda = '';
+    this.autorBusqueda = '';
+    this.tipoFiltro = '';
+    this.aplicarFiltros();
+  }
+
+  ngOnDestroy(): void {
+    clearTimeout(this.temporizadorBusqueda);
+  }
+
+  /**
+   * Jefe OCI y Auditor Experto solo bloquean y habilitan el cargue (desde el listado, de todo el plan): no suben
+   * evidencias. Se usa la misma prioridad de roles que el foro, donde ambos van primero (#980).
+   */
+  get soloBloqueaCargue(): boolean {
+    const rol = this.rolService.getRolPrioritario(PRIORIDAD_ROL_FORO);
+    return rol === environment.ROL.JEFE || rol === environment.ROL.AUDITOR_EXPERTO;
+  }
+
+  get puedeCargarEvidencias(): boolean {
+    return !this.esAuditorAsignado() && !this.soloBloqueaCargue;
   }
 
   get criterioActual(): CriterioEvaluacion | undefined {
@@ -291,7 +431,9 @@ export class RegistroAvancesComponent implements OnInit {
 
   // ─── Evidencias ─────────────────────────────────────────────────────────────
 
+  /** Elige varios archivos; al confirmar se validan y se suben de a uno, sin paso «Guardar» posterior (#980). */
   agregarDocumento() {
+    if (!this.habilitado || !this.puedeCargarEvidencias || this.subiendoEvidencias) return;
     const ref = this.dialog.open(CargarArchivoComponent, {
       width: "800px",
       data: {
@@ -299,17 +441,12 @@ export class RegistroAvancesComponent implements OnInit {
         id: this.accionId,
         cargaLambda: false,
         soloSeleccionar: true,
+        multiple: true,
       }
     });
     ref.afterClosed().subscribe((data) => {
-      if (data) {
-        const doc = data?.documento as DocumentoAvances;
-        this.tercerosService.getTerceroById(this.usuarioId).subscribe(t => {
-          doc.usuario = nombreTercero(t);
-        });
-        doc.rol = this.roles.filter(r => r in environment.ROL)[0];
-        this.documentos.unshift(doc);
-      }
+      const documentos = data?.documentos as { archivo: File; nombre: string }[] | undefined;
+      if (documentos?.length) void this.iniciarCargue(documentos);
     });
   }
 
@@ -321,59 +458,154 @@ export class RegistroAvancesComponent implements OnInit {
     } else {
       base64Doc = await this.gestorDocumentalService.fileABase64(docSeleccionado.archivo) as string;
     }
+    // Las imágenes se muestran con <img>; el PDF, con el visor de siempre
+    const data = esImagen(docSeleccionado.nombre)
+      ? { modoImagen: true, base64: base64Doc, tipo: tipoMimeDe(docSeleccionado.nombre), titulo: docSeleccionado.nombre }
+      : base64Doc;
     this.dialog.open(ModalVerDocumentoComponent, {
       width: "1000px",
-      data: base64Doc,
+      data,
       autoFocus: false,
     });
   }
 
-  subirDocumento(index: number) {
-    const archivo = this.documentos[index];
-    const archivoSubir = {
-      IdTipoDocumento: environment.TIPO_DOCUMENTO.PLAN_MEJORAMIENTO,
-      nombre: archivo?.nombre,
-      descripcion: "Soporte de avance de acciones del plan de mejoramiento",
-      file: archivo.archivo,
-    };
-    const metadata = {
-      creado_por: archivo.usuario,
-      nombre: archivo?.nombre,
-      rol: archivo.rol,
-    };
-    this.alertService.showConfirmAlert(
-      '¿Está seguro de guardar este documento? Si requiere modificarlo debe notificar al auditor',
-      'Guardar documento'
-    ).then((resp) => {
-      if (!resp.isConfirmed) return;
-      this.gestorDocumentalService.guardarArchivos([archivoSubir]).pipe(
-        switchMap((nuxeoResp: any[]) => {
-          const archivoGuardado = nuxeoResp[0]?.res;
-          return this.referenciaService.guardarReferencia(
-            archivoGuardado,
-            "Accion Mejora",
-            this.accionId,
-            environment.TIPO_DOCUMENTO_PARAMETROS.SOPORTE_AVANCE_ACCIONES,
-            metadata,
-            true,
-          );
-        }),
-      ).subscribe({
-        next: (referencia: any) => {
-          // Se ubica por referencia: si mientras se subía se añadió otro archivo, el índice ya no es el mismo
-          const posicion = this.documentos.indexOf(archivo);
-          if (posicion >= 0) {
-            this.documentos[posicion] = referencia?.Data as DocumentoAvances;
-          }
-          this.completarDatosDocs();
-          this.alertService.showSuccessAlert('El archivo ha sido guardado con éxito.');
-        },
-        error: (err) => {
-          console.error(err);
-          this.alertService.showErrorAlert('No se ha podido guardar el documento.');
-        },
-      });
+  /** Autor de los documentos: se consulta una sola vez; sin él no se carga nada (no se guarda un documento sin autor). */
+  private async obtenerAutor(): Promise<{ usuario: string; rol: string } | null> {
+    try {
+      const usuario = nombreTercero(await firstValueFrom(this.tercerosService.getTerceroById(this.usuarioId)));
+      if (!usuario) throw new Error('El tercero no tiene nombre');
+      return { usuario, rol: this.rolService.getRolPrioritario(PRIORIDAD_ROL_FORO) ?? '' };
+    } catch (error) {
+      console.error(error);
+      this.alertService.showErrorAlert('No se pudo verificar su usuario, por eso no se cargó ningún archivo. Intente de nuevo.');
+      return null;
+    }
+  }
+
+  private async iniciarCargue(documentos: { archivo: File; nombre: string }[]) {
+    const autor = await this.obtenerAutor();
+    if (!autor) return;
+    // Lo nuevo se ve arriba de la lista: sin filtros y en la primera página
+    if (this.hayFiltros || this.pagina > 0) {
+      this.textoBusqueda = '';
+      this.autorBusqueda = '';
+      this.tipoFiltro = '';
+      this.pagina = 0;
+      await this.cargarEvidencias();
+    }
+    const estado = crearEstadoCargue(documentos);
+    this.dialog.open(ProgresoCargueEvidenciasComponent, {
+      width: '640px',
+      disableClose: true,
+      autoFocus: 'dialog',
+      data: { estado, reintentar: () => void this.reintentarCargue(estado, autor) },
     });
+    await this.subirPendientes(estado, autor);
+  }
+
+  private async subirPendientes(estado: EstadoCargue, autor: { usuario: string; rol: string }, nombresGuardados?: Set<string>) {
+    this.subiendoEvidencias = true;
+    try {
+      await subirEnSecuencia(estado, (item) => this.subirUno(item, autor, estado), {
+        existe: nombresGuardados ? (item) => nombresGuardados.has(item.nombre) : undefined,
+        alCambiar: () => this.changeDetector.detectChanges(),
+      });
+    } finally {
+      this.subiendoEvidencias = false;
+      this.changeDetector.detectChanges();
+      // La lista queda como la tiene el servidor (con lo que se guardó y en su orden)
+      await this.cargarEvidencias();
+    }
+  }
+
+  /**
+   * El cargue puede bloquearse (por la acción o de forma masiva) con la pantalla ya abierta: antes de cada archivo se
+   * vuelve a leer `en_revision` y, si ya no está habilitado, no se sube y la pantalla pasa a «bloqueado» (#980).
+   */
+  private async verificarCargueHabilitado(): Promise<void> {
+    const res: any = await firstValueFrom(this.planAuditoriaCrud.get(`accion-mejora?query=_id:${this.accionId}&fields=en_revision&limit=1`));
+    if (res?.Data?.[0]?.en_revision !== true) {
+      this.habilitado = false;
+      if (this.accion) this.accion.en_revision = false;
+      this.changeDetector.detectChanges();
+      throw new CargueBloqueadoError();
+    }
+  }
+
+  /** Un archivo: se sube al gestor y, apenas termina, se guarda su referencia en la acción. */
+  private async subirUno(item: ItemCargue, autor: { usuario: string; rol: string }, estado: EstadoCargue) {
+    await this.verificarCargueHabilitado();
+    const guardado = await firstValueFrom(this.gestorDocumentalService.guardarArchivo({
+      IdTipoDocumento: environment.TIPO_DOCUMENTO.PLAN_MEJORAMIENTO,
+      nombre: item.nombre,
+      descripcion: "Soporte de avance de acciones del plan de mejoramiento",
+      file: item.archivo,
+    }));
+    const referencia: any = await firstValueFrom(this.referenciaService.guardarReferencia(
+      guardado,
+      "Accion Mejora",
+      this.accionId,
+      environment.TIPO_DOCUMENTO_PARAMETROS.SOPORTE_AVANCE_ACCIONES,
+      { creado_por: autor.usuario, nombre: item.nombre, rol: autor.rol, ...metadatosDeCarga(estado) },
+      true,
+    ));
+    if (!referencia?.Data) throw new Error('No se guardó la referencia del documento');
+    // La lista es una página del servidor: lo recién guardado se ve arriba apenas termina y, al acabar el cargue, se recarga
+    this.totalGuardados++;
+    if (!this.hayFiltros) {
+      this.totalDocumentos++;
+      if (this.pagina === 0) {
+        this.documentos = [referencia.Data as DocumentoAvances, ...this.documentos].slice(0, this.tamanoPagina);
+        this.completarDatosDocs();
+      }
+    }
+  }
+
+  /**
+   * Reintenta solo los fallidos. Antes pregunta al servidor, por cada nombre pendiente, si la acción ya lo tiene: un
+   * archivo puede haberse guardado aunque su respuesta se perdiera, y subirlo otra vez lo duplicaría. Se consulta solo
+   * por esos nombres (como mucho 10), no se trae toda la lista.
+   */
+  private async reintentarCargue(estado: EstadoCargue, autor: { usuario: string; rol: string }) {
+    // Un segundo clic mientras se verifica o se sube no hace nada (y no apaga la protección de salida de la primera)
+    if (estado.enCurso || this.reintentando) return;
+    this.reintentando = true;
+    this.subiendoEvidencias = true;
+    try {
+      const nombres = new Set<string>();
+      for (const item of estado.items.filter((i) => i.estado !== 'guardado')) {
+        // Solo cuenta un homónimo de esta misma carga: un archivo con igual nombre de otra carga no es este
+        const { total } = await firstValueFrom(
+          this.referenciaService.consultarDocumentosPaginados(this.accionId, TIPO_EVIDENCIA, {
+            nombreExacto: item.nombre,
+            cargaId: estado.cargaId,
+            limit: 1,
+          }),
+        );
+        if (total > 0) nombres.add(item.nombre);
+      }
+      await this.subirPendientes(estado, autor, nombres);
+    } catch (error) {
+      console.error(error);
+      this.subiendoEvidencias = false;
+      this.alertService.showErrorAlert('No se pudo verificar lo ya guardado; no se reintentó para no duplicar archivos.');
+    } finally {
+      this.reintentando = false;
+    }
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  avisarAntesDeSalir(evento: BeforeUnloadEvent) {
+    if (!this.subiendoEvidencias) return;
+    evento.preventDefault();
+    evento.returnValue = '';
+  }
+
+  /** Guardia de salida de la ruta: no se abandona la pantalla con archivos subiéndose. */
+  puedeSalir(): boolean {
+    if (!this.subiendoEvidencias) return true;
+    this.alertService.showErrorAlert('Hay archivos guardándose. Espere a que termine el cargue para salir.');
+    return false;
   }
 
   async descargarDocumento(index: number) {
@@ -383,7 +615,8 @@ export class RegistroAvancesComponent implements OnInit {
         throw new DescargaError(MENSAJE_DOCUMENTO_NO_DISPONIBLE);
       }
       const archivo = await this.gestorDocumentalService.obtenerPorUUID(doc.nuxeo_enlace);
-      await this.descargaService.descargarArchivo(archivo, doc.tipoArchivo ?? 'application/pdf', doc.nombre || 'documento');
+      const { base, tipo } = datosDeDescarga(doc.nombre || 'documento');
+      await this.descargaService.descargarArchivo(archivo, tipo, base);
     } catch (error) {
       console.error('Error al descargar el documento:', error);
       this.alertService.showErrorAlert(DescargaService.mensajeError(error, 'No se pudo descargar el documento.'));
@@ -401,8 +634,9 @@ export class RegistroAvancesComponent implements OnInit {
       this.planAuditoriaCrud.put(`documento/${doc._id}`, { ...doc, activo: false }).subscribe({
         next: (res: any) => {
           if (res?.Success) {
-            this.documentos = this.documentos.filter(d => d !== doc);
+            this.totalGuardados = Math.max(0, this.totalGuardados - 1);
             this.alertService.showSuccessAlert('Documento eliminado con éxito.');
+            void this.cargarEvidencias();
           }
         },
         error: () => this.alertService.showErrorAlert('No se pudo eliminar el documento.'),

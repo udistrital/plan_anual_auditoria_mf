@@ -30,6 +30,11 @@ export class VistaAuditorAccionesComponent extends VistaGestionBase {
     return { alcance: rolesVenTodasAcciones.includes(this.rol) ? "todas" : "asignadas" };
   }
 
+  /** Solo los roles que ven todas las acciones (Jefe OCI y Auditor Experto) cambian el cargue de todas ellas. */
+  override get puedeCambiarCargueMasivo(): boolean {
+    return rolesVenTodasAcciones.includes(this.rol);
+  }
+
   botonDe(fila: AccionGestion): BotonFila {
     return botonAuditor(fila);
   }

@@ -78,6 +78,42 @@ export class NuxeoService {
     );
   }
 
+  /**
+   * Sube UN archivo al gestor documental conservando el nombre tal cual (con su extensión) y devuelve el `res`
+   * del gestor (`{ Id, Enlace, ... }`). Se usa en las evidencias de avance (#980), que se suben de a un archivo por
+   * petición: el gestor procesa los archivos en serie y cada petición debe terminar antes de su límite de tiempo.
+   * `guardarArchivos` no sirve aquí porque su `replace(/[.]/g)` altera el nombre.
+   */
+  guardarArchivo(archivo: {
+    IdTipoDocumento: number;
+    nombre: string;
+    descripcion?: string;
+    metadatos?: Record<string, any>;
+    file: File | string;
+  }): Observable<any> {
+    return from(this.obtenerArchivoEnBase64(archivo)).pipe(
+      mergeMap((contenido: string) =>
+        this.gestorDocumentalService.postAny("document/uploadAnyFormat", [
+          {
+            IdTipoDocumento: archivo.IdTipoDocumento,
+            nombre: archivo.nombre ?? "",
+            metadatos: archivo.metadatos ?? {},
+            descripcion: archivo.descripcion ?? "",
+            file: contenido,
+          },
+        ])
+      ),
+      map((respuesta: any) => {
+        // Con un solo archivo el gestor responde un objeto en `res`; con varios, un arreglo
+        const guardado = Array.isArray(respuesta?.res) ? respuesta.res[0] : respuesta?.res;
+        if (!guardado?.Id || !guardado?.Enlace) {
+          throw new Error("El gestor documental no devolvió el documento guardado.");
+        }
+        return guardado;
+      })
+    );
+  }
+
   private async obtenerArchivoEnBase64(file: any): Promise<string> {
     if (typeof file?.file === "string") {
       return file.file;
