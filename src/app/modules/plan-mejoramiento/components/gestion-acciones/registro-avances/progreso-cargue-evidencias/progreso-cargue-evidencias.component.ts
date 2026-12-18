@@ -46,9 +46,8 @@ export class ProgresoCargueEvidenciasComponent {
 
   /** Porcentaje de archivos ya resueltos (guardados o fallidos), para la barra. */
   get avance(): number {
-    const { total, pendientes } = this.resumen;
-    const enProceso = this.items.filter((i) => i.estado === 'subiendo').length;
-    return total ? Math.round(((total - pendientes - enProceso) / total) * 100) : 0;
+    const { total, guardados, fallidos } = this.resumen;
+    return total ? Math.round(((guardados + fallidos) / total) * 100) : 0;
   }
 
   textoEstado(item: ItemCargue): string {

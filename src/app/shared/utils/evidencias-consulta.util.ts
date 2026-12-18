@@ -31,6 +31,8 @@ export interface ConsultaEvidencias {
   tipo?: string;
   /** Nombre completo del archivo (comprobación al reintentar un cargue). */
   nombreExacto?: string;
+  /** Solo los archivos de esa carga (con `nombreExacto`: que el homónimo sea de la misma carga, no de otra). */
+  cargaId?: string;
   limit?: number;
   offset?: number;
 }
@@ -62,6 +64,7 @@ export function rutaEvidencias(referenciaId: string, tipoDocumentoId: number, co
   const filtros = [`referencia_id:${referenciaId}`, `tipo_id:${tipoDocumentoId}`, 'activo:true'];
   const patron = patronNombreEvidencia(consulta);
   if (patron) filtros.push(`metadatos.nombre__icontains:${encodeURIComponent(patron)}`);
+  if (consulta.cargaId?.trim()) filtros.push(`metadatos.carga_id:${encodeURIComponent(consulta.cargaId.trim())}`);
   const autor = consulta.autor?.trim() ? escaparParaRegex(consulta.autor) : '';
   if (autor) filtros.push(`metadatos.creado_por__icontains:${encodeURIComponent(autor)}`);
   const limit = consulta.limit ?? TAMANO_PAGINA_EVIDENCIAS;

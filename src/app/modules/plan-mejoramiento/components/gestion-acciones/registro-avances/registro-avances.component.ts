@@ -25,7 +25,7 @@ import { DatosPanelForo, PanelForoAccionComponent } from './panel-foro-accion/pa
 import { EntradaNotificacionPlan, NotificacionesPlanMejoramientoService } from 'src/app/shared/services/notificaciones-plan-mejoramiento.service';
 import { nombreTercero } from "src/app/shared/utils/nombre-completo.util";
 import { ConsultaEvidencias, FILTROS_TIPO_EVIDENCIA, TAMANO_PAGINA_EVIDENCIAS } from 'src/app/shared/utils/evidencias-consulta.util';
-import { esImagen, extensionesPermitidasTexto, iconoEvidencia, MENSAJE_SIN_VISTA_PREVIA, puedeVerse, tipoMimeDe } from 'src/app/shared/utils/evidencias-cargue.util';
+import { datosDeDescarga, esImagen, extensionesPermitidasTexto, iconoEvidencia, MENSAJE_SIN_VISTA_PREVIA, puedeVerse, tipoMimeDe } from 'src/app/shared/utils/evidencias-cargue.util';
 import { agruparPorCarga, CargueBloqueadoError, crearEstadoCargue, EstadoCargue, GrupoCarga, ItemCargue, metadatosDeCarga, subirEnSecuencia } from './cargue-evidencias';
 import { ProgresoCargueEvidenciasComponent } from './progreso-cargue-evidencias/progreso-cargue-evidencias.component';
 
@@ -129,6 +129,9 @@ export class RegistroAvancesComponent implements OnInit, OnDestroy {
 
   /** Hay evidencias subiéndose: se avisa antes de recargar o salir de la pantalla (#980). */
   subiendoEvidencias = false;
+  private reintentando = false;
+  /** Número de la última consulta de la lista: una respuesta de una anterior se descarta. */
+  private peticionEvidencias = 0;
   readonly iconoEvidencia = iconoEvidencia;
   readonly puedeVerse = puedeVerse;
   readonly mensajeSinVistaPrevia = MENSAJE_SIN_VISTA_PREVIA;
@@ -290,16 +293,20 @@ export class RegistroAvancesComponent implements OnInit, OnDestroy {
 
   /** Pide al servidor la página actual con los filtros vigentes. Un fallo conserva lo que ya se veía. */
   async cargarEvidencias(): Promise<void> {
+    const peticion = ++this.peticionEvidencias;
     this.cargandoEvidencias = true;
     this.changeDetector.detectChanges();
     try {
       const { documentos, total } = await firstValueFrom(
         this.referenciaService.consultarDocumentosPaginados(this.accionId, TIPO_EVIDENCIA, this.consultaActual()),
       );
-      // Si se borró lo último de la página, se vuelve a la anterior
-      if (!documentos.length && total > 0 && this.pagina > 0) {
-        this.pagina = Math.max(0, Math.ceil(total / this.tamanoPagina) - 1);
-        this.cargandoEvidencias = false;
+      // Una respuesta que llega después de pedir otra consulta ya no corresponde a lo que se ve: se descarta
+      if (peticion !== this.peticionEvidencias) return;
+      // Si se borró lo último de la página, se vuelve a la anterior (solo si realmente retrocede: el total del servidor
+      // puede incluir filas que no se muestran y así no se repite la misma consulta sin fin)
+      const ultimaPagina = Math.max(0, Math.ceil(total / this.tamanoPagina) - 1);
+      if (!documentos.length && total > 0 && ultimaPagina < this.pagina) {
+        this.pagina = ultimaPagina;
         return this.cargarEvidencias();
       }
       this.documentos = documentos as DocumentoAvances[];
@@ -308,12 +315,15 @@ export class RegistroAvancesComponent implements OnInit, OnDestroy {
       this.errorEvidencias = false;
       this.completarDatosDocs();
     } catch (error) {
+      if (peticion !== this.peticionEvidencias) return;
       console.error(error);
       this.errorEvidencias = true;
       this.alertService.showErrorAlert('No se pudieron cargar las evidencias. Intente de nuevo.');
     } finally {
-      this.cargandoEvidencias = false;
-      this.changeDetector.detectChanges();
+      if (peticion === this.peticionEvidencias) {
+        this.cargandoEvidencias = false;
+        this.changeDetector.detectChanges();
+      }
     }
   }
 
@@ -557,19 +567,30 @@ export class RegistroAvancesComponent implements OnInit, OnDestroy {
    * por esos nombres (como mucho 10), no se trae toda la lista.
    */
   private async reintentarCargue(estado: EstadoCargue, autor: { usuario: string; rol: string }) {
-    if (estado.enCurso) return;
+    // Un segundo clic mientras se verifica o se sube no hace nada (y no apaga la protección de salida de la primera)
+    if (estado.enCurso || this.reintentando) return;
+    this.reintentando = true;
+    this.subiendoEvidencias = true;
     try {
       const nombres = new Set<string>();
       for (const item of estado.items.filter((i) => i.estado !== 'guardado')) {
+        // Solo cuenta un homónimo de esta misma carga: un archivo con igual nombre de otra carga no es este
         const { total } = await firstValueFrom(
-          this.referenciaService.consultarDocumentosPaginados(this.accionId, TIPO_EVIDENCIA, { nombreExacto: item.nombre, limit: 1 }),
+          this.referenciaService.consultarDocumentosPaginados(this.accionId, TIPO_EVIDENCIA, {
+            nombreExacto: item.nombre,
+            cargaId: estado.cargaId,
+            limit: 1,
+          }),
         );
         if (total > 0) nombres.add(item.nombre);
       }
       await this.subirPendientes(estado, autor, nombres);
     } catch (error) {
       console.error(error);
+      this.subiendoEvidencias = false;
       this.alertService.showErrorAlert('No se pudo verificar lo ya guardado; no se reintentó para no duplicar archivos.');
+    } finally {
+      this.reintentando = false;
     }
   }
 
@@ -594,7 +615,8 @@ export class RegistroAvancesComponent implements OnInit, OnDestroy {
         throw new DescargaError(MENSAJE_DOCUMENTO_NO_DISPONIBLE);
       }
       const archivo = await this.gestorDocumentalService.obtenerPorUUID(doc.nuxeo_enlace);
-      await this.descargaService.descargarArchivo(archivo, doc.tipoArchivo ?? 'application/pdf', doc.nombre || 'documento');
+      const { base, tipo } = datosDeDescarga(doc.nombre || 'documento');
+      await this.descargaService.descargarArchivo(archivo, tipo, base);
     } catch (error) {
       console.error('Error al descargar el documento:', error);
       this.alertService.showErrorAlert(DescargaService.mensajeError(error, 'No se pudo descargar el documento.'));

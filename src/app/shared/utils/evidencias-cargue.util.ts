@@ -122,6 +122,16 @@ export function tipoMimeDe(nombre: string | null | undefined): string {
   return TIPOS_MIME[extensionDe(nombre ?? '')] ?? 'application/octet-stream';
 }
 
+/**
+ * Nombre y tipo para descargar: `DescargaService` agrega la extensión según el tipo, así que el nombre va sin la suya
+ * (si no, quedaría `foto.png.png`). Un nombre sin extensión conocida se trata como PDF, como los documentos antiguos.
+ */
+export function datosDeDescarga(nombre: string): { base: string; tipo: string } {
+  const tipo = tipoMimeDe(nombre);
+  if (tipo === 'application/octet-stream') return { base: nombre, tipo: 'application/pdf' };
+  return { base: nombre.slice(0, nombre.lastIndexOf('.')), tipo };
+}
+
 const EXTENSIONES_IMAGEN = ['jpg', 'jpeg', 'png'];
 
 export function esPdf(nombre: string | null | undefined): boolean {
