@@ -4,7 +4,7 @@ import { MatDialog } from "@angular/material/dialog";
 import { MatTableDataSource } from "@angular/material/table";
 import { PageEvent } from "@angular/material/paginator";
 import { Router } from "@angular/router";
-import { Observable, Subject, of } from "rxjs";
+import { Observable, Subject, firstValueFrom, of } from "rxjs";
 import { catchError, debounceTime, distinctUntilChanged, map, switchMap, takeUntil } from "rxjs/operators";
 import * as XLSX from "xlsx";
 import { environment } from "src/environments/environment";
@@ -99,9 +99,19 @@ export abstract class VistaFormulacionBase<
 
   filtrosForm!: FormGroup;
   vigencias: Vigencia[] = [];
-  readonly tiposEvaluacion = [
+
+  /**
+   * Tipos de evaluación que ofrece el filtro. Por defecto solo Auditoría Interna;
+   * las vistas que operan sobre otro tipo (p. ej. externa) lo sobreescriben.
+   */
+  protected readonly tiposEvaluacion: { Id: number; Nombre: string }[] = [
     { Id: environment.TIPO_EVALUACION.AUDITORIA_INTERNA_ID, Nombre: "Auditoría Interna" },
   ];
+
+  /** Tipo de evaluación seleccionado al iniciar. Por defecto, el primero de tiposEvaluacion. */
+  protected get tipoEvaluacionInicial(): number {
+    return this.tiposEvaluacion[0].Id;
+  }
 
   resumen: R | null = null;
   dataSource = new MatTableDataSource<A & DatosFilaVista>([]);
@@ -113,6 +123,8 @@ export abstract class VistaFormulacionBase<
   readonly pageSizeOptions = [5, 10, 25, 50];
 
   protected personaId = 0;
+  /** Id numérico configurado del tipo de evaluación externa. */
+  protected tipoEvaluacionExternaId = environment.TIPO_EVALUACION.AUDITORIA_EXTERNA_ID;
   protected readonly _onDestroy = new Subject<void>();
   private readonly consultaResumen$ = new Subject<string>();
   private readonly consultaAuditorias$ = new Subject<string>();
@@ -122,8 +134,19 @@ export abstract class VistaFormulacionBase<
     this.escucharBusqueda();
     this.escucharConsultas();
     this.personaId = await this.userService.getPersonaId().catch(() => 0);
+    // Se obtiene el id numérico configurado, sin resolver nombres ni códigos en Parámetros.
+    this.tipoEvaluacionExternaId = await firstValueFrom(
+      this.parametrosUtilsService.getTipoEvaluacionExternaId(),
+    ).catch(() => environment.TIPO_EVALUACION.AUDITORIA_EXTERNA_ID);
+    this.alResolverTipoExterna(this.tipoEvaluacionExternaId);
     this.cargarVigencias();
   }
+
+  /**
+   * Hook para que la vista adopte el Id del tipo de evaluación externa una vez resuelto
+   * (p. ej. ajustar el perfil externo y las opciones del filtro). Por defecto no hace nada.
+   */
+  protected alResolverTipoExterna(_externaId: number): void {}
 
   ngOnDestroy(): void {
     this._onDestroy.next();
@@ -133,7 +156,7 @@ export abstract class VistaFormulacionBase<
   private iniciarForm(): void {
     this.filtrosForm = this.fb.group({
       vigencia:       [null],
-      tipoEvaluacion: [environment.TIPO_EVALUACION.AUDITORIA_INTERNA_ID],
+      tipoEvaluacion: [this.tipoEvaluacionInicial],
       busqueda:       [""],
       grupoEstado:    ["TODOS"],
     });
@@ -186,8 +209,16 @@ export abstract class VistaFormulacionBase<
   }
 
   // ── Filtros ───────────────────────────────────────────────
+  /**
+   * Hook para que la vista reaccione a un cambio de tipo de evaluación antes de recargar
+   * (p. ej. alternar la configuración interna/externa y limpiar el grupo de estado).
+   * Por defecto no hace nada.
+   */
+  protected alCambiarTipoEvaluacion(): void {}
+
   /** Cambio de vigencia o tipo de evaluación: recarga indicadores y tabla. */
   recargar(): void {
+    this.alCambiarTipoEvaluacion();
     this.pageIndex = 0;
     this.cargarResumen();
     this.cargarAuditorias();

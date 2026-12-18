@@ -1,0 +1,11 @@
+/* Propio de «Asignar Planes»; el resto viene de formulacion-planes/compartido/formulacion-planes.css */
+.chip-sin-auditores {
+  background-color: #fff3e0;
+  color: #7a3e00;
+  border-color: #f0b260;
+}
+
+.celda-accion {
+  text-align: center;
+  white-space: nowrap;
+}

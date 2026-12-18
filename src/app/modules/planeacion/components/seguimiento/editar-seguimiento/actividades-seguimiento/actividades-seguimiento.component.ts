@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, OnInit, Input, Output, EventEmitter } from "@angular/core";
 import { MatDialog } from "@angular/material/dialog";
 import { MatTableDataSource } from "@angular/material/table";
+import { firstValueFrom } from "rxjs";
 import { CargarArchivoComponent } from "src/app/shared/elements/components/cargar-archivo/cargar-archivo.component";
 import { PlanAnualAuditoriaMid } from "src/app/core/services/plan-anual-auditoria-mid.service";
 import { AlertService } from "src/app/shared/services/alert.service";
@@ -148,6 +149,36 @@ export class ActividadesSeguimientoComponent implements OnInit {
       data: { tipoArchivo },
     });
   }
+  /**
+   * Confirma contra el backend que las actividades del paso quedaron guardadas
+   * antes de dejar avanzar el stepper (el botón Continuar de este paso).
+   * @returns true si hay al menos una actividad persistida
+   */
+  async validarActividadesGuardadas(): Promise<boolean> {
+    try {
+      const res = await firstValueFrom(
+        this.planAuditoriaMid.get(`actividad?query=auditoria_id:${this.idAuditoria},activo:true&limit=0`)
+      );
+      const guardadas: any[] = res?.Data ?? [];
+      if (guardadas.length === 0) {
+        this.alertaService.showAlert(
+          "Sin actividades guardadas",
+          "Debe crear al menos una actividad antes de continuar."
+        );
+        return false;
+      }
+      // Si la tabla no refleja lo persistido, se refresca con lo guardado
+      if (guardadas.length !== this.datos.data.length) {
+        this.listaractividades();
+      }
+      return true;
+    } catch (error) {
+      console.error("Error al validar las actividades guardadas:", error);
+      this.alertaService.showErrorAlert("No fue posible validar que las actividades estén guardadas. Intente nuevamente.");
+      return false;
+    }
+  }
+
   listaractividades() {
     this.planAuditoriaMid
       .get(`actividad?query=auditoria_id:${this.idAuditoria},activo:true&limit=0`)

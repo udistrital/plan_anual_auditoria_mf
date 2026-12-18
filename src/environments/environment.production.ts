@@ -229,6 +229,7 @@ export const environment = {
   TIPO_EVALUACION: {
     TIPO_PARAMETRO_ID: 101,
     AUDITORIA_INTERNA_ID: 5246,
+    AUDITORIA_EXTERNA_ID: 0,
     SEGUIMIENTO_ID: 5247,
     INFORME_ID: 5248,
   },
@@ -239,6 +240,16 @@ export const environment = {
     EJECUCION_PRELIMINAR: "EJECUCION PRELIMINAR",
     EJECUCION_FINAL: "EJECUCION FINAL",
     PLAN_MEJORAMIENTO: "PLAN DE MEJORAMIENTO",
+  },
+
+  // Cargue de evidencias de avance (#980). El gestor documental corta las peticiones a los ~30 s: un archivo por POST.
+  // El gestor rechaza (400) archivos de menos de 748 bytes (base64 < 1000 caracteres).
+  EVIDENCIAS_CARGUE: {
+    EXTENSIONES: ['pdf', 'xlsx', 'xls', 'doc', 'docx', 'zip', 'rar', 'jpg', 'jpeg', 'png'],
+    TAMANO_MAXIMO_MB: 10,
+    TAMANO_MINIMO_BYTES: 748,
+    MAX_ARCHIVOS: 10,
+    LONGITUD_MAXIMA_NOMBRE: 120,
   },
 
   TIPO_DOCUMENTO: {

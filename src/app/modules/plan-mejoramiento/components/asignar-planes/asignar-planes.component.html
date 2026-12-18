@@ -1,0 +1,164 @@
+<!-- «Asignar Planes» (#978): estilos compartidos con Formulación de Planes (compartido/formulacion-planes.css) -->
+<plantilla-tarjeta-contenedora
+  [title]="'Asignar Planes'"
+  [breadcrumb]="'<p>Planes de Mejoramiento / <b>Asignar Planes</b></p>'"
+  [contenido]="contenidoDePlantilla"
+>
+</plantilla-tarjeta-contenedora>
+
+<ng-template #contenidoDePlantilla>
+  @if (habilitado) {
+    <div class="encabezado-vista">
+      <div class="descripcion-vista">
+        <span class="estado-chip estado-revision">Rol Auditor OCI • Asignación de Auditores</span>
+        <span class="texto-subtitulo">
+          Asigne los auditores responsables de cada plan de mejoramiento. Por defecto el plan conserva los auditores
+          asignados a la auditoría; puede reasignarlos cuando se requiera.
+        </span>
+      </div>
+    </div>
+
+    <!-- ── Filtros de búsqueda ─────────────────────────────── -->
+    <form [formGroup]="filtrosForm" class="seccion bloque">
+      <div class="encabezado-seccion">
+        <h6 class="seccion-titulo">
+          <mat-icon>filter_alt</mat-icon> Filtros de Búsqueda
+        </h6>
+        <button mat-button color="primary" type="button" (click)="limpiarFiltros()">
+          <mat-icon>restart_alt</mat-icon> Limpiar filtros
+        </button>
+      </div>
+
+      <div class="row g-3">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="col-xl-2 col-md-6 col-12">
+          <mat-label>Vigencia</mat-label>
+          <mat-icon color="primary" matPrefix>today</mat-icon>
+          <mat-select formControlName="vigencia" (selectionChange)="cargar()">
+            @for (v of vigencias; track v.Id) {
+              <mat-option [value]="v.Id">{{ v.Nombre }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="col-xl-3 col-md-6 col-12">
+          <mat-label>Tipo de Evaluación</mat-label>
+          <mat-icon color="primary" matPrefix>assessment</mat-icon>
+          <mat-select formControlName="tipoEvaluacion" (selectionChange)="cargar()">
+            @for (tipo of tiposEvaluacion; track tipo.Id) {
+              <mat-option [value]="tipo.Id">{{ tipo.Nombre }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="col-xl-7 col-12">
+          <mat-label>Buscar</mat-label>
+          <mat-icon matPrefix class="icono-busqueda">search</mat-icon>
+          <input matInput formControlName="busqueda" placeholder="Auditoría, dependencia o auditor..." />
+        </mat-form-field>
+      </div>
+
+      <div class="acceso-rapido">
+        <span class="etiqueta-acceso">Auditores del plan</span>
+        @for (op of opciones; track op.filtro) {
+          <button
+            type="button"
+            class="chip-acceso"
+            [class.activo]="filtroPlan === op.filtro"
+            [attr.aria-pressed]="filtroPlan === op.filtro"
+            (click)="seleccionarFiltro(op.filtro)"
+          >
+            {{ op.texto }} ({{ op.cantidad }})
+          </button>
+        }
+      </div>
+    </form>
+
+    <!-- ── Tabla de planes ─────────────────────────────────── -->
+    <div class="seccion">
+      <div class="encabezado-seccion">
+        <div class="titulo-con-contador">
+          <h6 class="seccion-titulo">
+            <mat-icon>fact_check</mat-icon> Planes de Mejoramiento por Auditoría
+          </h6>
+          <span class="estado-chip estado-sin-formular">{{ dataSource.data.length }} Registros</span>
+        </div>
+      </div>
+
+      <div class="table-container rounded-table table-scroll">
+        <table mat-table [dataSource]="dataSource" class="tabla-auditorias">
+          <ng-container matColumnDef="numero">
+            <th mat-header-cell *matHeaderCellDef><b>No. Auditoría</b></th>
+            <td mat-cell *matCellDef="let row"><b class="color-primario">{{ row.no_auditoria }}</b></td>
+          </ng-container>
+
+          <ng-container matColumnDef="auditoria">
+            <th mat-header-cell *matHeaderCellDef><b>Auditoría</b></th>
+            <td mat-cell *matCellDef="let row">
+              <div class="celda-auditoria">
+                <span class="titulo-auditoria">{{ row.titulo }}</span>
+                <small class="detalle-auditoria"><mat-icon>apartment</mat-icon> {{ row.dependencia_nombre }}</small>
+              </div>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="auditores_auditoria">
+            <th mat-header-cell *matHeaderCellDef><b>Auditor(es) de la Auditoría</b></th>
+            <td mat-cell *matCellDef="let row">
+              <span class="celda-lista">{{ row.auditores_auditoria?.length ? row.auditores_auditoria.join(', ') : 'Sin auditor(es)' }}</span>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="auditores_plan">
+            <th mat-header-cell *matHeaderCellDef><b>Auditor(es) del Plan</b></th>
+            <td mat-cell *matCellDef="let row">
+              @if (row.sinAuditores) {
+                <span class="estado-chip chip-sin-auditores">Sin auditor(es)</span>
+              } @else {
+                <span class="celda-lista">{{ row.auditores_plan.join(', ') }}</span>
+              }
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="estado">
+            <th mat-header-cell *matHeaderCellDef><b>Estado</b></th>
+            <td mat-cell *matCellDef="let row">
+              <span class="estado-chip chip-multilinea" [ngClass]="row.claseEstado">{{ row.estado_plan_nombre }}</span>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="accion" stickyEnd>
+            <th mat-header-cell *matHeaderCellDef class="celda-accion"><b>Acción</b></th>
+            <td mat-cell *matCellDef="let row" class="celda-accion">
+              <span [matTooltip]="row.puedeAsignar ? '' : 'El plan ya no admite cambios de auditores'">
+                <button
+                  mat-stroked-button
+                  color="primary"
+                  type="button"
+                  [disabled]="!row.puedeAsignar"
+                  [attr.aria-label]="'Asignar auditores del plan de ' + row.titulo"
+                  (click)="asignar(row)"
+                >
+                  <mat-icon>manage_accounts</mat-icon> Asignar
+                </button>
+              </span>
+            </td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="columnasIds"></tr>
+          <tr mat-row *matRowDef="let row; columns: columnasIds; let i = index" [ngClass]="{ 'even-row': i % 2 === 0 }"></tr>
+
+          <tr class="mat-row fila-vacia" *matNoDataRow>
+            <td [attr.colspan]="columnasIds.length">
+              <div class="estado-vacio">
+                <mat-icon class="icono-vacio">inbox</mat-icon>
+                <p>{{ cargando ? 'Consultando auditorías...' : 'No se encontraron auditorías con los filtros aplicados.' }}</p>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </div>
+
+      <mat-paginator [pageSize]="10" [pageSizeOptions]="pageSizeOptions" showFirstLastButtons></mat-paginator>
+    </div>
+  }
+</ng-template>

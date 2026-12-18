@@ -80,6 +80,19 @@ describe("EditarInformeComponent - fecha final propuesta", () => {
     );
   });
 
+  it("exige la fecha de emisión final al auditor antes de registrar el informe", async () => {
+    const { component, alertService, planService } = crearComponente([environment.ROL.AUDITOR]);
+
+    component.guardarInformacion({ fecha_emision_final: null });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(alertService.showAlert).toHaveBeenCalledWith(
+      "Fecha requerida",
+      "Debe diligenciar la Fecha de Emisión Final para registrar el informe.",
+    );
+    expect(planService.put).not.toHaveBeenCalled();
+  });
+
   it("rechaza una fecha final anterior a la fecha preliminar", async () => {
     const { component, alertService, planService } = crearComponente([environment.ROL.AUDITOR]);
 

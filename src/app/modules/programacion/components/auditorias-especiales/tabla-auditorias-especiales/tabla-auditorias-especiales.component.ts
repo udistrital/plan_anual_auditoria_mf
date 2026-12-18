@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { AlertService } from 'src/app/shared/services/alert.service';
 import { PlanAnualAuditoriaMid } from 'src/app/core/services/plan-anual-auditoria-mid.service';
 import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-auditoria.service';
-import { Auditoria } from 'src/app/shared/data/models/auditoria';
+import { Auditoria, subtituloReal } from 'src/app/shared/data/models/auditoria';
 import { Auditoria as AuditoriaAsignacion } from 'src/app/shared/data/models/auditoria-auditor';
 import { Auditoria as AuditoriaPadreRequest } from 'src/app/shared/data/models/plan-anual-auditoria/plan-anual-auditoria';
 import { AddAuditoriaModalComponent } from "../../consulta-plan-auditoria/registrar-auditorias/add-auditoria-modal/add-auditoria-modal.component";
@@ -235,7 +235,7 @@ export class TablaAuditoriasEspecialesComponent {
       _id: auditoria._id,
       activo: true,
       titulo: auditoria.titulo ?? "Sin Titulo",
-      subtitulo: auditoria.subtitulo ?? '',
+      subtitulo: subtituloReal(auditoria),
       tipo_evaluacion_nombre: auditoria.tipo_evaluacion_nombre ? [auditoria.tipo_evaluacion_nombre] : [],
       tipo_evaluacion_id: auditoria.tipo_evaluacion_id ? [auditoria.tipo_evaluacion_id] : [],
       cronograma_nombre: auditoria?.cronograma_nombre!,
@@ -252,6 +252,7 @@ export class TablaAuditoriasEspecialesComponent {
       data: {
         auditoria: auditoriaParaAsignacion,
         usuarioRol: this.usuarioRol,
+        numeroConcreto: auditoria.numeroConcreto,
       },
     });
 
@@ -379,13 +380,14 @@ export class TablaAuditoriasEspecialesComponent {
           
           return res.Data.map(
             (item: Auditoria, index: number): AuditoriaEspecialTablaRow => {
-              const numeroConcreto = `${index + 1}`;
               return {
                 numero: "",
                 _id: item._id || `${padreId}-concreta-${index + 1}`,
                 auditoria_padre_id: padreId,
                 titulo: item.titulo ?? "Sin Titulo",
-                subtitulo: item.subtitulo ?? `Sin Subtítulo (#${numeroConcreto})`,
+                // La guía «Sin Subtítulo (#N)» se arma al pintar la fila; el dato guarda solo el subtítulo real (#974)
+                subtitulo: subtituloReal(item),
+                numeroConcreto: index + 1,
                 tipo_evaluacion_id: item.tipo_evaluacion_id ?? 0,
                 tipo_evaluacion_nombre: item.tipo_evaluacion_nombre ?? "Sin Asignar",
                 cronograma_id: item.cronograma_id ?? [],

@@ -8,6 +8,15 @@ interface DocumentoMultiple {
   firmado?: boolean;
 }
 
+/** Una imagen (jpg, jpeg, png): se muestra con `<img>` en vez del visor de PDF. */
+interface ModalImagenData {
+  modoImagen: true;
+  base64: string;
+  /** Tipo MIME de la imagen (image/jpeg o image/png). */
+  tipo: string;
+  titulo?: string;
+}
+
 interface ModalDocumentoMultipleData {
   modoMultiple: boolean;
   documentos: Array<{ titulo: string; base64: string; guardado?: boolean; firmado?: boolean }>;
@@ -47,7 +56,21 @@ export class ModalVerDocumentoComponent implements OnInit {
     this.configurarDocumento();
   }
 
+  /** Imagen a mostrar (data URL) cuando el modal se abre en modo imagen. */
+  imagenSrc = "";
+  tituloImagen = "";
+  modoImagen = false;
+
   private configurarDocumento(): void {
+    if (this.esModoImagen(this.documentoBase64)) {
+      this.modoImagen = true;
+      this.tituloImagen = this.documentoBase64.titulo ?? "imagen";
+      this.imagenSrc = `data:${this.documentoBase64.tipo};base64,${this.documentoBase64.base64}`;
+      return;
+    }
+    // Pidió una imagen pero con un tipo no admitido: no se arma ningún data URL ni se intenta leer como PDF
+    if (this.documentoBase64?.modoImagen === true) return;
+
     if (this.esModoMultiple(this.documentoBase64)) {
       this.modoMultiple = true;
       this.mostrarCheckGuardado = this.documentoBase64.mostrarCheckGuardado !== false;
@@ -64,6 +87,10 @@ export class ModalVerDocumentoComponent implements OnInit {
     this.base64Actual = this.documentoBase64;
     const arrayBuffer = this.base64ToArrayBuffer(this.documentoBase64);
     this.documentoSrc = new Uint8Array(arrayBuffer);
+  }
+
+  private esModoImagen(data: any): data is ModalImagenData {
+    return !!data && data.modoImagen === true && typeof data.base64 === "string" && /^image\/(jpeg|png)$/.test(data.tipo ?? "");
   }
 
   private esModoMultiple(data: any): data is ModalDocumentoMultipleData {

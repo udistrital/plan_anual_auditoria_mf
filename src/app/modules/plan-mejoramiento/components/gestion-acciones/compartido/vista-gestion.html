@@ -112,6 +112,16 @@
     </div>
 
     <div class="acciones-filtros">
+      @if (puedeCambiarCargueMasivo && botonesCargue.bloquear) {
+        <button mat-stroked-button color="primary" type="button" data-testid="bloquear-cargue-masivo" matTooltip="Bloquea el cargue de avances de todas las acciones, sin importar plan, vigencia ni filtros" (click)="cambiarCargueMasivo(false)">
+          <mat-icon>lock</mat-icon> Bloquear cargue masivo
+        </button>
+      }
+      @if (puedeCambiarCargueMasivo && botonesCargue.habilitar) {
+        <button mat-stroked-button color="primary" type="button" data-testid="habilitar-cargue-masivo" matTooltip="Habilita el cargue de avances de todas las acciones, sin importar plan, vigencia ni filtros" (click)="cambiarCargueMasivo(true)">
+          <mat-icon>lock_open</mat-icon> Habilitar cargue masivo
+        </button>
+      }
       <button mat-stroked-button color="primary" type="button" (click)="limpiarFiltros()">
         <mat-icon>restart_alt</mat-icon> Limpiar filtros
       </button>
@@ -130,7 +140,8 @@
         </h6>
         <small class="texto-subtitulo">{{ textos.subtituloTabla }}</small>
       </div>
-      <button mat-icon-button color="primary" type="button" matTooltip="Exportar tabla" (click)="exportarTabla()">
+      <button mat-icon-button color="primary" type="button" matTooltip="Exportar tabla a Excel"
+              [disabled]="exportando" (click)="exportarTabla()">
         <mat-icon>file_download</mat-icon>
       </button>
     </div>

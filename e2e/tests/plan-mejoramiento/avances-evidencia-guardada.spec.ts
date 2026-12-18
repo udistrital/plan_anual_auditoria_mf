@@ -40,31 +40,23 @@ test(
       await expect(registroAuditado.botonAnadirDocumento).toBeEnabled();
     });
 
-    await test.step('un archivo que no es PDF se rechaza: avisa, no queda seleccionado y no se guarda nada', async () => {
+    await test.step('un archivo con formato no permitido se rechaza con su motivo y no se guarda nada', async () => {
       const txt = testInfo.outputPath(`${plan.marcador}-nota.txt`);
       fs.writeFileSync(txt, 'no es un PDF');
-      let aviso = '';
-      auditado.once('dialog', async (d) => {
-        aviso = d.message();
-        await d.accept();
-      });
-      await registroAuditado.botonAnadirDocumento.click();
-      await auditado.locator('mat-dialog-container input[type=file]').setInputFiles(txt);
-      await expect.poll(() => aviso, { message: 'la aplicación debe avisar que el archivo no es válido' }).toContain('archivo válido');
-      await expect(auditado.getByRole('button', { name: 'Sí, subir' })).toBeDisabled();
+      await registroAuditado.elegirArchivos([txt]);
+      await expect(registroAuditado.erroresSeleccion).toContainText('-nota.txt');
+      await expect(registroAuditado.botonSubir).toBeDisabled();
       await auditado.getByRole('button', { name: 'No, cerrar' }).click();
       await expect(auditado.locator('mat-dialog-container')).toBeHidden();
       expect(await evidencias()).toHaveLength(0);
     });
 
-    await test.step('el auditado añade el PDF y lo guarda: queda la referencia activa en el CRUD', async () => {
-      await registroAuditado.botonAnadirDocumento.click();
-      await auditado.locator('mat-dialog-container input[type=file]').setInputFiles(ruta);
-      await auditado.getByRole('button', { name: 'Sí, subir' }).click();
-      await expect(auditado.getByText(nombre)).toBeVisible();
-      await auditado.getByRole('button', { name: 'Guardar', exact: true }).click();
-      await resolverAlertas(auditado);
-      await expect.poll(async () => (await evidencias()).length, { timeout: 120_000, message: 'la evidencia debe quedar guardada' }).toBe(1);
+    await test.step('el auditado añade el PDF y lo sube: queda la referencia activa en el CRUD (sin botón «Guardar»)', async () => {
+      await registroAuditado.elegirArchivos([ruta]);
+      await registroAuditado.botonSubir.click();
+      await expect(registroAuditado.resumenCargue).toHaveText('Se guardaron 1 de 1 archivos.', { timeout: 120_000 });
+      await registroAuditado.botonCerrarCargue.click();
+      await expect(registroAuditado.evidencia(nombre)).toBeVisible();
       const [doc] = await evidencias();
       expect(doc.nuxeo_enlace, 'debe tener enlace al gestor documental').toBeTruthy();
       expect(doc.activo).toBe(true);
