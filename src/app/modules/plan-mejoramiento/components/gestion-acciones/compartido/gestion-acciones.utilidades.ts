@@ -83,6 +83,39 @@ export function botonAuditor(fila: AccionGestion): BotonFila {
   return botones.verAccion;
 }
 
+/** Confirmación al bloquear o habilitar el cargue de avances de TODAS las acciones de Gestión de Acciones (#980). */
+export function textosCargueMasivo(habilitar: boolean): { titulo: string; mensaje: string } {
+  const alcance = "de todas las acciones de Gestión de Acciones, de todos los planes y vigencias, sin importar los filtros aplicados";
+  return habilitar
+    ? {
+        titulo: "Habilitar cargue de todas las acciones",
+        mensaje: `¿Está seguro de habilitar el cargue de avances ${alcance}? Las dependencias podrán subir evidencias.`,
+      }
+    : {
+        titulo: "Bloquear cargue de todas las acciones",
+        mensaje: `¿Está seguro de bloquear el cargue de avances ${alcance}? Las dependencias no podrán subir evidencias hasta que lo habilite de nuevo.`,
+      };
+}
+
+/** Resumen de lo que hizo el MID: `actualizadas` solo cuenta las acciones que cambiaron. */
+export function textoResultadoCargue(
+  habilitar: boolean,
+  resultado: { total?: number; actualizadas?: number } | null | undefined,
+): string {
+  const accion = habilitar ? "habilitado" : "bloqueado";
+  const total = resultado?.total ?? 0;
+  const actualizadas = resultado?.actualizadas ?? 0;
+  if (!total) return "No hay acciones en Gestión de Acciones; no hubo cambios.";
+  if (!actualizadas) return `El cargue de las ${total} acción(es) ya estaba ${accion}; no hubo cambios.`;
+  return `Se ha ${accion} el cargue de ${actualizadas} de ${total} acción(es).`;
+}
+
+export function mensajeErrorCargueMasivo(status?: number): string {
+  if (status === 403) return "Su rol no tiene permiso para bloquear o habilitar el cargue de todas las acciones.";
+  if (status === 502) return "No se pudo cambiar el cargue de todas las acciones; se devolvieron las ya cambiadas. Intente de nuevo.";
+  return "No se pudo cambiar el cargue de las acciones.";
+}
+
 /** Texto de la columna Cronograma: null si la acción no está en riesgo o no tiene fecha_fin. */
 export function textoVencimiento(fila: AccionGestion): { texto: string; clase: string } | null {
   const dias = fila.dias_para_vencer;
@@ -173,4 +206,21 @@ export function filaExportacion(f: AccionGestion): Record<string, unknown> {
     "Estado": estadoPorGrupo[f.grupo].texto,
     "En Riesgo": f.en_riesgo ? "Sí" : "No",
   };
+}
+
+/** Estado global del cargue (todas las acciones de Gestión de Acciones), que entrega el MID (#980). */
+export interface EstadoCargue {
+  total: number;
+  habilitadas: number;
+}
+
+/**
+ * Botones del cargue masivo que corresponde mostrar: «Bloquear» si hay alguna habilitada y «Habilitar» si hay
+ * alguna bloqueada (si todas están igual solo aparece el contrario; si están mezcladas, los dos; sin acciones,
+ * ninguno). Mientras no se conoce el estado (carga o error) se muestran los dos, como antes.
+ */
+export function botonesCargueVisibles(estado: EstadoCargue | null): { bloquear: boolean; habilitar: boolean } {
+  if (!estado) return { bloquear: true, habilitar: true };
+  if (estado.total <= 0) return { bloquear: false, habilitar: false };
+  return { bloquear: estado.habilitadas > 0, habilitar: estado.habilitadas < estado.total };
 }

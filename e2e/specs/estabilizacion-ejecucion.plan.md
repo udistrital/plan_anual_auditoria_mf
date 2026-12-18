@@ -55,7 +55,7 @@ Archivo: `tests/planeacion/iniciar-ejecucion-sin-permiso.spec.ts`
 Archivo: `tests/ejecucion/descripcion-gestor-caido.spec.ts`. El gestor responde como WSO2 el 03/11 (404 "No matching resource", sin CORS); ver `tests/ejecucion/gestor.ts`.
 
 1. Se abre la semilla C con **Editar Preinforme**.
-2. Aparece el aviso "No se pudo cargar desde el gestor documental la descripción de 1 tema(s)", y el MF intentó una sola descarga.
+2. Aparece el aviso "No se pudo cargar desde el gestor documental la descripción de 1 desarrollo(s) de la auditoría", y el MF intentó una sola descarga.
 3. El paso 3 muestra el tema, con su subtema y su hallazgo. En lugar del editor de la descripción hay un aviso (`role="alert"`).
 4. Al **Guardar** (y confirmar), el `PUT tema/:id`, que está bloqueado, lleva el `NuxeoEnlace` original. No hay ningún intento de subir al gestor.
 

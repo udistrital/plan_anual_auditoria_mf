@@ -28,11 +28,20 @@ const PLANEACION_Y_EJECUCION: OpcionFase[] = [
   },
 ];
 
-// Asignar Planes redirige a Formulación de Planes: el título depende de la vista del rol
+// Asignar Planes (#978): Jefe OCI y Auditor Experto ven su propia vista «Asignar Planes» (AsignarPlanesComponent).
+// Los demás roles se redirigen a Formulación de Planes (FormulacionPlanesComponent) y el título depende de su vista. Al
+// llegar desde otro módulo la barra puede quedarse en /asignar-auditores, por eso se aceptan las dos URL y manda el título.
 export const ASIGNAR_PLANES: OpcionFase = {
   menu: ['Planes de Mejoramiento', 'Asignar Planes'],
-  url: '/gestion-auditoria/plan-mejoramiento/formulacion-planes',
+  url: '/gestion-auditoria/plan-mejoramiento/(formulacion-planes|asignar-auditores)',
   titulo: 'Bandeja de Revisión y Dictamen de Planes',
+};
+
+/** Bandeja propia de Asignar Planes para quien asigna auditores (rolesAsignacion en asignar-planes.utilidades). */
+export const ASIGNAR_PLANES_ASIGNACION: OpcionFase = {
+  menu: ['Planes de Mejoramiento', 'Asignar Planes'],
+  url: '/gestion-auditoria/plan-mejoramiento/asignar-auditores',
+  titulo: 'Asignar Planes',
 };
 
 export const ASIGNAR_PLANES_AUDITADO: OpcionFase = {
@@ -98,10 +107,10 @@ export const PROGRAMACION_COMPLETA = [PLAN_ANUAL, ASIGNAR_AUDITORIAS, AUDITORIAS
 /** Programación de quien solo revisa el PAA (Jefe OCI, Secretario). */
 export const PROGRAMACION_REVISION = [PLAN_ANUAL];
 
-/** Primer nivel del menú por rol (sondeo del 2026-10-28, ver specs/navegacion-por-fases.plan.md). */
+/** Primer nivel del menú por rol (sondeo en pruebas del 2026-12-02; antes del 2026-12 «Gestión de Auditoría» iba primero y el Jefe OCI no veía Planes de Mejoramiento). */
 export const MENU_PRINCIPAL_POR_ROL: Record<string, string[]> = {
-  'auditor-experto': ['Gestión de Auditoría', 'Gestión de Usuarios', 'Planes de Mejoramiento'],
-  'jefe-oci': ['Gestión de Auditoría', 'Gestión de Usuarios'],
+  'auditor-experto': ['Gestión de Usuarios', 'Gestión de Auditoría', 'Planes de Mejoramiento'],
+  'jefe-oci': ['Gestión de Usuarios', 'Gestión de Auditoría', 'Planes de Mejoramiento'],
   secretario: ['Gestión de Auditoría', 'Planes de Mejoramiento'],
-  admin: ['Gestión de Auditoría', 'Gestión de Usuarios', 'Planes de Mejoramiento'],
+  admin: ['Gestión de Usuarios', 'Gestión de Auditoría', 'Planes de Mejoramiento'],
 };

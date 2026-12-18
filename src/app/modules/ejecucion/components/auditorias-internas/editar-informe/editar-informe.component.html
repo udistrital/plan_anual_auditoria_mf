@@ -309,36 +309,27 @@
 
           <!--
             ===================================================================
-            SECCIÓN "INFORME FINAL" - ELIMINADA por issue #958
-            ===================================================================
-            El último paso de la Fase 3 ("Informe Final") se retira de la
-            navegación según el requerimiento de Control Interno. NO se borra:
-            se conserva comentado para referencia histórica y posible reversión.
+            SECCIÓN "CONCLUSIONES Y OBSERVACIONES" (informe final)
 
-            Los campos informe_final / observacion_conclusion / nota permanecen
-            en el modelo del informe y en la plantilla; solo se quita este paso
-            de edición manual del stepper.
-
+            observacion_conclusion y nota, que alimentan la sección de
+            "Observaciones y Conclusiones" del PDF del informe final.
+          -->
           <mat-step>
             <ng-template matStepLabel>
               <p>Paso {{ esRevisionPreinformeAuditado ? 7 : 6 }}</p>
-              <b style="color: var(--primary)">Informe Final</b>
+              <b style="color: var(--primary)">Conclusiones y observaciones</b>
             </ng-template>
             <div class="d-flex align-items-center fondo-acento-50 my-3">
               <div>
                 <mat-icon>description</mat-icon>
               </div>
               <div class="mx-3">
-                <h2>Informe Final</h2>
-                Informe final
+                <h2>Conclusiones y observaciones</h2>
+                Conclusiones y observaciones del informe final
               </div>
             </div>
             <div class="mt-4">
               <form [formGroup]="formInformeFinal" (ngSubmit)="guardarInformeFinal()">
-                <h3 style="color: var(--primary)" class="my-2">Informe final</h3>
-                <app-editor-enriquecido formControlName="informe_final"
-                [placeholder]="soloLectura ? '' : 'Edita tu texto...'"></app-editor-enriquecido>
-
                 <h3 style="color: var(--primary)" class="my-2">Observaciones y Conclusiones</h3>
                 <app-editor-enriquecido formControlName="observacion_conclusion"
                 [placeholder]="soloLectura ? '' : 'Edita tu texto...'"></app-editor-enriquecido>
@@ -361,8 +352,6 @@
               </form>
             </div>
           </mat-step>
-            ===================================================================
-          -->
         </mat-stepper>
       </div>
     </div>

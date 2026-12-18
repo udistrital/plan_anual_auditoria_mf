@@ -21,12 +21,18 @@ export class VistaAuditorAccionesComponent extends VistaGestionBase {
     return `gestion-accion/auditor/${this.personaId}`;
   }
 
-  protected get rutaResumen(): string {
+  /** El MID expone el resumen como `auditor/resumen/:persona_id` (la acción va antes del id). */
+  protected override get rutaResumen(): string {
     return `gestion-accion/auditor/resumen/${this.personaId}`;
   }
 
   protected override paramsExtra(): Record<string, string> {
     return { alcance: rolesVenTodasAcciones.includes(this.rol) ? "todas" : "asignadas" };
+  }
+
+  /** Solo los roles que ven todas las acciones (Jefe OCI y Auditor Experto) cambian el cargue de todas ellas. */
+  override get puedeCambiarCargueMasivo(): boolean {
+    return rolesVenTodasAcciones.includes(this.rol);
   }
 
   botonDe(fila: AccionGestion): BotonFila {

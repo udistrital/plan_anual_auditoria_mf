@@ -77,10 +77,16 @@ export abstract class VistaFormulacionBase<
   abstract readonly columnas: ColumnaFormulacion<A>[];
   abstract readonly columnasIds: string[];
 
-  /** Ruta del listado (sin parámetros de consulta). */
+  /** Ruta del MID sin parámetros; la de la tabla. */
   protected abstract get rutaBase(): string;
 
-  protected abstract get rutaResumen(): string;
+  /**
+   * Ruta del resumen (indicadores). Por defecto `${rutaBase}/resumen`;
+   * las vistas la sobrescriben cuando el MID no sigue esa convención.
+   */
+  protected get rutaResumen(): string {
+    return `${this.rutaBase}/resumen`;
+  }
   protected abstract estadosDeGrupo(grupo: ConTodos<G>): number[];
   protected abstract claseEstado(estadoId: number): string;
   /** Acciones de accionesPlanMejoramiento que la vista implementa. */

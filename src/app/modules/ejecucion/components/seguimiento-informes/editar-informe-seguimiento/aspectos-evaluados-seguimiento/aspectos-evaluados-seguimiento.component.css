@@ -121,11 +121,6 @@
   white-space: nowrap;
 }
 
-/* ── Inputs en el nodo ── */
-.node-input {
-  flex-grow: 1;
-}
-
 .hallazgo-row {
   margin-bottom: 6px;
 }
@@ -162,13 +157,6 @@
 
 /* ── Estilos para Quill ── */
 
-.node-input.editor-wrapper {
-  flex-grow: 1;
-  margin-top: 8px;
-  margin-bottom: 30px;
-  margin-left: 12px;
-}
-
 .quill-editor-custom {
   width: 94.5%;
   border: 1px solid #e0e0e0;
@@ -197,24 +185,6 @@
   transform: translateY(0);
 }
 
-.quill-editor-custom .ql-toolbar {
-  border-top-left-radius: 4px;
-  border-top-right-radius: 4px;
-  border-bottom: 1px solid #e0e0e0;
-  background-color: #fafafa;
-}
-
-.quill-editor-custom .ql-container {
-  border-bottom-left-radius: 4px;
-  border-bottom-right-radius: 4px;
-  min-height: 100px;
-}
-
-::ng-deep .ql-editor {
-  font-size: 16px;
-}
-
-/* Aviso cuando la descripción del tema no se pudo descargar del gestor documental */
 .descripcion-no-disponible {
   display: flex;
   align-items: center;
@@ -232,3 +202,50 @@
   flex-shrink: 0;
 }
 
+.quill-editor-custom .ql-toolbar {
+  border-top-left-radius: 4px;
+  border-top-right-radius: 4px;
+  border-bottom: 1px solid #e0e0e0;
+  background-color: #fafafa;
+}
+
+.quill-editor-custom .ql-container {
+  border-bottom-left-radius: 4px;
+  border-bottom-right-radius: 4px;
+  min-height: 100px;
+}
+
+::ng-deep .ql-editor {
+  font-size: 16px;
+}
+
+/* ── Tema y subtema: nombre y descripción debajo del título, a ancho completo ── */
+.tema-desc-editor,
+.subtema-desc-editor,
+.hallazgo-desc-editor {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.tema-desc-editor .descripcion-label,
+.subtema-desc-editor .descripcion-label,
+.hallazgo-desc-editor .descripcion-label {
+  margin-left: 0;
+}
+
+.tema-desc-editor .quill-editor-custom,
+.subtema-desc-editor .quill-editor-custom,
+.hallazgo-desc-editor .quill-editor-custom {
+  display: block;
+  width: 100%;
+}
+
+.quill-editor-custom.editor-invalido {
+  border-color: #a11413;
+}
+
+.descripcion-error {
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: #a11413;
+}

@@ -11,9 +11,11 @@ test('el auditor experto consulta el listado de planes anuales', { tag: ['@progr
     expect((await planes.encabezados.allInnerTexts()).map((t) => t.trim())).toEqual(COLUMNAS_PLANES);
   });
 
-  await test.step('las fechas van en dd/mm/aaaa y cada estado lleva su color', async () => {
+  await test.step('las fechas van en dd/mm/aaaa y cada estado es un chip con su nombre, sin emoji', async () => {
     for (const fecha of await planes.columna('Fecha Creación')) expect(fecha).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
-    for (const estado of await planes.columna('Estado')) expect(estado).toMatch(/^(⚪|🔵|🟢|🔴|🟡|🟠)\s+\S/u);
+    // Desde 1eb997fe (29/11/2026) el estado es un chip de color (claseEstado) y su texto ya no lleva emoji
+    for (const estado of await planes.columna('Estado')) expect(estado).toMatch(/^[^\p{Extended_Pictographic}\s]/u);
+    await expect(page.locator('.estado-chip').first()).toBeVisible();
     await testInfo.attach('listado de planes', { body: await page.screenshot(), contentType: 'image/png' });
   });
 

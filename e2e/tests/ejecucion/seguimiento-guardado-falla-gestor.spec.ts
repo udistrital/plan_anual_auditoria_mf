@@ -23,14 +23,14 @@ test('en seguimiento, si la imagen no se puede subir al gestor, el guardado lo i
     await informe.agregarTemaConImagen(nombre, { name: 'evidencia.png', mimeType: 'image/png', buffer: Buffer.from(PNG_1PX, 'base64') });
   });
 
-  await test.step('al "Guardar y Continuar", el modal dice qué tema no se guardó y por qué', async () => {
+  await test.step('al "Guardar y continuar", el modal dice qué tema no se guardó y por qué', async () => {
     await informe.guardarAspectos();
     const texto = await informe.textoAlerta();
     // La captura espera a que el modal termine su animación de entrada
     await expect.poll(() => informe.alerta.evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
     await testInfo.attach('modal de guardado con fallos (seguimiento)', { body: await page.screenshot(), contentType: 'image/png' });
     expect(texto).toContain('No se guardó todo');
-    expect(texto).toContain(`Tema "${nombre}": no se pudo guardar la imagen de la descripción en el gestor documental`);
+    expect(texto).toContain(`Desarrollo del informe "${nombre}": no se pudo guardar la imagen de la descripción en el gestor documental`);
     expect(texto).not.toContain('Guardado exitoso');
     expect(intentos).toHaveLength(1);
     expect(postsTema).toEqual([]);
@@ -39,6 +39,6 @@ test('en seguimiento, si la imagen no se puede subir al gestor, el guardado lo i
 
   await test.step('se queda en el paso 3 con el tema escrito', async () => {
     await expect(informe.pasoAspectos).toHaveAttribute('aria-selected', 'true');
-    await expect(informe.temas.last().getByLabel('Nombre del Tema')).toHaveValue(nombre);
+    await expect(informe.temas.last().getByLabel('Nombre del desarrollo del informe')).toHaveValue(nombre);
   });
 });

@@ -197,8 +197,7 @@ export async function ocultarPlanesBorrados(contexto: BrowserContext) {
  * Los correos van a destinatarios reales fijos (D23): se responden como enviados sin llegar al MID de
  * notificaciones, y cada payload queda en el reporte para verificar que se armó.
  */
-export async function interceptarCorreos(contexto: BrowserContext, testInfo: TestInfo): Promise<string[]> {
-  const correos: string[] = [];
+export async function interceptarCorreos(contexto: BrowserContext, testInfo: TestInfo, correos: string[] = []): Promise<string[]> {
   await contexto.route(`${NOTIFICACIONES}/**`, async (route) => {
     if (route.request().method() === 'GET') return route.fallback();
     const cuerpo = route.request().postData() ?? '';

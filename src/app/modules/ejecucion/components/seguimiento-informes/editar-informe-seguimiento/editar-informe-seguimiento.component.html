@@ -73,7 +73,7 @@
               <div class="d-flex justify-content-end mt-4 sui-barra-acciones">
                 @if (!soloLectura) {
                   <button mat-raised-button color="primary" (click)="enviarFormInformacion()">
-                    Guardar y Continuar
+                    Guardar y continuar
                   </button>
                 } @else {
                   <button mat-raised-button color="primary" matStepperNext>
@@ -103,14 +103,14 @@
           <div class="mt-4">
             <form [formGroup]="formAspectosGenerales" (ngSubmit)="guardarAspectosGenerales()">
               <app-editor-enriquecido formControlName="aspecto_general"
-              placeholder="Edita tu texto..."></app-editor-enriquecido>
+              [placeholder]="soloLectura ? '' : 'Edita tu texto...'"></app-editor-enriquecido>
               <div class="d-flex justify-content-end mt-4 sui-barra-acciones">
                 <button matStepperPrevious mat-stroked-button color="primary" class="me-2">
                   Volver
                 </button>
                 @if (!soloLectura) {
                   <button mat-raised-button color="primary" type="submit">
-                    Guardar y Continuar
+                    Guardar y continuar
                   </button>
                 } @else {
                   <button mat-raised-button color="primary" type="button" matStepperNext>
@@ -144,8 +144,11 @@
                 Volver
               </button>
               @if (!soloLectura) {
+                <button mat-stroked-button color="primary" class="me-2" (click)="guardarAspectosEvaluadosSinAvanzar()">
+                  Guardar
+                </button>
                 <button mat-raised-button color="primary" (click)="guardarAspectosEvaluados()">
-                  Guardar y Continuar
+                  Guardar y continuar
                 </button>
               } @else {
                 <button mat-raised-button color="primary" matStepperNext>
@@ -174,10 +177,10 @@
           <div class="mt-4">
             <form [formGroup]="formObservacionesConclusiones" (ngSubmit)="guardarObservacionesConclusiones()">
               <app-editor-enriquecido formControlName="observacion_conclusion"
-              placeholder="Edita tu texto..."></app-editor-enriquecido>
+              [placeholder]="soloLectura ? '' : 'Edita tu texto...'"></app-editor-enriquecido>
 
               <h3 class="titulo-seccion mt-4">Notas</h3>
-              <app-editor-enriquecido formControlName="nota" placeholder="Edita tu texto..."></app-editor-enriquecido>
+              <app-editor-enriquecido formControlName="nota" [placeholder]="soloLectura ? '' : 'Edita tu texto...'"></app-editor-enriquecido>
 
               <div class="d-flex justify-content-end mt-4 sui-barra-acciones">
                 <button matStepperPrevious mat-stroked-button color="primary" class="me-2">

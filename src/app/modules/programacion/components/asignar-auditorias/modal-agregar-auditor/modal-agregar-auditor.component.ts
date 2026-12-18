@@ -8,6 +8,7 @@ import { PlanAnualAuditoriaService } from "src/app/core/services/plan-anual-audi
 import { UserService } from "src/app/core/services/user.service";
 import { AuditorEliminar, Auditoria, Auditor, AuditorDesasignar } from "src/app/shared/data/models/auditoria-auditor";
 import { Parametro } from "src/app/shared/data/models/parametros/parametros";
+import { etiquetaSinSubtitulo, subtituloReal } from "src/app/shared/data/models/auditoria";
 import { AlertService } from "src/app/shared/services/alert.service";
 import { environment } from "src/environments/environment";
 
@@ -33,6 +34,8 @@ export class ModalAgregarAuditorComponent implements OnInit {
   usuarioId: any;
   auditorEliminar: AuditorEliminar | null = null;
   auditorDesasignar: AuditorDesasignar | null = null;
+  /** Guía del nombre complementario: solo se muestra, nunca se guarda (#974). */
+  placeholderSubtitulo = "Subtítulo de la Auditoría";
 
   constructor(
     private readonly alertaService: AlertService,
@@ -42,7 +45,7 @@ export class ModalAgregarAuditorComponent implements OnInit {
     public readonly dialogRef: MatDialogRef<ModalAgregarAuditorComponent>,
     private readonly AutenticacionMidService: AutenticacionMidService,
     private readonly userService: UserService,
-    @Inject(MAT_DIALOG_DATA) public data: { auditoria?: Auditoria, usuarioRol: string }
+    @Inject(MAT_DIALOG_DATA) public data: { auditoria?: Auditoria, usuarioRol: string, numeroConcreto?: number }
   ) {
     this.auditoresSeleccionados = this.fb.array<FormGroup>([]);
   }
@@ -54,9 +57,13 @@ export class ModalAgregarAuditorComponent implements OnInit {
     this.userService.getPersonaId().then((usuarioId) => {
       this.usuarioId = usuarioId;
     });
+    if (this.data.numeroConcreto) {
+      this.placeholderSubtitulo = etiquetaSinSubtitulo(this.data.numeroConcreto);
+    }
     this.form = this.fb.group({
       tituloAuditoria: [this.data.auditoria?.titulo ?? ''],
-      subtituloAuditoria: [this.data.auditoria?.subtitulo ?? ''],
+      // Una guía «Sin Subtítulo (#N)» guardada por error antes de #974 entra vacía
+      subtituloAuditoria: [subtituloReal(this.data.auditoria)],
       tipoEvaluacion: [this.data.auditoria?.tipo_evaluacion_nombre ?? []],
       auditoresSeleccionados: this.auditoresSeleccionados,
       auditor: [""],
@@ -413,7 +420,7 @@ export class ModalAgregarAuditorComponent implements OnInit {
             });
             const formData = {
               titulo: this.form.value.tituloAuditoria,
-              subtitulo: this.form.value.subtituloAuditoria,
+              subtitulo: subtituloReal({ subtitulo: this.form.value.subtituloAuditoria }),
               tipo_evaluacion_id: this.data.auditoria?.tipo_evaluacion_id,
               //auditores: auditoresSeleccionados
             };

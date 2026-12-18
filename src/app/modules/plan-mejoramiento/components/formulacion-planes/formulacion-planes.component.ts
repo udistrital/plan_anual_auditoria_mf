@@ -13,9 +13,9 @@ export const vistaPorRol: Record<string, VistaFormulacion> = {
   [environment.ROL.AUDITOR_EXPERTO]:       "auditor",
   [environment.ROL.AUDITOR]:               "auditor",
   [environment.ROL.AUDITOR_ASISTENTE]:     "auditor",
+  [environment.ROL.EJECUTOR]:              "auditado",
   [environment.ROL.JEFE_DEPENDENCIA]:      "auditado",
   [environment.ROL.ASISTENTE_DEPENDENCIA]: "auditado",
-  [environment.ROL.EJECUTOR]:              "auditado",
 };
 
 @Component({

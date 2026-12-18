@@ -25,7 +25,7 @@ export const ACCIONES_PLAN_APROBADO = ['Ver Marco General', 'Ver Auditorias', 'V
 /** Columnas de las tablas, en orden. */
 export const COLUMNAS_PLANES = ['No.', 'Creado Por', 'Vigencia', 'Fecha Creación', 'Estado', 'Acciones'];
 export const COLUMNAS_AUDITORIAS_PLAN = ['No.', 'Auditoría', 'Tipo de Evaluación', 'Macroprocesos', 'Procesos', 'Dependencias', 'Cronograma', 'Cantidad', 'Estado'];
-export const COLUMNAS_ASIGNAR = ['No.', 'Auditoria', 'Tipo de Evaluación', 'Auditor(es)', 'Estado', 'Acciones'];
+export const COLUMNAS_ASIGNAR = ['No.', 'Auditoría', 'Tipo de Evaluación', 'Auditor(es)', 'Estado', 'Acciones'];
 
 type SimularGet = (patron: string | RegExp, transformar: (data: any[]) => any[]) => Promise<void>;
 

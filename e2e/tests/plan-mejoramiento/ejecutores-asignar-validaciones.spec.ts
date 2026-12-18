@@ -24,8 +24,13 @@ test(
       await expect(page.getByText('Busque al usuario ingresando su documento o correo electrónico')).toBeVisible();
     });
 
-    await test.step('«Asignar» está deshabilitado mientras no se encuentre al usuario', async () => {
-      await expect(page.getByRole('button', { name: /^\s*save\s*Asignar\s*$|Asignar$/ }).last()).toBeDisabled();
+    await test.step('«Asignar» sin haber encontrado al usuario avisa que primero hay que buscarlo y no guarda nada', async () => {
+      // El botón solo se deshabilita mientras guarda; la validación es el aviso que sale al hacer clic.
+      await page.getByRole('button', { name: /^\s*save\s*Asignar\s*$|Asignar$/ }).last().click();
+      const aviso = page.locator('.swal2-popup');
+      await expect(aviso.getByText('Primero busca al usuario por documento o correo.')).toBeVisible();
+      await aviso.getByRole('button', { name: 'Aceptar' }).click();
+      await expect(aviso).toHaveCount(0);
     });
 
     await test.step('«Cancelar» regresa al listado de ejecutores', async () => {

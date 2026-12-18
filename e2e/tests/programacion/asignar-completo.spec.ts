@@ -55,8 +55,8 @@ test('asignar auditores: asignar, desasignar, reasignar y lista de desasignados'
     await expect(fila).toContainText(new RegExp(lider.split(' ')[0], 'i'));
     await expect(modal.filasAuditor).toHaveCount(2);
     expect((await modal.auditoresAsignados()).sort()).toEqual([lider, apoyo].sort());
-    await expect(modal.filaDe(lider).getByRole('checkbox', { name: 'Auditor Lider' })).toBeChecked();
-    await expect(modal.filaDe(apoyo).getByRole('checkbox', { name: 'Auditor Lider' })).not.toBeChecked();
+    await expect(modal.filaDe(lider).getByRole('checkbox', { name: 'Auditor Líder' })).toBeChecked();
+    await expect(modal.filaDe(apoyo).getByRole('checkbox', { name: 'Auditor Líder' })).not.toBeChecked();
     await expect(modal.desasignados).toHaveCount(0);
   });
 

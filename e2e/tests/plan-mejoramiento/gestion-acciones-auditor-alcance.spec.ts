@@ -26,7 +26,13 @@ test(
 
     await test.step('indicadores y chips cuadran entre sí', async () => {
       await expect(gestion.indicadores).toHaveCount(4);
-      expect(await gestion.cuentaChip(/Todas/)).toBe(await gestion.valorIndicador('Acciones aprobadas'));
+      // El chip solo muestra «(n)» cuando llega el resumen, y puede llegar después del listado: se espera a que ambos coincidan.
+      await expect
+        .poll(async () => {
+          const chip = await gestion.cuentaChip(/Todas/);
+          return Number.isFinite(chip) && chip === (await gestion.valorIndicador('Acciones aprobadas'));
+        }, { timeout: 60_000, message: 'el chip «Todas» y el indicador «Acciones aprobadas» deben mostrar el mismo total' })
+        .toBe(true);
     });
 
     expect(escriturasBloqueadas).toEqual([]);

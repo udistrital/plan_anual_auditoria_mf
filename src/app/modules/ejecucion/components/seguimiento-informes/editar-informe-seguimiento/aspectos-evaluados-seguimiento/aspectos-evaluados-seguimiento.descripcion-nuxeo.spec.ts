@@ -55,7 +55,7 @@ describe('AspectosEvaluadosSeguimientoComponent - descripción del tema en el ge
     expect(planService.post).toHaveBeenCalledWith('tema', {
       informe_id: 'informe-1', titulo: 'Tema con imagen', descripcion_titulo: 'NuxeoEnlace:uuid-subido',
     });
-    expect(planService.post).toHaveBeenCalledWith('subtema', { tema_id: 'tema-nuevo', titulo: 'Subtema 1' });
+    expect(planService.post).toHaveBeenCalledWith('subtema', { tema_id: 'tema-nuevo', titulo: 'Subtema 1', descripcion: '' });
   });
 
   it('un tema existente al que se le agrega una imagen se actualiza con el nuevo enlace de Nuxeo', async () => {
@@ -90,7 +90,7 @@ describe('AspectosEvaluadosSeguimientoComponent - descripción del tema en el ge
     expect(component.getSubtemas(1).length).toBe(1);
     expect(component.descripcionNoDisponible(component.temas.at(0))).toBe(false);
     expect(component.descripcionNoDisponible(component.temas.at(1))).toBe(true);
-    expect(alertService.showAlert).toHaveBeenCalledWith('Descripción no disponible', expect.stringContaining('1 tema(s)'));
+    expect(alertService.showAlert).toHaveBeenCalledWith('Descripción no disponible', expect.stringContaining('1 desarrollo(s) del informe'));
 
     await component.guardarAspectos();
     expect(planService.put).toHaveBeenCalledWith('tema/t2', { titulo: 'Tema con el gestor caído', descripcion_titulo: 'NuxeoEnlace:uuid-caido' });

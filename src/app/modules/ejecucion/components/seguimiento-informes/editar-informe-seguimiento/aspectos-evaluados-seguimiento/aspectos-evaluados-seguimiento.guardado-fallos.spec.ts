@@ -50,7 +50,7 @@ describe('AspectosEvaluadosSeguimientoComponent - guardado sin éxito falso', ()
     expect(alertService.showErrorListAlert).toHaveBeenCalledWith(
       'No se guardó todo',
       expect.any(String),
-      [expect.stringMatching(/Tema "Tema con imagen": no se pudo guardar la imagen .* gestor documental/)],
+      [expect.stringMatching(/Desarrollo del informe "Tema con imagen": no se pudo guardar la imagen .* gestor documental/)],
     );
     expect(alertService.showAlert).not.toHaveBeenCalledWith('Guardado exitoso', expect.anything());
   });
@@ -68,7 +68,7 @@ describe('AspectosEvaluadosSeguimientoComponent - guardado sin éxito falso', ()
     expect(ok).toBe(false);
     expect(planService.post).toHaveBeenCalledWith('tema', expect.anything());
     const [, , detalles] = alertService.showErrorListAlert.mock.calls[0];
-    expect(detalles).toEqual([expect.stringMatching(/Subtema "Subtema que falla": no se pudo crear en la base de datos/)]);
+    expect(detalles).toEqual([expect.stringMatching(/Eje temático "Subtema que falla": no se pudo crear en la base de datos/)]);
   });
 
   it('si todo se guarda, muestra "Guardado exitoso" y devuelve true', async () => {

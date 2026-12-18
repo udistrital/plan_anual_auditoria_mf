@@ -1,10 +1,12 @@
-import { Auditoria } from "src/app/shared/data/models/auditoria";
+import { Auditoria, etiquetaSinSubtitulo, subtituloReal } from "src/app/shared/data/models/auditoria";
 
 export interface AuditoriaEspecialTablaRow extends Partial<Auditoria> {
   numero: string;
   auditores_id?: number[];
   auditores_nombre?: string[];
   esAuditoriaConcreta: boolean;
+  /** Posición de la auditoría concreta dentro de su padre (1, 2, …); da el #N de la guía «Sin Subtítulo (#N)». */
+  numeroConcreto?: number;
   cantidadConcretasCargadas?: number;
   expandido?: boolean;
   filaOculta: boolean;
@@ -34,7 +36,8 @@ export const tituloAuditoriaEspecial = (
   auditoria: AuditoriaEspecialTablaRow,
 ): string => {
   if (auditoria.esAuditoriaConcreta) {
-    return auditoria.subtitulo ?? "Sin Subtitulo";
+    // Etiqueta solo de pantalla: nunca se guarda como subtítulo (#974)
+    return subtituloReal(auditoria) || etiquetaSinSubtitulo(auditoria.numeroConcreto ?? 1);
   }
 
   return auditoria.titulo ?? "Sin Titulo";

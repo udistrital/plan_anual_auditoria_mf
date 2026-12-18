@@ -15,6 +15,7 @@ import { catchError, firstValueFrom, forkJoin, of, Subscription, switchMap } fro
 import { NuxeoService } from 'src/app/core/services/nuxeo.service';
 import { ReferenciaPdfService } from 'src/app/core/services/referencia-pdf.service';
 import { NotificacionesPlanMejoramientoService } from 'src/app/shared/services/notificaciones-plan-mejoramiento.service';
+import { AuditoresPlanMejoramientoService } from 'src/app/shared/services/auditores-plan-mejoramiento.service';
 import { DatosAsignarEjecutoresPlan, DependenciaPlan, ModalAsignarEjecutoresPlanComponent } from '../../ver-plan/modal-asignar-ejecutores-plan/modal-asignar-ejecutores-plan.component';
 import { parsearFechaCalendario } from "../../../../../../shared/utils/fecha-calendario.util";
 import { AccionResumenPlan, planExternoListoParaEnviar } from './registrar-plan.utilidades';
@@ -204,6 +205,7 @@ export class RegistrarPlanComponent implements OnInit {
     private readonly parametrosUtilsService: ParametrosUtilsService,
     private readonly nuxeoService: NuxeoService,
     private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
+    private readonly auditoresPlanService: AuditoresPlanMejoramientoService,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -218,6 +220,7 @@ export class RegistrarPlanComponent implements OnInit {
       environment.ROL.AUDITOR_ASISTENTE,
       environment.ROL.JEFE_DEPENDENCIA,
       environment.ROL.ASISTENTE_DEPENDENCIA,
+      environment.ROL.EJECUTOR,
     ]);
     this.usuarioId = await this.userService.getPersonaId();
     this.parametrosUtilsService.getFuentesPlanMejoramiento().subscribe({
@@ -407,9 +410,11 @@ export class RegistrarPlanComponent implements OnInit {
     };
 
     this.planAuditoriaService.post('plan-mejoramiento', body).subscribe({
-      next: (res: any) => {
+      next: async (res: any) => {
         this.planMejoramientoId = res.Data._id;
         this.fechaLimite = body.fecha_limite;
+        // #978: el plan arranca con los auditores de la auditoría; antes del encabezado para que ya los muestre
+        await this.heredarAuditoresAlPlan(res.Data._id);
         this.cargarDatosEncabezado();
         this.registrarEstadoInicial(res.Data._id);
       },
@@ -418,6 +423,15 @@ export class RegistrarPlanComponent implements OnInit {
         this.cargando = false;
       }
     });
+  }
+
+  /** Si falla no bloquea la formulación: el auditor los asigna luego desde «Asignar Auditor(es)», que los precarga. */
+  private async heredarAuditoresAlPlan(planId: string): Promise<void> {
+    try {
+      await this.auditoresPlanService.heredarAuditoresAuditoria(planId, this.auditoriaId, this.usuarioId);
+    } catch (error) {
+      console.warn('[Plan de mejoramiento] No se pudieron heredar los auditores de la auditoría al plan:', error);
+    }
   }
 
   private registrarEstadoInicial(planId: string): void {
@@ -671,8 +685,9 @@ export class RegistrarPlanComponent implements OnInit {
   }
 
   /**
-   * Abre el modal de ejecutores del plan. El auditado puede asignar/desasignar
-   * en cualquier estado del plan.
+   * Abre el modal de ejecutores del plan. El auditado (jefe/asistente de
+   * dependencia) puede asignar/desasignar; el Ejecutor solo consulta los
+   * ejecutores disponibles y asignados (sin gestionar).
    */
   gestionarEjecutores(): void {
     if (!this.planMejoramientoId) return;
@@ -689,7 +704,8 @@ export class RegistrarPlanComponent implements OnInit {
     const data: DatosAsignarEjecutoresPlan = {
       plan_mejoramiento_id: this.planMejoramientoId,
       dependencias,
-      soloLectura: false,
+      // El Ejecutor no gestiona otros ejecutores: abre el modal en solo lectura.
+      soloLectura: this.role === environment.ROL.EJECUTOR,
     };
 
     this.dialog.open(ModalAsignarEjecutoresPlanComponent, {

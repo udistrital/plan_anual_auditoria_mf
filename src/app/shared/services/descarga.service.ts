@@ -156,6 +156,13 @@ export class DescargaService {
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
       'text/plain': 'txt',
       'application/json': 'json',
+      'application/vnd.ms-excel': 'xls',
+      'application/msword': 'doc',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+      'application/zip': 'zip',
+      'application/vnd.rar': 'rar',
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
     };
     return mimeMap[mimeType] || 'file';
   }

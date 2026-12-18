@@ -8,7 +8,7 @@
  * global-setup y el fixture vigilarSesion (core/sesion.ts → renovarSesion).
  *
  * Las credenciales llegan por variables de entorno (E2E_<ROL>_USER/_PASS) y nunca se imprimen.
- * Salida: 0 sesión guardada · 2 WSO2 rechazó las credenciales (no se reintenta) · 1 otra falla.
+ * Salida: 0 sesión guardada · 2 authFailure=true de WSO2: credenciales rechazadas (no se reintenta) · 1 otra falla (incluye oauth2_error: se reintenta una vez).
  */
 import { chromium } from '@playwright/test';
 
@@ -40,16 +40,39 @@ try {
   await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
   const campoUsuario = page.locator('input[name=username], #usernameUserInput').first();
   await campoUsuario.waitFor({ timeout: 60_000 });
-  await campoUsuario.fill(usuario);
-  await page.locator('input[name=password], #password').first().fill(clave);
+  await page.waitForLoadState('load');
+  const campoClave = page.locator('input[name=password], #password').first();
+  // El formulario de WSO2 puede reiniciar los campos justo después de cargar: se llena, se comprueba
+  // (sin imprimir los valores) y se repite hasta que ambos quedan como deben antes de enviar.
+  for (let i = 0; i < 5; i++) {
+    await campoUsuario.fill(usuario);
+    await campoClave.fill(clave);
+    await page.waitForTimeout(500);
+    if ((await campoUsuario.inputValue()) === usuario && (await campoClave.inputValue()) === clave) break;
+    if (i === 4) throw new Error('el formulario de WSO2 no conservó los datos escritos');
+  }
   await page.locator('button[type=submit], input[type=submit]').first().click();
   // WSO2 vuelve al root si acepta, o se queda en su página con authFailure si rechaza las credenciales.
   await page.waitForURL((url) => url.href.startsWith(baseURL) || /authFailure=true|oauth2_error/.test(url.href), {
     timeout: 90_000,
   });
   if (!page.url().startsWith(baseURL)) {
-    console.error('[e2e] WSO2 rechazó el usuario o la contraseña (o la cuenta está bloqueada)');
-    process.exitCode = 2;
+    // Diagnóstico sin datos sensibles: solo los códigos de error de la URL (nunca el usuario ni la clave)
+    // y el aviso visible de la página de WSO2, para distinguir credenciales malas de otras causas.
+    const parametros = new URL(page.url()).searchParams;
+    const codigos = ['authFailure', 'authFailureMsg', 'errorCode', 'error', 'error_description', 'sp']
+      .filter((k) => parametros.has(k))
+      .map((k) => `${k}=${parametros.get(k)}`)
+      .join(' ');
+    const aviso = (
+      await page.locator('#error-msg, .alert-danger, .error-msg, [role=alert]').first().innerText({ timeout: 3_000 }).catch(() => '')
+    )
+      .replace(/\s+/g, ' ')
+      .slice(0, 200);
+    console.error(`[e2e] WSO2 rechazó el inicio de sesión · ${codigos || 'sin códigos en la URL'} · aviso: ${aviso || 'sin aviso visible'}`);
+    // Solo authFailure=true es el rechazo explícito de credenciales (no se reintenta: bloquea la cuenta).
+    // Un oauth2_error u otro redireccionamiento de error es transitorio: sale con 1 y se reintenta una vez.
+    process.exitCode = parametros.get('authFailure') === 'true' ? 2 : 1;
   } else {
     await page.waitForFunction((c) => c.every((k) => !!localStorage.getItem(k)), claves, { timeout: 90_000 });
     await contexto.storageState({ path: rutaSesion });

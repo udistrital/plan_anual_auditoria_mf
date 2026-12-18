@@ -20,7 +20,7 @@ test('con el gestor documental caído, el paso 3 muestra los temas con un aviso 
 
   await test.step('al no poder descargar la descripción, avisa y no deja el paso vacío', async () => {
     await expect(informe.alerta).toBeVisible({ timeout: 60_000 });
-    expect(await informe.textoAlerta()).toContain('No se pudo cargar desde el gestor documental la descripción de 1 tema(s)');
+    expect(await informe.textoAlerta()).toContain('No se pudo cargar desde el gestor documental la descripción de 1 desarrollo(s) de la auditoría');
     await informe.confirmarAlerta();
     expect(descargas, 'el MF intentó descargar la descripción del tema').toHaveLength(1);
 

@@ -31,8 +31,13 @@ import {
   estadoPorGrupo,
   filaExportacion,
   indicadoresGestion,
+  mensajeErrorCargueMasivo,
   pluralSoportes,
+  textoResultadoCargue,
+  botonesCargueVisibles,
+  type EstadoCargue,
   textoVencimiento,
+  textosCargueMasivo,
 } from "./gestion-acciones.utilidades";
 
 const MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -75,10 +80,17 @@ export abstract class VistaGestionBase implements OnInit, OnDestroy {
 
   // ── Configuración de cada vista ───────────────────────────
   abstract readonly textos: TextosVistaGestion;
-  /** Ruta del listado (sin parámetros de consulta). */
+  /** Ruta del MID sin parámetros; la de la tabla. */
   protected abstract get rutaBase(): string;
 
-  protected abstract get rutaResumen(): string;
+  /**
+   * Ruta del resumen (indicadores). Por defecto `${rutaBase}/resumen`;
+   * las vistas la sobrescriben cuando el MID no sigue esa convención.
+   */
+  protected get rutaResumen(): string {
+    return `${this.rutaBase}/resumen`;
+  }
+
   abstract botonDe(fila: AccionGestion): BotonFila;
 
   readonly indicadores = indicadoresGestion;
@@ -113,6 +125,7 @@ export abstract class VistaGestionBase implements OnInit, OnDestroy {
     this.escucharConsultas();
     this.personaId = await this.userService.getPersonaId().catch(() => 0);
     this.cargarVigencias();
+    this.cargarEstadoCargue();
   }
 
   ngOnDestroy(): void {
@@ -174,7 +187,7 @@ export abstract class VistaGestionBase implements OnInit, OnDestroy {
 
     planes.forEach((id) => this.planesNumerados.add(id));
     forkJoin(planes.map((id) =>
-      this.planAuditoriaMid.post(`plan-mejoramiento/${id}/numerar-acciones`, {}).pipe(
+      this.planAuditoriaMid.post(`plan-mejoramiento/numeracion-acciones/${id}`, {}).pipe(
         map((res: any) => (res?.acciones ?? []) as { accionId: string; no_accion: string }[]),
         catchError(() => of([])),
       ),
@@ -304,6 +317,47 @@ export abstract class VistaGestionBase implements OnInit, OnDestroy {
     if (v.hasta) params.set("hasta", format(v.hasta, "yyyy-MM-dd"));
 
     return params;
+  }
+
+  // ── Cargue masivo ─────────────────────────────────────────
+  /** Jefe OCI y Auditor Experto bloquean o habilitan el cargue de TODAS las acciones (#980); las vistas lo activan. */
+  get puedeCambiarCargueMasivo(): boolean {
+    return false;
+  }
+
+  /** Estado del cargue de todas las acciones; null mientras no se conoce (se muestran los dos botones). */
+  estadoCargue: EstadoCargue | null = null;
+
+  get botonesCargue(): { bloquear: boolean; habilitar: boolean } {
+    return botonesCargueVisibles(this.estadoCargue);
+  }
+
+  cargarEstadoCargue(): void {
+    if (!this.puedeCambiarCargueMasivo) return;
+    this.planAuditoriaMid.get("gestion-accion/cargue-avances").subscribe({
+      next: (res: any) => {
+        const d = res?.Data;
+        this.estadoCargue = d && Number.isFinite(d.total) && Number.isFinite(d.habilitadas) ? d : null;
+      },
+      error: () => (this.estadoCargue = null),
+    });
+  }
+
+  cambiarCargueMasivo(habilitar: boolean): void {
+    if (!this.puedeCambiarCargueMasivo) return;
+    const { titulo, mensaje } = textosCargueMasivo(habilitar);
+    this.alertaService.showConfirmAlert(mensaje, titulo).then((resp) => {
+      if (!resp.isConfirmed) return;
+      const cuerpo = { habilitar, usuario_id: this.personaId, usuario_rol: this.rol };
+      this.planAuditoriaMid.put("gestion-accion/cargue-avances", cuerpo).subscribe({
+        next: (res: any) => {
+          this.alertaService.showSuccessAlert(textoResultadoCargue(habilitar, res?.Data));
+          this.recargar();
+          this.cargarEstadoCargue();
+        },
+        error: (err) => this.alertaService.showErrorAlert(mensajeErrorCargueMasivo(err?.status)),
+      });
+    });
   }
 
   // ── Acciones por fila ─────────────────────────────────────

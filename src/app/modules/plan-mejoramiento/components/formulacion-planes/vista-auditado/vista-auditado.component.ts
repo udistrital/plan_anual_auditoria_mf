@@ -70,20 +70,24 @@ export class VistaAuditadoComponent
     await super.ngOnInit();
   }
 
-  // TODO: confirmar la ruta del MID para hallazgos/acciones de auditoría externa;
-  // hoy comparte el contrato interno y el tipo de evaluación viaja como parámetro de consulta.
+  /**
+   * Ruta del MID. El Ejecutor usa su propia ruta
+   * `formulacion/ejecutor/:usuarioId`, que resuelve las dependencias desde
+   * ejecutor_dependencia; el auditado usa la ruta por persona y cargo.
+   */
   protected get rutaBase(): string {
+    if (this.rol === environment.ROL.EJECUTOR) {
+      return `plan-mejoramiento/formulacion/ejecutor/${this.personaId}`;
+    }
     return `plan-mejoramiento/formulacion/auditado/${this.personaId}/${this.cargoId}`;
   }
+   
+  /** El MID expone el resumen como `ejecutor/resumen/:usuarioId` y `auditado/resumen/:persona_id/:cargo_id`. */
 
-  // WSO2: el id no puede ir en medio de la ruta; el resumen lleva /resumen antes de los ids.
-  protected get rutaResumen(): string {
-    return `plan-mejoramiento/formulacion/auditado/resumen/${this.personaId}/${this.cargoId}`;
-  }
-
-  /** Al cambiar de tipo, el grupo de estado seleccionado vuelve a "TODOS" para evitar filtros inválidos. */
-  protected override alCambiarTipoEvaluacion(): void {
-    this.filtrosForm.patchValue({ grupoEstado: "TODOS" }, { emitEvent: false });
+  protected override get rutaResumen(): string {
+    return this.rol === environment.ROL.EJECUTOR
+      ? `plan-mejoramiento/formulacion/ejecutor/resumen/${this.personaId}`
+      : `plan-mejoramiento/formulacion/auditado/resumen/${this.personaId}/${this.cargoId}`;
   }
 
   protected estadosDeGrupo(grupo: GrupoEstadoPlan): number[] {

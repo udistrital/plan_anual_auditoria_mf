@@ -11,7 +11,8 @@ export const hallazgosConstructorTabla = [
     columnDef: 'descripcion',
     header: 'Descripción del Hallazgo',
     sortable: false,
-    cell: (fila: any) => descripcionATexto(fila.hallazgoDescripcion),
+    // Texto corto del hallazgo; la descripción completa es el respaldo si no tiene título
+    cell: (fila: any) => fila.hallazgoTitulo || descripcionATexto(fila.hallazgoDescripcion),
   },
   {
     columnDef: 'causa',

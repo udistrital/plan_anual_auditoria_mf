@@ -108,6 +108,8 @@ Cada escenario lleva:
 
 **Seguro de escritura:** los escenarios `@escritura` solo corren si se piden de forma explícita: `npm run test:escritura` (`--grep @escritura`), o un archivo con `--grep @escritura` (`npx playwright test tests/programacion/ciclo-paa-aprobacion.spec.ts --grep @escritura`), o `E2E_ESCRITURA=1`. `npm test` y `npx playwright test <archivo>` no los incluyen, así que nunca escriben por descuido. Córrelos solo con autorización, de a uno (comparten la vigencia de pruebas), y verifica la limpieza al terminar.
 
+**Ciclos de la auditoría (`tests/planeacion/ciclo-*`, `tests/ejecucion/ciclo-*`, `tests/flujo/flujo-completo`):** crean una auditoría por la interfaz y la llevan por Planeación y Ejecución con varios roles (`comoRol`), firma electrónica y gestor documental reales, solo en el ambiente de pruebas (`E2E_AMBIENTE=pruebas`). Cada uno tarda de 1 a 15 min, se corre solo (`npx playwright test <archivo> --grep @escritura --workers=1 --retries=0`) y deja limpieza lógica; los PDF del gestor documental no se pueden borrar. Detalle en `specs/ciclo-auditoria.plan.md`.
+
 ## Agregar un escenario (equipo)
 
 1. Plan propio en `specs/<funcionalidad>.plan.md` (no se edita el plan de otra funcionalidad).

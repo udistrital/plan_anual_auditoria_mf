@@ -65,7 +65,7 @@ export class AsignarAuditorModal extends BasePage {
   readonly complementario: Locator;
   readonly tipoEvaluacion: Locator;
   readonly botonAgregarAuditor: Locator;
-  /** Una fila por auditor asignado: selector, "Auditor Lider", desasignar y eliminar. */
+  /** Una fila por auditor asignado: selector, "Auditor Líder", desasignar y eliminar. */
   readonly filasAuditor: Locator;
   readonly botonGuardar: Locator;
   readonly botonCerrar: Locator;
@@ -77,8 +77,8 @@ export class AsignarAuditorModal extends BasePage {
     this.complementario = this.dialogo.getByRole('textbox', { name: 'Nombre complementario' });
     this.tipoEvaluacion = this.dialogo.getByRole('textbox', { name: 'Tipo de Evaluación' });
     this.botonAgregarAuditor = this.dialogo.getByRole('button', { name: 'Agregar Auditor' });
-    this.filasAuditor = this.dialogo.locator('[formgroupname], .row > div.col-12.d-flex').filter({ has: page.getByRole('checkbox', { name: 'Auditor Lider' }) });
-    this.botonGuardar = this.dialogo.getByRole('button', { name: 'Si, guardar y cerrar' });
+    this.filasAuditor = this.dialogo.locator('[formgroupname], .row > div.col-12.d-flex').filter({ has: page.getByRole('checkbox', { name: 'Auditor Líder' }) });
+    this.botonGuardar = this.dialogo.getByRole('button', { name: 'Sí, guardar y cerrar' });
     this.botonCerrar = this.dialogo.getByRole('button', { name: 'No, cerrar' });
   }
 
@@ -92,7 +92,7 @@ export class AsignarAuditorModal extends BasePage {
   }
 
   checkLider(indice: number): Locator {
-    return this.filasAuditor.nth(indice).getByRole('checkbox', { name: 'Auditor Lider' });
+    return this.filasAuditor.nth(indice).getByRole('checkbox', { name: 'Auditor Líder' });
   }
 
   /** Auditores que ofrece el selector de la fila (lo abre y lo cierra). */

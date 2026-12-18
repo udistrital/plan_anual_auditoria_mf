@@ -1,4 +1,4 @@
-import { Component, OnInit, OnChanges, Input, SimpleChanges, Output, EventEmitter } from '@angular/core';
+import { Component, OnInit, OnChanges, OnDestroy, Input, SimpleChanges, Output, EventEmitter } from '@angular/core';
 import { AbstractControl, UntypedFormArray, UntypedFormBuilder, UntypedFormGroup, Validators, FormControl, FormGroupDirective, NgForm } from '@angular/forms';
 import { ErrorStateMatcher } from '@angular/material/core';
 import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-auditoria.service';
@@ -6,13 +6,17 @@ import { AlertService } from 'src/app/shared/services/alert.service';
 import { firstValueFrom } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { NuxeoService } from 'src/app/core/services/nuxeo.service';
-import { tamanoImagenAAtributo, tamanoImagenAEstilo } from 'src/app/shared/utils/html.util';
+import { contieneImagen, esHtmlVacio, tamanoImagenAAtributo, tamanoImagenAEstilo } from 'src/app/shared/utils/html.util';
+
+const DESCRIPCION_DOCUMENTO_TEMA = 'Documento HTML (Aspectos Evaluados) de un tema de seguimiento';
+const DESCRIPCION_DOCUMENTO_SUBTEMA = 'Documento HTML (Aspectos Evaluados) de un subtema de seguimiento';
 
 interface Subtema {
   _id?: string;
   tema_id?: string;
   activo?: boolean;
   titulo: string;
+  descripcion?: string;
   isNew?: boolean;
   isModified?: boolean;
 }
@@ -34,7 +38,7 @@ interface Tema {
     styleUrls: ['./aspectos-evaluados-seguimiento.component.css'],
     standalone: false
 })
-export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges {
+export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges, OnDestroy {
   @Input() informeId!: string;
   @Input() soloLectura: boolean = false;
   @Input() placeholder: string = 'Escribe aquí...';
@@ -47,11 +51,18 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
   private readonly documentosNuxeoTema = new Map<string, { enlace: string; html: string }>();
   // Temas cuya descripción no se pudo descargar del gestor documental: al guardar se conserva su enlace original
   private readonly descripcionesNoCargadas = new Map<string, string>();
+  // Igual que documentosNuxeoTema, pero indexado por id de subtema
+  private readonly documentosNuxeoSubtema = new Map<string, { enlace: string; html: string }>();
+  // Subtemas cuya descripción no se pudo descargar del gestor documental: al guardar se conserva su enlace original
+  private readonly descripcionesSubtemaNoCargadas = new Map<string, string>();
   errorMatcher: ErrorStateMatcher = {
     isErrorState(control: FormControl | null, _form: FormGroupDirective | NgForm | null): boolean {
       return !!(control?.invalid && (control?.dirty || control?.touched));
     }
   };
+
+  private readonly ANCHO_MAX_IMG = 500;
+  private observadores: MutationObserver[] = [];
 
   editorModules = {
     toolbar: [
@@ -112,6 +123,11 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
     }
   }
 
+  ngOnDestroy(): void {
+    this.observadores.forEach(o => o.disconnect());
+    this.observadores = [];
+  }
+
   cargarTemas(): void {
     if (!this.informeId) return;
 
@@ -144,6 +160,11 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
   async construirFormulario(): Promise<void> {
     this.documentosNuxeoTema.clear();
     this.descripcionesNoCargadas.clear();
+    this.documentosNuxeoSubtema.clear();
+    this.descripcionesSubtemaNoCargadas.clear();
+
+    this.observadores.forEach(o => o.disconnect());
+    this.observadores = [];
 
     const temasActivos = this.temasData.filter(tema => tema.activo);
 
@@ -151,16 +172,34 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
     const gruposTemas = await Promise.all(temasActivos.map(async (tema) => {
       const subtemasArray = this.fb.array([]);
 
-      (tema.subtema ?? []).forEach((subtema: any) => {
-        if (!subtema.activo) return;
+      for (const subtema of (tema.subtema ?? []) as any[]) {
+        if (!subtema.activo) continue;
+
+        if (subtema.descripcion && this.comprobarNuxeoEnlace(subtema.descripcion)) {
+          const enlaceOriginal = subtema.descripcion;
+          try {
+            const html = tamanoImagenAAtributo(await this.obtenerDocumentoHTML(enlaceOriginal));
+            subtema.descripcion = html;
+            if (subtema._id) {
+              this.documentosNuxeoSubtema.set(subtema._id.toString(), { enlace: enlaceOriginal, html });
+            }
+          } catch (error) {
+            // Si el gestor documental falla, el subtema se muestra igual (sin su descripción) en vez de dejar vacío el paso
+            console.error(`No se pudo cargar la descripción del subtema "${subtema.titulo}":`, error);
+            if (subtema._id) {
+              this.descripcionesSubtemaNoCargadas.set(subtema._id.toString(), enlaceOriginal);
+            }
+          }
+        }
 
         subtemasArray.push(this.fb.group({
           _id: [subtema._id ?? null],
           nombre: [subtema.titulo ?? '', Validators.required],
+          descripcion: [subtema.descripcion ?? ''],
           isNew: [false],
           isModified: [false],
         }));
-      });
+      }
 
       if (tema.descripcion_titulo && this.comprobarNuxeoEnlace(tema.descripcion_titulo)) {
         const enlaceOriginal = tema.descripcion_titulo;
@@ -191,10 +230,14 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
 
     this.aspectosForm = this.fb.group({ temas: this.fb.array(gruposTemas) });
 
-    if (this.descripcionesNoCargadas.size > 0) {
+    if (this.descripcionesNoCargadas.size > 0 || this.descripcionesSubtemaNoCargadas.size > 0) {
+      const afectados = [
+        this.descripcionesNoCargadas.size > 0 ? `${this.descripcionesNoCargadas.size} desarrollo(s) del informe` : '',
+        this.descripcionesSubtemaNoCargadas.size > 0 ? `${this.descripcionesSubtemaNoCargadas.size} eje(s) temático(s)` : '',
+      ].filter(Boolean).join(' y ');
       this.alertaService.showAlert(
         'Descripción no disponible',
-        `No se pudo cargar desde el gestor documental la descripción de ${this.descripcionesNoCargadas.size} tema(s). ` +
+        `No se pudo cargar desde el gestor documental la descripción de ${afectados}. ` +
         'Se conserva sin cambios al guardar; intente de nuevo más tarde para editarla.'
       );
     }
@@ -204,6 +247,12 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
   descripcionNoDisponible(tema: AbstractControl): boolean {
     const temaId = tema.get('_id')?.value;
     return !!temaId && this.descripcionesNoCargadas.has(String(temaId));
+  }
+
+  // Indica si la descripción del subtema no se pudo descargar del gestor documental
+  descripcionSubtemaNoDisponible(subtema: AbstractControl): boolean {
+    const subtemaId = subtema.get('_id')?.value;
+    return !!subtemaId && this.descripcionesSubtemaNoCargadas.has(String(subtemaId));
   }
 
   get temas(): UntypedFormArray {
@@ -229,6 +278,7 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
     this.getSubtemas(temaIndex).push(this.fb.group({
       _id: [null],
       nombre: ['', Validators.required],
+      descripcion: [''],
       isNew: [true],
       isModified: [false],
     }));
@@ -238,19 +288,19 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
     const temaId = this.temas.at(index).get('_id')?.value;
 
     if (temaId) {
-      this.alertaService.showConfirmAlert('¿Eliminar este tema y todos sus subtemas?')
+      this.alertaService.showConfirmAlert('¿Eliminar este desarrollo del informe con todos sus ejes temáticos?')
         .then((confirmado) => {
           if (!confirmado.value) return;
 
           this.planAnualAuditoriaService.delete('tema', { id: temaId }).subscribe({
             next: () => {
               this.temas.removeAt(index);
-              this.alertaService.showAlert('Eliminado', 'El tema ha sido eliminado correctamente');
+              this.alertaService.showAlert('Eliminado', 'El desarrollo del informe ha sido eliminado correctamente');
               this.datosActualizados.emit();
             },
             error: (error) => {
               console.error('Error al eliminar tema:', error);
-              this.alertaService.showAlert('Error', 'No se pudo eliminar el tema');
+              this.alertaService.showAlert('Error', 'No se pudo eliminar el desarrollo del informe');
             }
           });
         });
@@ -263,19 +313,19 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
     const subtemaId = this.getSubtemas(temaIndex).at(subtemaIndex).get('_id')?.value;
 
     if (subtemaId) {
-      this.alertaService.showConfirmAlert('¿Eliminar este subtema?')
+      this.alertaService.showConfirmAlert('¿Eliminar este eje temático?')
         .then((confirmado) => {
           if (!confirmado.value) return;
 
           this.planAnualAuditoriaService.delete('subtema', { id: subtemaId }).subscribe({
             next: () => {
               this.getSubtemas(temaIndex).removeAt(subtemaIndex);
-              this.alertaService.showAlert('Eliminado', 'El subtema ha sido eliminado correctamente');
+              this.alertaService.showAlert('Eliminado', 'El eje temático ha sido eliminado correctamente');
               this.datosActualizados.emit();
             },
             error: (error) => {
               console.error('Error al eliminar subtema:', error);
-              this.alertaService.showAlert('Error', 'No se pudo eliminar el subtema');
+              this.alertaService.showAlert('Error', 'No se pudo eliminar el eje temático');
             }
           });
         });
@@ -300,14 +350,14 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
       let temaId = temaForm._id;
 
       if (!temaId) {
-        let descripcion = temaForm.descripcion_titulo;
+        let descripcion = esHtmlVacio(temaForm.descripcion_titulo) ? '' : temaForm.descripcion_titulo;
         try {
-          if (this.contieneImagen(descripcion)) {
-            descripcion = await this.subirHtmlTemaANuxeo(descripcion, i);
+          if (contieneImagen(descripcion)) {
+            descripcion = await this.subirHtmlANuxeo(descripcion, `Tema ${i + 1} de informe ${this.informeId}.html`, DESCRIPCION_DOCUMENTO_TEMA);
           }
         } catch (error) {
           console.error('Error al subir la descripción del tema al gestor documental:', error);
-          fallos.push(`Tema "${temaForm.nombre}": no se pudo guardar la imagen de la descripción en el gestor documental. No se creó el tema ni sus subtemas.`);
+          fallos.push(`Desarrollo del informe "${temaForm.nombre}": no se pudo guardar la imagen de la descripción en el gestor documental. No se creó ni se guardaron sus ejes temáticos.`);
           continue;
         }
         try {
@@ -320,11 +370,11 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
           this.temas.at(i).patchValue({ _id: temaId, isNew: false });
         } catch (error) {
           console.error('Error al crear tema:', error);
-          fallos.push(`Tema "${temaForm.nombre}": no se pudo crear en la base de datos. Tampoco se guardaron sus subtemas.`);
+          fallos.push(`Desarrollo del informe "${temaForm.nombre}": no se pudo crear en la base de datos. Tampoco se guardaron sus ejes temáticos.`);
           continue;
         }
       } else {
-        let descripcion = temaForm.descripcion_titulo;
+        let descripcion = esHtmlVacio(temaForm.descripcion_titulo) ? '' : temaForm.descripcion_titulo;
         const original = this.documentosNuxeoTema.get(String(temaId));
         const enlaceNoCargado = this.descripcionesNoCargadas.get(String(temaId));
         let actualizarTema = true;
@@ -335,14 +385,14 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
         } else if (original && descripcion === original.html) {
           // Sin cambios en el contenido: se reutiliza el documento existente en Nuxeo
           descripcion = original.enlace;
-        } else if (this.contieneImagen(descripcion)) {
+        } else if (contieneImagen(descripcion)) {
           const htmlGuardado = descripcion;
           try {
-            descripcion = await this.subirHtmlTemaANuxeo(htmlGuardado, i);
+            descripcion = await this.subirHtmlANuxeo(htmlGuardado, `Tema ${i + 1} de informe ${this.informeId}.html`, DESCRIPCION_DOCUMENTO_TEMA);
             this.documentosNuxeoTema.set(String(temaId), { enlace: descripcion, html: htmlGuardado });
           } catch (error) {
             console.error('Error al subir la descripción del tema al gestor documental:', error);
-            fallos.push(`Tema "${temaForm.nombre}": no se pudo guardar la imagen de la descripción en el gestor documental. El tema conserva su versión anterior.`);
+            fallos.push(`Desarrollo del informe "${temaForm.nombre}": no se pudo guardar la imagen de la descripción en el gestor documental. Conserva su versión anterior.`);
             actualizarTema = false;
           }
         }
@@ -355,7 +405,7 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
             }));
           } catch (error) {
             console.error('Error al actualizar tema:', error);
-            fallos.push(`Tema "${temaForm.nombre}": no se pudo actualizar en la base de datos.`);
+            fallos.push(`Desarrollo del informe "${temaForm.nombre}": no se pudo actualizar en la base de datos.`);
           }
         }
       }
@@ -363,28 +413,62 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
       for (let j = 0; j < temaForm.subtemas.length; j++) {
         const subtemaForm = temaForm.subtemas[j];
         let subtemaId = subtemaForm._id;
+        let descripcionSubtema = esHtmlVacio(subtemaForm.descripcion) ? '' : subtemaForm.descripcion;
+        const nombreDocumentoSubtema = `Subtema ${i + 1}.${j + 1} de informe ${this.informeId}.html`;
 
         if (!subtemaId) {
           try {
+            if (contieneImagen(descripcionSubtema)) {
+              descripcionSubtema = await this.subirHtmlANuxeo(descripcionSubtema, nombreDocumentoSubtema, DESCRIPCION_DOCUMENTO_SUBTEMA);
+            }
+          } catch (error) {
+            console.error('Error al subir la descripción del subtema al gestor documental:', error);
+            fallos.push(`Eje temático "${subtemaForm.nombre}": no se pudo guardar la imagen de la descripción en el gestor documental. No se creó.`);
+            continue;
+          }
+          try {
             const response: any = await firstValueFrom(this.planAnualAuditoriaService.post('subtema', {
               tema_id: temaId,
-              titulo: subtemaForm.nombre
+              titulo: subtemaForm.nombre,
+              descripcion: descripcionSubtema
             }));
             const subtemasEnResponse = response?.Data?.subtema ?? [];
             subtemaId = subtemasEnResponse[subtemasEnResponse.length - 1]?._id;
             this.getSubtemas(i).at(j).patchValue({ _id: subtemaId, isNew: false });
           } catch (error) {
             console.error('Error al crear subtema:', error);
-            fallos.push(`Subtema "${subtemaForm.nombre}": no se pudo crear en la base de datos.`);
+            fallos.push(`Eje temático "${subtemaForm.nombre}": no se pudo crear en la base de datos.`);
           }
         } else {
+          const original = this.documentosNuxeoSubtema.get(String(subtemaId));
+          const enlaceNoCargado = this.descripcionesSubtemaNoCargadas.get(String(subtemaId));
+
+          if (enlaceNoCargado) {
+            // La descripción no se pudo descargar: se conserva el documento de Nuxeo tal como estaba
+            descripcionSubtema = enlaceNoCargado;
+          } else if (original && descripcionSubtema === original.html) {
+            // Sin cambios en el contenido: se reutiliza el documento existente en Nuxeo
+            descripcionSubtema = original.enlace;
+          } else if (contieneImagen(descripcionSubtema)) {
+            const htmlGuardado = descripcionSubtema;
+            try {
+              descripcionSubtema = await this.subirHtmlANuxeo(htmlGuardado, nombreDocumentoSubtema, DESCRIPCION_DOCUMENTO_SUBTEMA);
+              this.documentosNuxeoSubtema.set(String(subtemaId), { enlace: descripcionSubtema, html: htmlGuardado });
+            } catch (error) {
+              console.error('Error al subir la descripción del subtema al gestor documental:', error);
+              fallos.push(`Eje temático "${subtemaForm.nombre}": no se pudo guardar la imagen de la descripción en el gestor documental. Conserva su versión anterior.`);
+              continue;
+            }
+          }
+
           try {
             await firstValueFrom(this.planAnualAuditoriaService.put(`subtema/${subtemaId}`, {
-              titulo: subtemaForm.nombre
+              titulo: subtemaForm.nombre,
+              descripcion: descripcionSubtema
             }));
           } catch (error) {
             console.error('Error al actualizar subtema:', error);
-            fallos.push(`Subtema "${subtemaForm.nombre}": no se pudo actualizar en la base de datos.`);
+            fallos.push(`Eje temático "${subtemaForm.nombre}": no se pudo actualizar en la base de datos.`);
           }
         }
       }
@@ -405,8 +489,8 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
     return true;
   }
 
-  // Sube el HTML del tema (con imágenes) a Nuxeo y devuelve el valor a guardar en descripcion_titulo
-  private async subirHtmlTemaANuxeo(htmlOriginal: string, indice: number): Promise<string> {
+  // Sube el HTML de una descripción (con imágenes) a Nuxeo y devuelve el valor a guardar en la descripción
+  private async subirHtmlANuxeo(htmlOriginal: string, nombre: string, descripcionDocumento: string): Promise<string> {
     const html = tamanoImagenAEstilo(String(htmlOriginal));
 
     const blob = new Blob([html], { type: 'text/html' });
@@ -415,8 +499,8 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
 
     const payload = {
       IdTipoDocumento: environment.TIPO_DOCUMENTO.INFORMES,
-      nombre: `Tema ${indice + 1} de informe ${this.informeId}.html`,
-      descripcion: 'Documento HTML (Aspectos Evaluados) de un tema de seguimiento',
+      nombre,
+      descripcion: descripcionDocumento,
       metadatos: {},
       file: JSON.stringify(base64)
     };
@@ -426,13 +510,6 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
     if (!enlace) throw new Error('Nuxeo no devolvió el enlace del documento');
 
     return `NuxeoEnlace:${enlace}`;
-  }
-
-  private contieneImagen(html: string): boolean {
-    if (!html) return false;
-    const div = document.createElement('div');
-    div.innerHTML = html;
-    return div.querySelector('img') !== null;
   }
 
   private comprobarNuxeoEnlace(descripcion: any): boolean {
@@ -446,5 +523,47 @@ export class AspectosEvaluadosSeguimientoComponent implements OnInit, OnChanges 
 
     const bytes = Uint8Array.from(atob(documento), c => c.charCodeAt(0));
     return new TextDecoder('utf-8').decode(bytes);
+  }
+
+  // Limita el ancho de las imágenes del editor a ANCHO_MAX_IMG, igual que en Aspectos Evaluados de auditorías
+  onEditorCreated(quill: any): void {
+    const root: HTMLElement = quill.root;
+
+    const limitar = (img: HTMLImageElement) => {
+      const aplicar = () => {
+        const explicito = parseInt(img.getAttribute('width') || img.style.width || '', 10);
+        // Si no tiene ancho definido, se usa el tamaño natural de la imagen
+        const ancho = explicito > 0 ? explicito : img.naturalWidth;
+        if (ancho > this.ANCHO_MAX_IMG) {
+          img.style.removeProperty('width');
+          img.setAttribute('width', `${this.ANCHO_MAX_IMG}px`);
+        }
+      };
+
+      // Si todavía no cargó, se espera a que cargue para conocer su tamaño real
+      if (img.complete && img.naturalWidth > 0) {
+        aplicar();
+      } else {
+        img.addEventListener('load', aplicar, { once: true });
+      }
+    };
+
+    // Imágenes que ya existen al cargar el contenido
+    root.querySelectorAll('img').forEach(limitar);
+
+    // Solo se observa la inserción de imágenes (childList): observar 'attributes' mientras blotFormatter
+    // redimensiona desincroniza su overlay y provoca el error "getComputedStyle: parameter 1 is not of type 'Element'".
+    const observador = new MutationObserver((mutaciones) => {
+      for (const m of mutaciones) {
+        if (m.type === 'childList') {
+          m.addedNodes.forEach((n) => {
+            if (n instanceof HTMLImageElement) limitar(n);
+            else if (n instanceof HTMLElement) n.querySelectorAll('img').forEach(limitar);
+          });
+        }
+      }
+    });
+    observador.observe(root, { subtree: true, childList: true });
+    this.observadores.push(observador);
   }
 }

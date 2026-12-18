@@ -1,6 +1,6 @@
 import { Component } from "@angular/core";
 import { environment } from "src/environments/environment";
-import { ModalAsignacionAuditoresComponent } from "./modal-asignacion-auditores/modal-asignacion-auditores.component";
+import { ModalAsignacionAuditoresComponent, datosModalAsignacion } from "./modal-asignacion-auditores/modal-asignacion-auditores.component";
 import type {
   AuditoriaFormulacionAuditor,
   ResumenFormulacionAuditor,
@@ -70,7 +70,8 @@ export class VistaAuditorComponent
     return `plan-mejoramiento/formulacion/auditor/${this.personaId}`;
   }
 
-  protected get rutaResumen(): string {
+  /** El MID expone el resumen como `auditor/resumen/:persona_id` (la acción va antes del id). */
+  protected override get rutaResumen(): string {
     return `plan-mejoramiento/formulacion/auditor/resumen/${this.personaId}`;
   }
 
@@ -161,19 +162,7 @@ export class VistaAuditorComponent
   private asignarAuditores(fila: FilaAuditor): void {
     const dialogRef = this.dialog.open(ModalAsignacionAuditoresComponent, {
       width: "1100px",
-      data: {
-        auditoria: {
-          _id: fila.auditoria_id,
-          titulo: fila.titulo,
-          tipo_evaluacion_nombre: fila.tipo_evaluacion_nombre,
-          fecha_inicio: fila.fecha_inicio,
-          fecha_fin: fila.fecha_fin,
-          auditores: fila.auditores_auditoria.map((auditor_nombre) => ({ auditor_nombre })),
-          planMejoramientoId: fila.plan_mejoramiento_id,
-        },
-        usuarioId: this.personaId,
-        role: this.rol,
-      },
+      data: datosModalAsignacion(fila, this.personaId, this.rol),
     });
     dialogRef.afterClosed().subscribe((guardado: boolean) => {
       if (guardado) this.recargar();

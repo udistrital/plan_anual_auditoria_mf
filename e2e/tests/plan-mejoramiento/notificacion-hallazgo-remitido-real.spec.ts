@@ -48,6 +48,20 @@ test(
       await expect(modal).toBeHidden();
     });
 
+    await test.step('la remisión quedó guardada en el CRUD con la justificación y el hallazgo remitido', async () => {
+      const remisiones = () => api.listar(`hallazgo-remision?query=hallazgo_id:${plan.hallazgos[0]._id},activo:true&limit=0`);
+      await expect.poll(async () => (await remisiones()).length, { timeout: 60_000, message: 'la remisión debe quedar guardada' }).toBe(1);
+      const [remision] = await remisiones();
+      expect(JSON.stringify(remision), 'la justificación escrita queda en la remisión').toContain(`${plan.marcador} remisión de prueba`);
+    });
+
+    await test.step('«Histórico de Remisiones» del hallazgo muestra la remisión', async () => {
+      await registrar.elegirOpcionHallazgo(registrar.filasHallazgo.first(), /Histórico de Remisiones/);
+      const historico = page.locator('mat-dialog-container').last();
+      await expect(historico).toContainText(`${plan.marcador} remisión de prueba`, { timeout: 60_000 });
+      await testInfo.attach('histórico de remisiones', { body: await page.screenshot(), contentType: 'image/png' });
+    });
+
     await test.step('salió el correo «hallazgo remitido» solo al buzón de prueba', async () => {
       const correo = await esperarCorreo(enviados, 'SISIFO_PM_HALLAZGO_REMITIDO');
       await testInfo.attach('correo enviado (hallazgo remitido)', { body: JSON.stringify({ ...correo, variables: Object.keys(correo.variables) }, null, 2), contentType: 'application/json' });

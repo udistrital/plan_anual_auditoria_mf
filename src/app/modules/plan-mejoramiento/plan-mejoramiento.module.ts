@@ -23,6 +23,7 @@ import { RegistroAvancesComponent } from './components/gestion-acciones/registro
 import { FormularioCalificacionComponent } from './components/gestion-acciones/registro-avances/formulario-calificacion/formulario-calificacion.component';
 import { PanelFichaAccionComponent } from './components/gestion-acciones/registro-avances/panel-ficha-accion/panel-ficha-accion.component';
 import { PanelHistorialCalificacionesComponent } from './components/gestion-acciones/registro-avances/panel-historial-calificaciones/panel-historial-calificaciones.component';
+import { ProgresoCargueEvidenciasComponent } from './components/gestion-acciones/registro-avances/progreso-cargue-evidencias/progreso-cargue-evidencias.component';
 import { PanelForoAccionComponent } from './components/gestion-acciones/registro-avances/panel-foro-accion/panel-foro-accion.component';
 import { FormulacionPlanesComponent } from './components/formulacion-planes/formulacion-planes.component';
 import { VistaAuditadoComponent } from './components/formulacion-planes/vista-auditado/vista-auditado.component';
@@ -32,6 +33,7 @@ import { VistaAuditorAccionesComponent } from './components/gestion-acciones/vis
 import { ConsultaEjecutoresComponent } from './components/ejecutor-dependencia/consulta-ejecutores/consulta-ejecutores.component';
 import { AsignarEjecutorComponent } from './components/ejecutor-dependencia/asignar-ejecutor/asignar-ejecutor.component';
 import { DetallePlanesDependenciaComponent } from './components/ejecutor-dependencia/detalle-planes-dependencia/detalle-planes-dependencia.component';
+import { AsignarPlanesComponent } from './components/asignar-planes/asignar-planes.component';
 
 @NgModule({
   declarations: [
@@ -45,6 +47,7 @@ import { DetallePlanesDependenciaComponent } from './components/ejecutor-depende
     PanelFichaAccionComponent,
     PanelHistorialCalificacionesComponent,
     PanelForoAccionComponent,
+    ProgresoCargueEvidenciasComponent,
     ModalObservacionAccionComponent,
     ModalHistorialObservacionesAccionComponent,
     ModalRechazoPlanComponent,
@@ -61,6 +64,7 @@ import { DetallePlanesDependenciaComponent } from './components/ejecutor-depende
     ConsultaEjecutoresComponent,
     AsignarEjecutorComponent,
     DetallePlanesDependenciaComponent,
+    AsignarPlanesComponent,
   ],
   imports: [
     CommonModule,

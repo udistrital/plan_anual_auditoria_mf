@@ -305,8 +305,8 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
 
     if (this.descripcionesNoCargadas.size > 0 || this.descripcionesSubtemaNoCargadas.size > 0 || this.descripcionesHallazgoNoCargadas.size > 0) {
       const afectados = [
-        this.descripcionesNoCargadas.size > 0 ? `${this.descripcionesNoCargadas.size} tema(s)` : '',
-        this.descripcionesSubtemaNoCargadas.size > 0 ? `${this.descripcionesSubtemaNoCargadas.size} subtema(s)` : '',
+        this.descripcionesNoCargadas.size > 0 ? `${this.descripcionesNoCargadas.size} desarrollo(s) de la auditoría` : '',
+        this.descripcionesSubtemaNoCargadas.size > 0 ? `${this.descripcionesSubtemaNoCargadas.size} eje(s) temático(s)` : '',
         this.descripcionesHallazgoNoCargadas.size > 0 ? `${this.descripcionesHallazgoNoCargadas.size} hallazgo(s)` : '',
       ].filter(Boolean).join(' y ');
       this.alertaService.showAlert(
@@ -396,19 +396,19 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
     const temaId = tema.get('_id')?.value;
 
     if (temaId) {
-      this.alertaService.showConfirmAlert('¿Eliminar este tema y todos sus subtemas y hallazgos?')
+      this.alertaService.showConfirmAlert('¿Eliminar este desarrollo de la auditoría con todos sus ejes temáticos y hallazgos?')
         .then((confirmado) => {
           if (!confirmado.value) return;
 
           this.planAnualAuditoriaService.delete('tema', { id: temaId }).subscribe({
             next: () => {
               this.temas.removeAt(index);
-              this.alertaService.showAlert('Eliminado', 'El tema ha sido eliminado correctamente');
+              this.alertaService.showAlert('Eliminado', 'El desarrollo de la auditoría ha sido eliminado correctamente');
               this.datosActualizados.emit();
             },
             error: (error) => {
               console.error('Error al eliminar tema:', error);
-              this.alertaService.showAlert('Error', 'No se pudo eliminar el tema');
+              this.alertaService.showAlert('Error', 'No se pudo eliminar el desarrollo de la auditoría');
             }
           });
         });
@@ -425,19 +425,19 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
     const subtemaId = subtema.get('_id')?.value;
 
     if (subtemaId) {
-      this.alertaService.showConfirmAlert('¿Eliminar este subtema y todos sus hallazgos?')
+      this.alertaService.showConfirmAlert('¿Eliminar este eje temático con todos sus hallazgos?')
         .then((confirmado) => {
           if (!confirmado.value) return;
 
           this.planAnualAuditoriaService.delete('subtema', { id: subtemaId }).subscribe({
             next: () => {
               this.getSubtemas(temaIndex).removeAt(subtemaIndex);
-              this.alertaService.showAlert('Eliminado', 'El subtema ha sido eliminado correctamente');
+              this.alertaService.showAlert('Eliminado', 'El eje temático ha sido eliminado correctamente');
               this.datosActualizados.emit();
             },
             error: (error) => {
               console.error('Error al eliminar subtema:', error);
-              this.alertaService.showAlert('Error', 'No se pudo eliminar el subtema');
+              this.alertaService.showAlert('Error', 'No se pudo eliminar el eje temático');
             }
           });
         });
@@ -504,7 +504,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
           }
         } catch (error) {
           console.error('Error al subir la descripción del tema al gestor documental:', error);
-          fallos.push(`Tema "${temaForm.nombre}": no se pudo guardar la imagen de la descripción en el gestor documental. No se creó el tema ni sus subtemas y hallazgos.`);
+          fallos.push(`Desarrollo de la auditoría "${temaForm.nombre}": no se pudo guardar la imagen de la descripción en el gestor documental. No se creó ni se guardaron sus ejes temáticos y hallazgos.`);
           continue;
         }
         try {
@@ -517,7 +517,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
           this.temas.at(i).patchValue({ _id: temaId, isNew: false });
         } catch (error) {
           console.error('Error al crear tema:', error);
-          fallos.push(`Tema "${temaForm.nombre}": no se pudo crear en la base de datos. Tampoco se guardaron sus subtemas y hallazgos.`);
+          fallos.push(`Desarrollo de la auditoría "${temaForm.nombre}": no se pudo crear en la base de datos. Tampoco se guardaron sus ejes temáticos y hallazgos.`);
           continue;
         }
       } else {
@@ -539,7 +539,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
             this.documentosNuxeoTema.set(String(temaId), { enlace: descripcion, html: htmlGuardado });
           } catch (error) {
             console.error('Error al subir la descripción del tema al gestor documental:', error);
-            fallos.push(`Tema "${temaForm.nombre}": no se pudo guardar la imagen de la descripción en el gestor documental. El tema conserva su versión anterior.`);
+            fallos.push(`Desarrollo de la auditoría "${temaForm.nombre}": no se pudo guardar la imagen de la descripción en el gestor documental. Conserva su versión anterior.`);
             actualizarTema = false;
           }
         }
@@ -552,7 +552,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
             }));
           } catch (error) {
             console.error('Error al actualizar tema:', error);
-            fallos.push(`Tema "${temaForm.nombre}": no se pudo actualizar en la base de datos.`);
+            fallos.push(`Desarrollo de la auditoría "${temaForm.nombre}": no se pudo actualizar en la base de datos.`);
           }
         }
       }
@@ -571,7 +571,12 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
             if (contieneImagen(descripcionSubtema)) {
               descripcionSubtema = await this.subirHtmlANuxeo(descripcionSubtema, nombreDocumentoSubtema, descripcionDocumentoSubtema);
             }
-
+          } catch (error) {
+            console.error('Error al subir la descripción del subtema al gestor documental:', error);
+            fallos.push(`Eje temático "${subtemaForm.nombre}": no se pudo guardar la imagen de la descripción en el gestor documental. No se creó ni se guardaron sus hallazgos.`);
+            continue;
+          }
+          try {
             const response: any = await firstValueFrom(this.planAnualAuditoriaService.post('subtema', {
               tema_id: temaId,
               titulo: subtemaForm.nombre,
@@ -583,33 +588,43 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
             this.getSubtemas(i).at(j).patchValue({ _id: subtemaId, isNew: false });
           } catch (error) {
             console.error('Error al crear subtema:', error);
-            fallos.push(`Subtema "${subtemaForm.nombre}": no se pudo crear. Tampoco se guardaron sus hallazgos.`);
+            fallos.push(`Eje temático "${subtemaForm.nombre}": no se pudo crear en la base de datos. Tampoco se guardaron sus hallazgos.`);
             continue;
           }
         } else {
-          try {
-            const original = this.documentosNuxeoSubtema.get(String(subtemaId));
-            const enlaceNoCargado = this.descripcionesSubtemaNoCargadas.get(String(subtemaId));
+          const original = this.documentosNuxeoSubtema.get(String(subtemaId));
+          const enlaceNoCargado = this.descripcionesSubtemaNoCargadas.get(String(subtemaId));
+          let actualizarSubtema = true;
 
-            if (enlaceNoCargado) {
-              // La descripción no se pudo descargar: se conserva el documento de Nuxeo tal como estaba
-              descripcionSubtema = enlaceNoCargado;
-            } else if (original && descripcionSubtema === original.html) {
-              // Sin cambios en el contenido: se reutiliza el documento existente en Nuxeo
-              descripcionSubtema = original.enlace;
-            } else if (contieneImagen(descripcionSubtema)) {
-              const htmlGuardado = descripcionSubtema;
+          if (enlaceNoCargado) {
+            // La descripción no se pudo descargar: se conserva el documento de Nuxeo tal como estaba
+            descripcionSubtema = enlaceNoCargado;
+          } else if (original && descripcionSubtema === original.html) {
+            // Sin cambios en el contenido: se reutiliza el documento existente en Nuxeo
+            descripcionSubtema = original.enlace;
+          } else if (contieneImagen(descripcionSubtema)) {
+            const htmlGuardado = descripcionSubtema;
+            try {
               descripcionSubtema = await this.subirHtmlANuxeo(htmlGuardado, nombreDocumentoSubtema, descripcionDocumentoSubtema);
               this.documentosNuxeoSubtema.set(String(subtemaId), { enlace: descripcionSubtema, html: htmlGuardado });
+            } catch (error) {
+              console.error('Error al subir la descripción del subtema al gestor documental:', error);
+              fallos.push(`Eje temático "${subtemaForm.nombre}": no se pudo guardar la imagen de la descripción en el gestor documental. Conserva su versión anterior.`);
+              actualizarSubtema = false;
             }
+          }
 
-            await firstValueFrom(this.planAnualAuditoriaService.put(`subtema/${subtemaId}`, {
-              titulo: subtemaForm.nombre,
-              descripcion: descripcionSubtema
-            }));
-          } catch (error) {
-            console.error('Error al actualizar subtema:', error);
-            fallos.push(`Subtema "${subtemaForm.nombre}": no se pudo actualizar.`);
+          // Sus hallazgos se guardan igual: el subtema ya existe en la base de datos
+          if (actualizarSubtema) {
+            try {
+              await firstValueFrom(this.planAnualAuditoriaService.put(`subtema/${subtemaId}`, {
+                titulo: subtemaForm.nombre,
+                descripcion: descripcionSubtema
+              }));
+            } catch (error) {
+              console.error('Error al actualizar subtema:', error);
+              fallos.push(`Eje temático "${subtemaForm.nombre}": no se pudo actualizar en la base de datos.`);
+            }
           }
         }
 
@@ -619,9 +634,19 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
           let hallazgoId = hallazgoForm._id;
           const nombreDocumentoHallazgo = `Hallazgo ${i + 1}.${j + 1}.${k + 1} de informe ${this.informeId}.html`;
 
+          let descripcion: string;
+          try {
+            descripcion = await this.prepararDescripcionHallazgo(hallazgoForm, nombreDocumentoHallazgo);
+          } catch (error) {
+            console.error('Error al subir la descripción del hallazgo al gestor documental:', error);
+            fallos.push(hallazgoId
+              ? `Hallazgo "${hallazgoForm.hallazgo}": no se pudo guardar la imagen de la descripción en el gestor documental. Conserva su versión anterior.`
+              : `Hallazgo "${hallazgoForm.hallazgo}": no se pudo guardar la imagen de la descripción en el gestor documental. No se creó.`);
+            continue;
+          }
+
           if (!hallazgoId) {
             try {
-              const descripcion = await this.prepararDescripcionHallazgo(hallazgoForm, nombreDocumentoHallazgo);
               const response: any = await firstValueFrom(this.planAnualAuditoriaService.post('hallazgo', {
                 auditoria_id: this.auditoriaId,
                 informe_id: this.informeId,
@@ -637,11 +662,10 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
               this.descripcionesHallazgo.set(String(hallazgoId), { guardada: descripcion, html: hallazgoForm.descripcion });
             } catch (error) {
               console.error('Error al crear hallazgo:', error);
-              fallos.push(`Hallazgo "${hallazgoForm.hallazgo}": no se pudo crear.`);
+              fallos.push(`Hallazgo "${hallazgoForm.hallazgo}": no se pudo crear en la base de datos.`);
             }
           } else {
             try {
-              const descripcion = await this.prepararDescripcionHallazgo(hallazgoForm, nombreDocumentoHallazgo);
               await firstValueFrom(this.planAnualAuditoriaService.put(`hallazgo/${hallazgoId}`, {
                 titulo: hallazgoForm.hallazgo,
                 criterio: hallazgoForm.criterio,
@@ -649,7 +673,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
               }));
             } catch (error) {
               console.error('Error al actualizar hallazgo:', error);
-              fallos.push(`Hallazgo "${hallazgoForm.hallazgo}": no se pudo actualizar.`);
+              fallos.push(`Hallazgo "${hallazgoForm.hallazgo}": no se pudo actualizar en la base de datos.`);
             }
           }
         }

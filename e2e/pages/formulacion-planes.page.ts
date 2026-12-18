@@ -8,10 +8,10 @@ import { BasePage } from '../core/base.page';
 
 export const RUTA_FORMULACION_PLANES = '/gestion-auditoria/plan-mejoramiento/formulacion-planes';
 
-/** GET del listado del MID (no el /resumen): .../formulacion/auditado/<persona>/<cargo> o .../formulacion/auditor/<persona>. */
-export const GET_LISTADO_FORMULACION = /\/plan-mejoramiento\/formulacion\/(auditado|auditor)\/(?![^?]*\/resumen)[^?]+(\?|$)/;
-/** GET del resumen de indicadores del listado. */
-export const GET_RESUMEN_FORMULACION = /\/plan-mejoramiento\/formulacion\/(auditado|auditor)\/[^?]+\/resumen$/;
+/** GET del listado del MID (no el resumen): .../formulacion/auditado/<persona>/<cargo> o .../formulacion/auditor/<persona>. */
+export const GET_LISTADO_FORMULACION = /\/plan-mejoramiento\/formulacion\/(auditado|auditor)\/(?!resumen(\/|\?|$))[^?]+(\?|$)/;
+/** GET del resumen de indicadores del listado: .../formulacion/auditado/resumen/<persona>/<cargo> o .../formulacion/auditor/resumen/<persona>. */
+export const GET_RESUMEN_FORMULACION = /\/plan-mejoramiento\/formulacion\/(auditado|auditor)\/resumen\/[^?]+$/;
 
 export class FormulacionPlanesPage extends BasePage {
   readonly etiqueta: Locator;
