@@ -20,6 +20,9 @@ export class GestionAccionesPage extends BasePage {
   readonly botonLimpiar: Locator;
   readonly botonExportar: Locator;
   readonly paginador: Locator;
+  /** Cargue masivo de todas las acciones (#980): botones de la franja de filtros, a la izquierda de los chips. */
+  readonly botonBloquearMasivo: Locator;
+  readonly botonHabilitarMasivo: Locator;
 
   constructor(page: Page) {
     super(page);
@@ -28,6 +31,8 @@ export class GestionAccionesPage extends BasePage {
     this.botonLimpiar = page.getByRole('button', { name: /Limpiar filtros/ });
     this.botonExportar = page.locator('button[mattooltip="Exportar tabla"]');
     this.paginador = page.locator('mat-paginator');
+    this.botonBloquearMasivo = page.getByTestId('bloquear-cargue-masivo');
+    this.botonHabilitarMasivo = page.getByTestId('habilitar-cargue-masivo');
     this.selectorVigencia = page.getByRole('combobox').first();
     this.campoVigencia = page.locator('mat-card mat-form-field').filter({ has: page.locator('mat-select') }).first();
     this.filas = page.locator('tr.mat-mdc-row').filter({ has: page.getByRole('button') });
@@ -44,7 +49,7 @@ export class GestionAccionesPage extends BasePage {
    */
   async elegirVigencia(vigencia: string) {
     const listado = this.page.waitForResponse(
-      (r) => r.request().method() === 'GET' && /\/gestion-accion\/.+/.test(new URL(r.url()).pathname) && !/\/resumen(\/|$)/.test(new URL(r.url()).pathname),
+      (r) => r.request().method() === 'GET' && /\/gestion-accion\/.+/.test(new URL(r.url()).pathname) && !/\/(resumen|cargue-avances)(\/|$)/.test(new URL(r.url()).pathname),
       { timeout: 60_000 },
     );
     await this.campoVigencia.click();
@@ -59,6 +64,11 @@ export class GestionAccionesPage extends BasePage {
       void listado.catch(() => undefined);
     }
     await expect(this.filas.first().or(this.sinResultados)).toBeVisible();
+  }
+
+  /** Espera a que se vaya el velo con el indicador de carga (sobre todo antes de una captura). */
+  async esperarCarga() {
+    await expect(this.page.locator('div.backdrop')).toBeHidden({ timeout: 60_000 });
   }
 
   /** Vigencias del selector, en su orden (la más reciente primero). */

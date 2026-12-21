@@ -24,13 +24,13 @@ const configJefe = {
     environment.AUDITORIA_ESTADO.PLANEACION.REVISION_PROGRAMA_AUDITADO,
   ],
   preguntaAprobacion: "¿Está seguro(a) de aprobar y enviar la auditoría al auditado (a) responsable?",
-  /** Se usa cuando el Oficio Anuncio Solicitud de información aún no ha sido firmado */
-  preguntaAprobacionConFirma: "El Oficio Anuncio Solicitud de información no ha sido firmado. Al aprobar, será firmado electrónicamente y la auditoría será enviada al auditado (a) responsable. ¿Está seguro(a) de firmar y enviar la auditoría?",
+  /** Se usa cuando el Oficio Anuncio o el Programa de trabajo aún no han sido firmados */
+  preguntaAprobacionConFirma: "Los documentos (Oficio Anuncio Solicitud de información y Programa de trabajo) que no han sido firmados serán firmados electrónicamente al aprobar y la auditoría será enviada al auditado (a) responsable. ¿Está seguro(a) de firmar y enviar la auditoría?",
   mensajeAprobacion: "La auditoría fue enviada al auditado (a) responsable",
   botonAprobacion: "Aprobar y enviar a Auditado",
-  botonFirmar: "Firmar Oficio",
+  botonFirmar: "Firmar Documentos",
   iconoFirmar: "draw",
-  tooltipFirmar: "Aplicar la firma electrónica del Jefe de la Oficina de Control Interno al Oficio Anuncio Solicitud de Información"
+  tooltipFirmar: "Aplicar la firma electrónica del Jefe de la Oficina de Control Interno al Oficio Anuncio Solicitud de Información y al Programa de trabajo"
 };
 
 export const rolesAprobacion: { [key: string]: any } = {

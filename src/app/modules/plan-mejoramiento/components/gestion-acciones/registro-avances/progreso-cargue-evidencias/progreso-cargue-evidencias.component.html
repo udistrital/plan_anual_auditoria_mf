@@ -1,0 +1,57 @@
+<h2 mat-dialog-title class="titulo">
+  <mat-icon color="primary">cloud_upload</mat-icon>
+  {{ enCurso ? 'Guardando evidencias' : 'Resultado del cargue' }}
+</h2>
+
+<mat-dialog-content>
+  @if (enCurso) {
+    <p class="aviso" role="status" data-testid="aviso-no-cerrar">
+      <mat-icon>info</mat-icon>
+      <span>No cierre ni recargue la página mientras se guardan los archivos. Cada archivo queda guardado apenas termina.</span>
+    </p>
+  }
+
+  <div class="barra" role="progressbar" [attr.aria-valuenow]="avance" aria-valuemin="0" aria-valuemax="100" aria-label="Avance del cargue">
+    <div class="barra-relleno" [style.width.%]="avance"></div>
+  </div>
+
+  <ul class="archivos" data-testid="estado-archivos" aria-live="polite">
+    @for (item of items; track item.nombre + item.archivo.size) {
+      <li class="archivo" [class.archivo-error]="item.estado === 'error'" [attr.data-estado]="item.estado">
+        <span class="icono-estado" aria-hidden="true">
+          @switch (item.estado) {
+            @case ('subiendo') {
+              <mat-spinner diameter="20"></mat-spinner>
+            }
+            @case ('guardado') {
+              <mat-icon class="ok">check_circle</mat-icon>
+            }
+            @case ('error') {
+              <mat-icon class="falla">error</mat-icon>
+            }
+            @default {
+              <mat-icon class="espera">schedule</mat-icon>
+            }
+          }
+        </span>
+        <span class="nombre">{{ item.nombre }}</span>
+        <span class="estado">{{ textoEstado(item) }}</span>
+      </li>
+    }
+  </ul>
+
+  @if (!enCurso) {
+    <p class="resumen" [class.resumen-error]="hayFallidos" data-testid="resumen-cargue">{{ textoResumen }}</p>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  @if (!enCurso && hayFallidos) {
+    <button mat-stroked-button color="primary" type="button" data-testid="reintentar-fallidos" (click)="reintentar()">
+      <mat-icon>refresh</mat-icon> Reintentar fallidos
+    </button>
+  }
+  <button mat-flat-button color="primary" type="button" data-testid="cerrar-cargue" [disabled]="enCurso" (click)="cerrar()">
+    Cerrar
+  </button>
+</mat-dialog-actions>

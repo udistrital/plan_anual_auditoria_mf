@@ -117,7 +117,7 @@
             </h5>
           </div>
           <small class="texto-secundario">
-            {{ documentosGuardados }} {{ documentosGuardados === 1 ? 'documento guardado' : 'documentos guardados' }} · solo se admiten archivos PDF
+            {{ documentosGuardados }} {{ documentosGuardados === 1 ? 'documento guardado' : 'documentos guardados' }} · formatos: {{ formatosPermitidos }}
           </small>
         </div>
         @if (esAuditorAsignado()) {
@@ -125,9 +125,9 @@
             <mat-icon>{{ habilitado ? 'lock' : 'lock_open' }}</mat-icon>
             {{ habilitado ? 'Bloquear cargue para revisar' : 'Habilitar cargue' }}
           </button>
-        } @else {
-          <button mat-flat-button color="primary" [disabled]="!habilitado" (click)="agregarDocumento()">
-            <mat-icon>add</mat-icon> Añadir documento
+        } @else if (puedeCargarEvidencias) {
+          <button mat-flat-button color="primary" [disabled]="!habilitado || subiendoEvidencias" data-testid="anadir-documentos" (click)="agregarDocumento()">
+            <mat-icon>add</mat-icon> Añadir documentos
           </button>
         }
       </div>
@@ -150,52 +150,118 @@
         }
       </div>
 
+      <div class="panel-evidencias">
+      @if (totalGuardados > 0 || hayFiltros) {
+        <div class="evidencias-filtros" role="search" aria-label="Buscar entre las evidencias">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="campo-busqueda">
+            <mat-label>Buscar por nombre</mat-label>
+            <input matInput type="search" maxlength="100" autocomplete="off" data-testid="buscar-evidencia"
+              [(ngModel)]="textoBusqueda" (ngModelChange)="alEscribirBusqueda()" (keydown.enter)="aplicarFiltros()" />
+            <mat-icon matSuffix>search</mat-icon>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="campo-filtro">
+            <mat-label>Tipo de archivo</mat-label>
+            <mat-select [(ngModel)]="tipoFiltro" (selectionChange)="aplicarFiltros()" data-testid="filtro-tipo-evidencia">
+              <mat-option value="">Todos</mat-option>
+              @for (filtro of filtrosTipo; track filtro.clave) {
+                <mat-option [value]="filtro.clave">{{ filtro.etiqueta }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="campo-filtro">
+            <mat-label>Cargado por</mat-label>
+            <input matInput type="search" maxlength="100" autocomplete="off" data-testid="filtro-autor-evidencia"
+              [(ngModel)]="autorBusqueda" (ngModelChange)="alEscribirBusqueda()" (keydown.enter)="aplicarFiltros()" />
+          </mat-form-field>
+          <button mat-button type="button" (click)="limpiarFiltros()" [disabled]="!hayFiltros" data-testid="limpiar-filtros-evidencias">
+            <mat-icon>filter_alt_off</mat-icon> Limpiar
+          </button>
+        </div>
+        @if (hayFiltros) {
+          <p class="texto-secundario resultado-filtro" aria-live="polite" data-testid="resultado-filtro-evidencias">
+            {{ totalDocumentos }} {{ totalDocumentos === 1 ? 'resultado' : 'resultados' }} de {{ totalGuardados }}
+          </p>
+        }
+      }
+
       @if (documentos.length) {
-        <ul class="evidencias">
-          @for (documento of documentos; track documento; let i = $index) {
-            <li class="evidencia" [class.evidencia-pendiente]="!documento.nuxeo_enlace">
-              <span class="icono-archivo" aria-hidden="true">
-                <mat-icon>{{ documento.nuxeo_enlace ? 'picture_as_pdf' : 'upload_file' }}</mat-icon>
-              </span>
-              <div>
-                <div class="evidencia-nombre">
-                  {{ documento.nombre }}
-                  @if (!documento.nuxeo_enlace) {
-                    <span class="chip chip-alerta">Sin guardar</span>
-                  }
-                </div>
-                <div class="evidencia-meta">
-                  @if (documento.nuxeo_enlace) {
+        <div class="evidencias-scroll" tabindex="0" role="region" aria-label="Lista de evidencias">
+        <ul class="evidencias" [class.cargando-lista]="cargandoEvidencias" [attr.aria-busy]="cargandoEvidencias">
+          @for (grupo of grupos; track grupo.clave) {
+            @if (hayGrupos) {
+              <li class="grupo-carga" role="presentation" data-testid="grupo-carga">
+                <mat-icon aria-hidden="true">{{ grupo.cargaId ? 'upload_file' : 'folder_open' }}</mat-icon>
+                @if (grupo.cargaId) {
+                  <span>
+                    Carga del {{ grupo.fecha | date: 'dd/MM/yyyy HH:mm' }}
+                    @if (grupo.totalCarga) {
+                      · {{ grupo.totalCarga }} {{ grupo.totalCarga === 1 ? 'archivo' : 'archivos' }}
+                      @if (grupo.items.length < grupo.totalCarga) { ({{ grupo.items.length }} en esta página) }
+                    }
+                  </span>
+                } @else {
+                  <span>Sin carga asociada</span>
+                }
+              </li>
+            }
+            @for (item of grupo.items; track item.documento) {
+              @let documento = item.documento;
+              @let i = item.indice;
+              <li class="evidencia">
+                <span class="icono-archivo" aria-hidden="true">
+                  <mat-icon>{{ iconoEvidencia(documento.nombre) }}</mat-icon>
+                </span>
+                <div>
+                  <div class="evidencia-nombre">
+                    {{ documento.nombre }}
+                  </div>
+                  <div class="evidencia-meta">
                     {{ documento.usuario || 'Usuario' }}@if (documento.rol) { · {{ nombreRol(documento.rol) }} } · {{ documento.fecha_creacion | date: 'dd/MM/yyyy' }}
-                  } @else {
-                    Seleccionado por {{ documento.usuario || 'usted' }} · aún no se ha enviado al gestor documental
-                  }
+                  </div>
                 </div>
-              </div>
-              <div class="evidencia-acciones">
-                <button mat-button color="primary" (click)="verDocumento(i)">
-                  <mat-icon>visibility</mat-icon> Ver
-                </button>
-                @if (documento.nuxeo_enlace) {
+                <div class="evidencia-acciones">
+                  @if (puedeVerse(documento.nombre)) {
+                    <button mat-icon-button color="primary" (click)="verDocumento(i)"
+                      [attr.aria-label]="'Ver ' + documento.nombre" matTooltip="Ver">
+                      <mat-icon>visibility</mat-icon>
+                    </button>
+                  } @else {
+                    <!-- El tooltip va en el span: un botón deshabilitado no recibe el puntero -->
+                    <span [matTooltip]="mensajeSinVistaPrevia" data-testid="sin-vista-previa">
+                      <button mat-icon-button disabled [attr.aria-label]="'Sin vista previa: ' + documento.nombre">
+                        <mat-icon>visibility_off</mat-icon>
+                      </button>
+                    </span>
+                  }
                   <button mat-icon-button (click)="descargarDocumento(i)" [attr.aria-label]="'Descargar ' + documento.nombre" matTooltip="Descargar">
                     <mat-icon>download</mat-icon>
                   </button>
-                } @else {
-                  <button mat-flat-button color="primary" [disabled]="!habilitado" (click)="subirDocumento(i)">
-                    <mat-icon>cloud_upload</mat-icon> Guardar
-                  </button>
-                }
-                @if (esAuditorAsignado() || !documento.nuxeo_enlace) {
-                  <button mat-icon-button (click)="eliminarDocumento(i)"
-                    [attr.aria-label]="(documento.nuxeo_enlace ? 'Eliminar ' : 'Quitar ') + documento.nombre"
-                    [matTooltip]="documento.nuxeo_enlace ? 'Eliminar' : 'Quitar'">
-                    <mat-icon>{{ documento.nuxeo_enlace ? 'delete_outline' : 'close' }}</mat-icon>
-                  </button>
-                }
-              </div>
-            </li>
+                  @if (esAuditorAsignado()) {
+                    <button mat-icon-button (click)="eliminarDocumento(i)"
+                      [attr.aria-label]="'Eliminar ' + documento.nombre" matTooltip="Eliminar">
+                      <mat-icon>delete_outline</mat-icon>
+                    </button>
+                  }
+                </div>
+              </li>
+            }
           }
         </ul>
+        </div>
+      } @else if (errorEvidencias) {
+        <div class="vacio" role="alert">
+          <mat-icon>cloud_off</mat-icon>
+          <p class="mb-1"><b>No se pudieron cargar las evidencias.</b></p>
+          <button mat-stroked-button color="primary" type="button" (click)="cargarEvidencias()" data-testid="reintentar-evidencias">
+            <mat-icon>refresh</mat-icon> Reintentar
+          </button>
+        </div>
+      } @else if (hayFiltros) {
+        <div class="vacio" data-testid="sin-resultados-evidencias">
+          <mat-icon>search_off</mat-icon>
+          <p class="mb-1"><b>Ninguna evidencia coincide con la búsqueda.</b></p>
+          <button mat-stroked-button color="primary" type="button" (click)="limpiarFiltros()">Limpiar filtros</button>
+        </div>
       } @else {
         <div class="vacio">
           <mat-icon>folder_open</mat-icon>
@@ -204,13 +270,19 @@
             @if (esAuditorAsignado()) {
               La dependencia aún no ha cargado soportes.
             } @else if (habilitado) {
-              Use “Añadir documento” para adjuntar el primer soporte en PDF.
+              Use “Añadir documentos” para adjuntar los primeros soportes.
             } @else {
               Podrá adjuntar soportes cuando el auditor habilite el cargue.
             }
           </p>
         </div>
       }
+      @if (totalDocumentos > tamanoPagina) {
+        <mat-paginator class="paginador-evidencias" data-testid="paginador-evidencias"
+          [length]="totalDocumentos" [pageSize]="tamanoPagina" [pageIndex]="pagina" [hidePageSize]="true"
+          showFirstLastButtons (page)="alCambiarPagina($event)"></mat-paginator>
+      }
+      </div>
       @if (!esAuditorAsignado()) {
         <p class="pie-lista texto-secundario mb-0">Un documento guardado ya no se puede reemplazar. Si necesita corregirlo, comuníqueselo al auditor.</p>
       }

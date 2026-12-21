@@ -55,7 +55,10 @@ describe('VistaAuditadoComponent', () => {
         { provide: Router, useValue: router },
         { provide: MatDialog, useValue: dialog },
         { provide: PlanAnualAuditoriaMid, useValue: { get: midGet } },
-        { provide: ParametrosUtilsService, useValue: { getVigencias: () => of([{ Id: 1, Nombre: '2025' }]) } },
+        { provide: ParametrosUtilsService, useValue: {
+          getVigencias: () => of([{ Id: 1, Nombre: '2025' }]),
+          getTipoEvaluacionExternaId: () => of(environment.TIPO_EVALUACION.AUDITORIA_EXTERNA_ID),
+        } },
         { provide: UserService, useValue: { getPersonaId: () => Promise.resolve(10) } },
         { provide: AlertService, useValue: { showAlert: jest.fn(), showErrorAlert: jest.fn() } },
         { provide: DescargaService, useValue: { descargarArchivoBuffer: jest.fn() } },
@@ -117,6 +120,20 @@ describe('VistaAuditadoComponent', () => {
     expect(accionesDe(ESTADO.SIN_PLAN_MEJORAMIENTO)).toEqual(['Registrar Plan', 'Ver Documentos Auditoría']);
     expect(accionesDe(ESTADO.CREANDO_PLAN_MEJORAMIENTO)).toEqual(['Registrar Plan', 'Ver Documentos Auditoría']);
     expect(accionesDe(ESTADO.RECHAZADO_PLAN_MEJORAMIENTO)).toEqual(['Registrar Plan', 'Ver Documentos Auditoría', 'Ver Observaciones']);
+  });
+
+  it('solo ofrece editar el plan externo cuando está rechazado y no agrega edición individual', () => {
+    component.filtrosForm.patchValue(
+      { tipoEvaluacion: environment.TIPO_EVALUACION.AUDITORIA_EXTERNA_ID },
+      { emitEvent: false },
+    );
+    const accionesDe = (estadoPlanId: number) =>
+      (component as any).mapearFila(fila('4', estadoPlanId)).acciones as string[];
+
+    expect(accionesDe(ESTADO.RECHAZADO_PLAN_MEJORAMIENTO)).toContain('Registrar Plan');
+    expect(accionesDe(ESTADO.RECHAZADO_PLAN_MEJORAMIENTO)).not.toContain('Editar acciones rechazadas');
+    expect(accionesDe(ESTADO.REVISION_PLAN_MEJORAMIENTO_AUDITOR)).not.toContain('Registrar Plan');
+    expect(accionesDe(ESTADO.APROBADO_PLAN_MEJORAMIENTO)).not.toContain('Registrar Plan');
   });
 
   it('Registrar Plan navega a la ruta existente', () => {

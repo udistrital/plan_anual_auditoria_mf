@@ -95,15 +95,18 @@ export class TablaHallazgosComponent implements OnInit {
   @Input() planMejoramientoId!: string;
   @Input() auditoria!: Auditoria;
   @Input() soloLectura = false;
+  /** Plan de auditoría externa: los hallazgos vienen de auditoria-externa-hallazgo, no de informe. */
+  @Input() esExterna = false;
   /** Muestra «Exportar matriz» aunque la tabla sea de solo lectura (Ver Plan, #959) */
   @Input() permitirExportar = false;
-  // Modo revisión del auditor: habilita dictaminar (aprobar/rechazar) cada acción
+  // Modo revisión del auditor: permite dictaminar acciones pendientes de revisión.
   @Input() modoRevision = false;
   // Vista de Ver Plan: columnas de dictamen y resumen por hallazgo (con o sin modoRevision)
   @Input() vistaDictamen = false;
 
   // Notifica al contenedor que cambiaron las acciones del plan (para refrescar sus totales)
   @Output() estadoAccionCambiado = new EventEmitter<void>();
+  @Output() estadoPlanCambiado = new EventEmitter<number>();
 
   readonly ESTADO_ACCION = ESTADO_ACCION;
 
@@ -277,11 +280,16 @@ export class TablaHallazgosComponent implements OnInit {
   cargarDatos(): void {
     this.cargando = true;
 
+    const offset = this.indicePagina * this.tamanoPagina;
+    const carga$ = this.esExterna
+      ? this.consultarHallazgosExternos(this.tamanoPagina, offset)
+      : this.obtenerInforme().pipe(
+          switchMap(informeId => informeId
+            ? this.consultarHallazgos(informeId, this.tamanoPagina, offset)
+            : of({ hallazgos: [] as HallazgoTabla[], total: 0 })));
+
     this.cargaSub?.unsubscribe();
-    this.cargaSub = this.obtenerInforme()
-      .pipe(switchMap(informeId => informeId
-        ? this.consultarHallazgos(informeId, this.tamanoPagina, this.indicePagina * this.tamanoPagina)
-        : of({ hallazgos: [] as HallazgoTabla[], total: 0 })))
+    this.cargaSub = carga$
       .subscribe({
         next: ({ hallazgos, total }) => {
           // Si la página quedó vacía (p. ej. tras remitir el último hallazgo), va a la última página con datos
@@ -339,6 +347,57 @@ export class TablaHallazgosComponent implements OnInit {
    * Con `tolerarErrores = false` (exportación) un fallo en acciones o responsables se propaga
    * en vez de continuar con listas vacías.
    */
+  /**
+   * Hallazgos de una auditoría externa: vienen del detalle unificado del MID
+   * (GET /auditoria-externa/:id → hallazgos de auditoria-externa-hallazgo, ya con el shape
+   * no_hallazgo/titulo/descripcion). Se pagina en memoria y se cruzan con las acciones del plan,
+   * igual que los internos.
+   */
+  private consultarHallazgosExternos(
+    limit: number,
+    offset: number,
+    tolerarErrores = true
+  ): Observable<{ hallazgos: HallazgoTabla[]; total: number }> {
+    return this.planAuditoriaMid
+      .get(`auditoria-externa/${this.auditoriaId}`)
+      .pipe(
+        switchMap((res) => {
+          const todos: any[] = (res?.Data?.hallazgos ?? []).filter((h: any) => h.activo !== false);
+          const total = todos.length;
+          const pagina = limit > 0 ? todos.slice(offset, offset + limit) : todos;
+          if (!pagina.length) {
+            return of({ hallazgosData: pagina, total, acciones: [] as any[], responsables: [] as any[] });
+          }
+          const filtroHallazgos = limit > 0
+            ? `,hallazgo_id__in:${pagina.map(h => h._id).join('|')}`
+            : '';
+          return this.planAuditoriaMid
+            .get(`accion-mejora?query=plan_mejoramiento_id:${this.planMejoramientoId}${filtroHallazgos},activo:true&limit=0`)
+            .pipe(
+              catchError((error) => {
+                if (!tolerarErrores) return throwError(() => error);
+                this.alertService.showErrorAlert('Error al consultar las acciones de mejora.');
+                return of({ Data: [] });
+              }),
+              switchMap((resAcciones) => {
+                const acciones: any[] = resAcciones.Data ?? [];
+                const accionIds: string[] = acciones.map((a: any) => a._id).filter(Boolean);
+                const responsables$ = accionIds.length
+                  ? this.planAuditoriaMid
+                      .get(`responsable-accion?query=accion_mejora_id__in:${accionIds.join('|')},activo:true&limit=0`)
+                      .pipe(map((r: any) => r.Data ?? []), catchError((error) => tolerarErrores ? of([]) : throwError(() => error)))
+                  : of([]);
+                return responsables$.pipe(map((responsables: any[]) => ({ hallazgosData: pagina, total, acciones, responsables })));
+              })
+            );
+        }),
+        map(({ hallazgosData, total, acciones, responsables }) => ({
+          total,
+          hallazgos: this.mapearHallazgos(hallazgosData, acciones, responsables, offset),
+        }))
+      );
+  }
+
   private consultarHallazgos(
     informeId: string,
     limit: number,
@@ -448,6 +507,7 @@ export class TablaHallazgosComponent implements OnInit {
 
   async abrirModalRegistrarAccion(hallazgo: HallazgoTabla | undefined, accion?: AccionPlan): Promise<void> {
     if (!hallazgo) return;
+    if (this.soloLectura) return;
 
     const fechaInicioPlan = await this.obtenerInicioPlan();
     const dialogRef = this.dialog.open(ModalRegistrarAccionComponent, {
@@ -652,11 +712,13 @@ export class TablaHallazgosComponent implements OnInit {
     return { texto: `Pendiente dictamen (${total - aprobadas}/${total})`, clase: 'estado-pendiente' };
   }
 
-  /** Abre el modal de dictamen; fuera de revisión solo permite consultarlo */
+  /** Las acciones con dictamen final solo se pueden consultar hasta que el auditado corrija el rechazo. */
   dictaminarAccion(fila: FilaTabla): void {
     const accion = fila.accion;
     if (!accion?.accionId) return;
 
+    const puedeDictaminar = this.modoRevision
+      && accion.estadoId === ESTADO_ACCION.PENDIENTE_REVISION;
     const data: DatosModalObservacionAccion = {
       hallazgo: {
         indice:      fila.hallazgoIndice,
@@ -665,7 +727,7 @@ export class TablaHallazgosComponent implements OnInit {
         causa:       accion.causa,
       },
       accion,
-      soloLectura: !this.modoRevision,
+      soloLectura: !puedeDictaminar,
     };
 
     const dialogRef = this.dialog.open(ModalObservacionAccionComponent, {
@@ -675,21 +737,114 @@ export class TablaHallazgosComponent implements OnInit {
     });
 
     dialogRef.afterClosed().subscribe((resultado: ResultadoDictamenAccion | null) => {
-      if (!resultado) return;
+      if (!resultado || !puedeDictaminar) return;
       const aprobada = resultado.estadoId === ESTADO_ACCION.APROBADA;
       this.registrarEstadoAccion(
         accion.accionId!,
         resultado.estadoId,
         resultado.observacion,
         () => {
-          this.alertService.showSuccessAlert(
-            `La acción ${accion.numero} del hallazgo ${fila.hallazgoIndice} fue dictaminada como ${aprobada ? 'conforme' : 'no conforme'}.`,
-            'Dictamen registrado'
-          );
-          this.recargarTrasCambio();
+          const finalizar = () => {
+            this.alertService.showSuccessAlert(
+              `La acción ${accion.numero} del hallazgo ${fila.hallazgoIndice} fue dictaminada como ${aprobada ? 'conforme' : 'no conforme'}.`,
+              'Dictamen registrado'
+            );
+            this.recargarTrasCambio();
+          };
+          if (this.esExterna && resultado.estadoId === ESTADO_ACCION.RECHAZADA) {
+            void this.registrarEstadoPlanExterno(
+              environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.RECHAZADO_PLAN_MEJORAMIENTO,
+              resultado.observacion,
+            ).then(finalizar).catch(() => {
+              this.alertService.showErrorAlert(
+                'La acción fue rechazada, pero no se pudo actualizar el estado del plan. Contacte al administrador para regularizarlo.'
+              );
+              this.recargarTrasCambio();
+            });
+            return;
+          }
+          if (this.esExterna && resultado.estadoId === ESTADO_ACCION.APROBADA) {
+            void this.aprobarPlanExternoSiTodasLasAccionesEstanAprobadas(resultado.observacion)
+              .then(finalizar)
+              .catch(() => {
+                this.alertService.showErrorAlert(
+                  'La acción fue aprobada, pero no se pudo verificar o actualizar el estado del plan. Contacte al administrador para regularizarlo.'
+                );
+                this.recargarTrasCambio();
+              });
+            return;
+          }
+          finalizar();
         }
       );
     });
+  }
+
+  private async aprobarPlanExternoSiTodasLasAccionesEstanAprobadas(observacion: string): Promise<void> {
+    if (!this.esExterna) return;
+    if (!this.planMejoramientoId) {
+      throw new Error('No se encontró el plan de mejoramiento externo.');
+    }
+
+    const respuesta: any = await firstValueFrom(
+      this.planAuditoriaService.get(
+        `accion-mejora?query=plan_mejoramiento_id:${this.planMejoramientoId},activo:true&limit=0&fields=estado_id`
+      )
+    );
+    if (!Array.isArray(respuesta?.Data)) {
+      throw new Error('No se pudieron consultar los estados de las acciones del plan.');
+    }
+
+    const todasAprobadas = respuesta.Data.length > 0
+      && respuesta.Data.every((accion: any) =>
+        Number(accion.estado_id ?? ESTADO_ACCION.PENDIENTE_REVISION) === ESTADO_ACCION.APROBADA
+      );
+    if (!todasAprobadas) return;
+
+    await this.registrarEstadoPlanExterno(
+      environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.APROBADO_PLAN_MEJORAMIENTO,
+      observacion,
+    );
+  }
+
+  private async registrarEstadoPlanExterno(
+    estadoId: number,
+    observacion: string,
+    estadoActual?: number,
+  ): Promise<void> {
+    if (!this.esExterna) return;
+    if (!this.planMejoramientoId) {
+      throw new Error('No se encontró el plan de mejoramiento externo.');
+    }
+
+    let estadoPlanActual = estadoActual;
+    if (estadoPlanActual === undefined) {
+      const planResponse: any = await firstValueFrom(
+        this.planAuditoriaService.get(`plan-mejoramiento/${this.planMejoramientoId}`)
+      );
+      if (planResponse?.Data?.estado_id == null) {
+        throw new Error('No se pudo consultar el estado actual del plan de mejoramiento.');
+      }
+      estadoPlanActual = Number(planResponse.Data.estado_id);
+      if (!Number.isFinite(estadoPlanActual)) {
+        throw new Error('El plan de mejoramiento devolvió un estado inválido.');
+      }
+    }
+
+    if (estadoPlanActual !== estadoId) {
+      await firstValueFrom(this.planAuditoriaService.post('plan-mejoramiento-estado', {
+        plan_mejoramiento_id: this.planMejoramientoId,
+        usuario_id: this.usuarioId,
+        usuario_rol: this.role,
+        observacion,
+        estado_id: estadoId,
+        fase_id: environment.AUDITORIA_FASE.PLAN_MEJORAMIENTO,
+        fecha_ejecucion_estado: new Date().toISOString(),
+        activo: true,
+      }));
+    }
+
+    this.estadoPlanCambiado.emit(estadoId);
   }
 
   verHistorialAccion(accion: AccionPlan | undefined): void {

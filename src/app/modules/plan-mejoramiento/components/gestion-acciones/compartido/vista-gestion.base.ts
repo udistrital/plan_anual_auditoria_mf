@@ -14,6 +14,7 @@ import { UserService } from "src/app/core/services/user.service";
 import { AlertService } from "src/app/shared/services/alert.service";
 import { DescargaService } from "src/app/shared/services/descarga.service";
 import { ParametrosUtilsService } from "src/app/shared/services/parametros.service";
+import { SpinnerService } from "src/app/shared/services/spinner.service";
 import { Vigencia } from "src/app/shared/data/models/vigencia.model";
 import type { AccionGestion, ResumenGestionAcciones } from "src/app/shared/data/models/plan-mejoramiento/plan-mejoramiento.models";
 import {
@@ -24,13 +25,19 @@ import {
   BotonFila,
   FiltroGrupo,
   TextosVistaGestion,
+  anchoColumna,
   chipsGrupo,
   columnasGestion,
   estadoPorGrupo,
   filaExportacion,
   indicadoresGestion,
+  mensajeErrorCargueMasivo,
   pluralSoportes,
+  textoResultadoCargue,
+  botonesCargueVisibles,
+  type EstadoCargue,
   textoVencimiento,
+  textosCargueMasivo,
 } from "./gestion-acciones.utilidades";
 
 const MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -66,6 +73,10 @@ export abstract class VistaGestionBase implements OnInit, OnDestroy {
   private readonly parametrosUtilsService = inject(ParametrosUtilsService);
   private readonly userService = inject(UserService);
   private readonly descargaService = inject(DescargaService);
+  private readonly spinnerService = inject(SpinnerService);
+
+  /** Evita lanzar una segunda descarga mientras una está en curso. */
+  protected exportando = false;
 
   // ── Configuración de cada vista ───────────────────────────
   abstract readonly textos: TextosVistaGestion;
@@ -114,6 +125,7 @@ export abstract class VistaGestionBase implements OnInit, OnDestroy {
     this.escucharConsultas();
     this.personaId = await this.userService.getPersonaId().catch(() => 0);
     this.cargarVigencias();
+    this.cargarEstadoCargue();
   }
 
   ngOnDestroy(): void {
@@ -307,6 +319,47 @@ export abstract class VistaGestionBase implements OnInit, OnDestroy {
     return params;
   }
 
+  // ── Cargue masivo ─────────────────────────────────────────
+  /** Jefe OCI y Auditor Experto bloquean o habilitan el cargue de TODAS las acciones (#980); las vistas lo activan. */
+  get puedeCambiarCargueMasivo(): boolean {
+    return false;
+  }
+
+  /** Estado del cargue de todas las acciones; null mientras no se conoce (se muestran los dos botones). */
+  estadoCargue: EstadoCargue | null = null;
+
+  get botonesCargue(): { bloquear: boolean; habilitar: boolean } {
+    return botonesCargueVisibles(this.estadoCargue);
+  }
+
+  cargarEstadoCargue(): void {
+    if (!this.puedeCambiarCargueMasivo) return;
+    this.planAuditoriaMid.get("gestion-accion/cargue-avances").subscribe({
+      next: (res: any) => {
+        const d = res?.Data;
+        this.estadoCargue = d && Number.isFinite(d.total) && Number.isFinite(d.habilitadas) ? d : null;
+      },
+      error: () => (this.estadoCargue = null),
+    });
+  }
+
+  cambiarCargueMasivo(habilitar: boolean): void {
+    if (!this.puedeCambiarCargueMasivo) return;
+    const { titulo, mensaje } = textosCargueMasivo(habilitar);
+    this.alertaService.showConfirmAlert(mensaje, titulo).then((resp) => {
+      if (!resp.isConfirmed) return;
+      const cuerpo = { habilitar, usuario_id: this.personaId, usuario_rol: this.rol };
+      this.planAuditoriaMid.put("gestion-accion/cargue-avances", cuerpo).subscribe({
+        next: (res: any) => {
+          this.alertaService.showSuccessAlert(textoResultadoCargue(habilitar, res?.Data));
+          this.recargar();
+          this.cargarEstadoCargue();
+        },
+        error: (err) => this.alertaService.showErrorAlert(mensajeErrorCargueMasivo(err?.status)),
+      });
+    });
+  }
+
   // ── Acciones por fila ─────────────────────────────────────
   abrirAccion(fila: AccionGestion): void {
     this.router.navigate(["registrar-avances", fila.accion_id], { relativeTo: this.route });
@@ -327,23 +380,62 @@ export abstract class VistaGestionBase implements OnInit, OnDestroy {
   }
 
   // ── Exportar ──────────────────────────────────────────────
+  /**
+   * Descarga un .xlsx que consolida, por acción, los datos del hallazgo del auditor y los del plan
+   * de mejoramiento de la dependencia (una fila por acción, los mismos filtros de la tabla).
+   * Pide todas las filas (limit=0), no solo la página visible, y muestra el spinner mientras consulta.
+   */
   exportarTabla(): void {
+    if (this.exportando) return;
+    this.exportando = true;
+    this.spinnerService.show();
+
     const params = this.construirParams(0, 0);
 
-    this.planAuditoriaMid.get(`${this.rutaBase}?${params}`).subscribe({
-      next: (res) => {
-        const acciones: AccionGestion[] = res?.Data ?? [];
-        if (!acciones.length) {
-          this.alertaService.showAlert("Sin resultados", "No hay acciones para exportar con los filtros aplicados.");
-          return;
-        }
+    this.planAuditoriaMid
+      .get(`${this.rutaBase}?${params}`)
+      .pipe(takeUntil(this._onDestroy))
+      .subscribe({
+        next: (res) => this.generarArchivo(res?.Data ?? []),
+        error: () => {
+          this.finalizarExportacion();
+          this.alertaService.showErrorAlert("No fue posible exportar la tabla.");
+        },
+      });
+  }
 
-        const libro = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(acciones.map(filaExportacion)), "Acciones");
-        const buffer: ArrayBuffer = XLSX.write(libro, { bookType: "xlsx", type: "array" });
-        this.descargaService.descargarArchivoBuffer(buffer, MIME_XLSX, `${this.textos.nombreExportacion}_${this.nombreVigencia}`);
-      },
-      error: () => this.alertaService.showErrorAlert("No fue posible exportar la tabla."),
-    });
+  /** Arma el libro con una hoja "Acciones" y dispara la descarga; informa si no hay datos. */
+  private async generarArchivo(acciones: AccionGestion[]): Promise<void> {
+    try {
+      if (!acciones.length) {
+        this.alertaService.showAlert("Sin resultados", "No hay acciones para exportar con los filtros aplicados.");
+        return;
+      }
+
+      // Encabezados en el orden de filaExportacion: json_to_sheet infiere las columnas de la primera
+      // fila, pero fijar `header` garantiza el orden aunque una fila traiga campos vacíos.
+      const filas = acciones.map(filaExportacion);
+      const encabezados = Object.keys(filas[0]);
+      const hoja = XLSX.utils.json_to_sheet(filas, { header: encabezados });
+      hoja["!cols"] = encabezados.map((h) => ({ wch: anchoColumna(h) }));
+
+      const libro = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(libro, hoja, "Acciones");
+      const buffer: ArrayBuffer = XLSX.write(libro, { bookType: "xlsx", type: "array" });
+      await this.descargaService.descargarArchivoBuffer(
+        buffer,
+        MIME_XLSX,
+        `${this.textos.nombreExportacion}_${this.nombreVigencia}`,
+      );
+    } catch (error) {
+      this.alertaService.showErrorAlert(DescargaService.mensajeError(error, "No fue posible exportar la tabla."));
+    } finally {
+      this.finalizarExportacion();
+    }
+  }
+
+  private finalizarExportacion(): void {
+    this.exportando = false;
+    this.spinnerService.hide();
   }
 }
