@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { catchError, from, map, Observable, of, switchMap } from 'rxjs';
+import { catchError, forkJoin, from, map, Observable, of, switchMap } from 'rxjs';
 import { PlanAnualAuditoriaMid } from 'src/app/core/services/plan-anual-auditoria-mid.service';
 import { OikosService } from 'src/app/core/services/oikos.service';
 import { RolService } from 'src/app/core/services/rol.service';
@@ -98,16 +98,24 @@ export class RemisionHallazgosService {
     return pendientes.length > maximo ? `${lista}…` : lista;
   }
 
-  /** Completa el nombre de las dependencias responsables con una sola consulta a Oikos. */
+  /**
+   * Completa el nombre de las dependencias responsables. Oikos no admite `Id__in` con varios ids (responde 404), así que
+   * se consulta una por id, en paralelo; si una falla, solo esa queda como «Dependencia N».
+   */
   private conNombres(remitidos: RemitidoFormulacion[]): Observable<RemitidoFormulacion[]> {
     const ids = [...new Set(remitidos.flatMap((r) => (r.dependencia_responsable_id ?? []).map(Number)))];
     if (!ids.length) return of(remitidos);
-    return this.oikosService.get(`dependencia?query=Id__in:${ids.join('|')}&limit=0`).pipe(
-      map((res: any) => {
-        const lista: any[] = Array.isArray(res) ? res : (res?.Data ?? []);
-        return new Map<number, string>(lista.map((d: any) => [Number(d.Id ?? d.id), d.Nombre ?? d.nombre]));
-      }),
-      catchError(() => of(new Map<number, string>())),
+    const consultas = ids.map((id) =>
+      this.oikosService.get(`dependencia?query=Id:${id}&limit=1`).pipe(
+        map((res: any) => {
+          const [d] = Array.isArray(res) ? res : (res?.Data ?? []);
+          return [id, d?.Nombre ?? d?.nombre] as [number, string | undefined];
+        }),
+        catchError(() => of([id, undefined] as [number, string | undefined])),
+      ),
+    );
+    return forkJoin(consultas).pipe(
+      map((pares) => new Map<number, string>(pares.filter((p): p is [number, string] => !!p[1]))),
       map((nombres) => remitidos.map((r) => ({
         ...r,
         dependencia_responsable_nombre: (r.dependencia_responsable_id ?? [])

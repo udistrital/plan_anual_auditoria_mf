@@ -50,6 +50,17 @@ describe('FormulacionPlanesComponent', () => {
     expect(component.rol).toBe(environment.ROL.EJECUTOR);
   });
 
+  it.each([environment.ROL.ASISTENTE_DEPENDENCIA, environment.ROL.JEFE_DEPENDENCIA])(
+    'con %s y Ejecutor a la vez usa el rol de dependencia (ve los remitidos, #987)',
+    async (rolDependencia) => {
+      rolesUsuario = [environment.ROL.EJECUTOR, rolDependencia];
+      await component.ngOnInit();
+
+      expect(component.vista).toBe('auditado');
+      expect(component.rol).toBe(rolDependencia);
+    },
+  );
+
   it.each([
     environment.ROL.JEFE,
     environment.ROL.AUDITOR_EXPERTO,

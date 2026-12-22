@@ -295,7 +295,7 @@ export class TablaHallazgosComponent implements OnInit {
 
   /**
    * Marca o reabre la formulación de un hallazgo remitido a la dependencia de la persona (#987). El MID valida
-   * rol, dependencia, plan editable y, al marcar, que tenga al menos una acción. Al marcar avisa al origen (NOT-019).
+   * rol, dependencia, plan editable y, al marcar, que tenga al menos una acción. Al marcar avisa a las dependencias de la auditoría (NOT-019) si el MID lo pide.
    */
   private actualizarFormulacion(hallazgo: HallazgoTabla | undefined, terminada: boolean): void {
     if (!hallazgo || this.actualizandoFormulacion) return;
@@ -326,15 +326,14 @@ export class TablaHallazgosComponent implements OnInit {
         .subscribe({
           next: (res: any) => {
             this.actualizandoFormulacion = false;
-            const origen = res?.Data?.notificar_origen?.dependencia_origen_id;
-            if (terminada && origen) {
-              // NOT-019: aviso a la dependencia origen (inactivo con NOTIFICACIONES_HABILITADAS en false)
+            if (terminada && res?.Data?.notificar === true) {
+              // NOT-019: aviso a las dependencias de la auditoría, que son las que envían el plan; con
+              // re-remisiones (A → D → E) la intermedia ya no ve el hallazgo (inactivo con NOTIFICACIONES_HABILITADAS en false)
               void this.notificacionesPlan.notificar({
                 evento: 'remitido_terminado',
                 planId: this.planMejoramientoId,
                 auditoriaId: this.auditoriaId,
                 rol: usuarioRol,
-                dependenciaIds: [Number(origen)],
                 findingNumber: hallazgo.indice,
                 destinationDependencyName: this.remitidos.find(r => r.hallazgo_id === hallazgo.hallazgoId)?.dependencia_responsable_nombre ?? '',
               });

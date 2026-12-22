@@ -148,7 +148,7 @@ export const NOTIFICACIONES_PLAN: Record<EventoNotificacionPlan, DefinicionNotif
     audiencia: { dependencias: true, ejecutores: false, auditores: false },
     variables: (c) => ({ finding_number: c.findingNumber, audit_code: c.auditCode, audit_name: c.auditName }),
   },
-  // NOT-019 (#987): la dependencia destino terminó la formulación del hallazgo remitido; va a la dependencia origen
+  // NOT-019 (#987): la dependencia destino terminó la formulación del hallazgo remitido; va a las dependencias de la auditoría
   remitido_terminado: {
     plantilla: 'SISIFO_PM_REMITIDO_TERMINADO',
     tipoNotificacion: 'plan_mejoramiento_remitido_terminado',

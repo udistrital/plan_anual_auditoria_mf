@@ -6,8 +6,8 @@ describe('TablaHallazgosComponent - hallazgos remitidos', () => {
   const ORIGEN = 10;
   const DESTINO = 20;
 
-  const crear = (dependenciasPersona: number[] | null, terminado = false, acciones = 1) => {
-    const planAuditoriaMid = { put: jest.fn(() => of({ Data: { notificar_origen: { dependencia_origen_id: ORIGEN } } })), get: jest.fn() };
+  const crear = (dependenciasPersona: number[] | null, terminado = false, acciones = 1, notificar = true) => {
+    const planAuditoriaMid = { put: jest.fn(() => of({ Data: { notificar } })), get: jest.fn() };
     const alertService = {
       showAlert: jest.fn(),
       showConfirmAlert: jest.fn(() => Promise.resolve({ value: true })),
@@ -76,18 +76,28 @@ describe('TablaHallazgosComponent - hallazgos remitidos', () => {
     expect(planAuditoriaMid.put).not.toHaveBeenCalled();
   });
 
-  it('marcar llama al MID y avisa al origen (NOT-019)', async () => {
+  it('marcar llama al MID y avisa a las dependencias de la auditoría (NOT-019)', async () => {
     const { component, planAuditoriaMid, notificaciones } = crear([DESTINO]);
     component.realizarAccionHallazgo('h-remitido', 'Marcar formulación terminada');
     await new Promise((r) => setTimeout(r, 0));
     expect(planAuditoriaMid.put).toHaveBeenCalledWith('hallazgo-remision/formulacion/h-remitido',
       { terminada: true, usuario_id: 7, usuario_rol: 'JEFE_DEPENDENCIA' });
     expect(notificaciones.notificar).toHaveBeenCalledWith(expect.objectContaining({
-      evento: 'remitido_terminado', dependenciaIds: [ORIGEN], findingNumber: '2.1', destinationDependencyName: 'Oficina Jurídica',
+      evento: 'remitido_terminado', findingNumber: '2.1', destinationDependencyName: 'Oficina Jurídica',
     }));
+    // Sin dependenciaIds: la audiencia por defecto son las dependencias de la auditoría, no la intermedia de una re-remisión
+    expect((notificaciones.notificar.mock.calls[0] as any[])[0].dependenciaIds).toBeUndefined();
   });
 
-  it('reabrir llama al MID sin avisar al origen', async () => {
+  it('si el MID no pide aviso (el hallazgo volvió a la auditoría) marca sin NOT-019', async () => {
+    const { component, planAuditoriaMid, notificaciones } = crear([DESTINO], false, 1, false);
+    component.realizarAccionHallazgo('h-remitido', 'Marcar formulación terminada');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(planAuditoriaMid.put).toHaveBeenCalled();
+    expect(notificaciones.notificar).not.toHaveBeenCalled();
+  });
+
+  it('reabrir llama al MID sin avisar', async () => {
     const { component, planAuditoriaMid, notificaciones } = crear([DESTINO], true);
     component.realizarAccionHallazgo('h-remitido', 'Reabrir formulación');
     await new Promise((r) => setTimeout(r, 0));
