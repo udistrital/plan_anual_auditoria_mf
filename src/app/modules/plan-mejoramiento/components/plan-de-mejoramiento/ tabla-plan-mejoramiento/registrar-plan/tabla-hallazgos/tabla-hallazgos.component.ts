@@ -20,6 +20,7 @@ import { Auditoria } from 'src/app/shared/data/models/auditoria';
 import { DatosModalObservacionAccion, ModalObservacionAccionComponent, ResultadoDictamenAccion } from '../modal-observacion-accion/modal-observacion-accion.component';
 import { ModalHistorialObservacionesAccionComponent } from '../modal-historial-observaciones-accion/modal-historial-observaciones-accion.component';
 import { formatearFechaCalendario } from "../../../../../../../shared/utils/fecha-calendario.util";
+import { AlcanceAuditado, RemitidoFormulacion } from '../../../../../services/remision-hallazgos.service';
 
 export interface HallazgoTabla {
   hallazgoId: string;
@@ -28,6 +29,8 @@ export interface HallazgoTabla {
   descripcion: string;
   acciones: AccionPlan[];
   expandido: boolean;
+  /** Dependencias a cargo del hallazgo (#987): vacío = las de la auditoría; con valor = hallazgo remitido */
+  dependenciaResponsableIds?: number[];
 }
 
 export interface AccionPlan {
@@ -101,6 +104,13 @@ export class TablaHallazgosComponent implements OnInit {
   @Input() modoRevision = false;
   // Vista de Ver Plan: columnas de dictamen y resumen por hallazgo (con o sin modoRevision)
   @Input() vistaDictamen = false;
+  /**
+   * Alcance de la persona en el plan (#987). Si no es dependencia de la auditoría (destino), la tabla
+   * solo trae los hallazgos remitidos a sus dependencias. null = sin alcance (auditor, Ejecutor).
+   */
+  @Input() alcance: AlcanceAuditado | null = null;
+  /** Estado de los hallazgos remitidos del plan (#987): chip «Remitido a …» y acciones en solo lectura. */
+  @Input() remitidos: RemitidoFormulacion[] = [];
 
   // Notifica al contenedor que cambiaron las acciones del plan (para refrescar sus totales)
   @Output() estadoAccionCambiado = new EventEmitter<void>();
@@ -133,7 +143,7 @@ export class TablaHallazgosComponent implements OnInit {
 
   readonly iconosAccion = iconosAccionHallazgo;
   readonly iconosUtilidad = iconosUtilidadHallazgo;
-  readonly utilidadesHallazgo = ['Agregar Acción', 'Remitir Hallazgo', 'Histórico de Remisiones'];
+  utilidadesHallazgo = ['Agregar Acción', 'Remitir Hallazgo', 'Histórico de Remisiones'];
   readonly accionesHallazgo = ['Editar Acción', 'Eliminar Acción'];
 
   esFilaGrupo  = (_i: number, fila: FilaTabla) =>  fila.esGrupo;
@@ -153,6 +163,8 @@ export class TablaHallazgosComponent implements OnInit {
       'Agregar Acción': () => this.abrirModalRegistrarAccion(hallazgo),
       'Remitir Hallazgo': () => this.remitirHallazgo(hallazgo),
       'Histórico de Remisiones': () => this.verHistoricoRemisiones(hallazgo),
+      'Marcar formulación terminada': () => this.actualizarFormulacion(hallazgo, true),
+      'Reabrir formulación': () => this.actualizarFormulacion(hallazgo, false),
     };
     acciones[accion]?.();
   }
@@ -196,6 +208,11 @@ export class TablaHallazgosComponent implements OnInit {
       environment.ROL.ASISTENTE_DEPENDENCIA,
       environment.ROL.EJECUTOR,
     ]);
+    // Solo el jefe o el asistente de la dependencia remiten (#987); el Ejecutor no
+    const rolesQueRemiten = [environment.ROL.JEFE_DEPENDENCIA, environment.ROL.ASISTENTE_DEPENDENCIA];
+    if (!this.role || !rolesQueRemiten.includes(this.role)) {
+      this.utilidadesHallazgo = this.utilidadesHallazgo.filter(u => u !== 'Remitir Hallazgo');
+    }
     this.usuarioId = await this.userService.getPersonaId();
     this.cargarDatos();
   }
@@ -204,6 +221,143 @@ export class TablaHallazgosComponent implements OnInit {
 
   getHallazgo(hallazgoId: string): HallazgoTabla | undefined {
     return this.hallazgos.find(h => h.hallazgoId === hallazgoId);
+  }
+
+  // ─── Hallazgos remitidos (#987) ──────────────────────────────────────────────
+
+  /** La persona ve el plan solo por hallazgos remitidos a su dependencia */
+  get esDestino(): boolean {
+    return !!this.alcance && !this.alcance.es_dependencia_auditoria;
+  }
+
+  /**
+   * Hallazgo remitido a una dependencia que no es de la persona (origen, auditor, Ejecutor):
+   * se muestra con el chip «Remitido a …» y sus acciones en solo lectura.
+   */
+  esRemitidoAjeno(hallazgoId: string): boolean {
+    const responsables = this.getHallazgo(hallazgoId)?.dependenciaResponsableIds ?? [];
+    if (!responsables.length) return false;
+    const propias = new Set(this.alcance?.dependencia_ids ?? []);
+    return !responsables.some(id => propias.has(id));
+  }
+
+  /** «Remitido a X · N acciones · En formulación / Terminado» */
+  chipRemitido(hallazgoId: string): { texto: string; terminado: boolean } {
+    const remitido = this.remitidos.find(r => r.hallazgo_id === hallazgoId);
+    const hallazgo = this.getHallazgo(hallazgoId);
+    const destino = remitido?.dependencia_responsable_nombre || 'otra dependencia';
+    const acciones = remitido?.acciones ?? hallazgo?.acciones.length ?? 0;
+    const terminado = !!remitido?.formulacion_terminada;
+    return {
+      texto: `Remitido a ${destino} · ${acciones} ${acciones === 1 ? 'acción' : 'acciones'} · ${terminado ? 'Terminado' : 'En formulación'}`,
+      terminado,
+    };
+  }
+
+  /** Hallazgo remitido a una dependencia de la persona: la destino lo formula y marca su formulación */
+  esRemitidoPropio(hallazgoId: string): boolean {
+    const responsables = this.getHallazgo(hallazgoId)?.dependenciaResponsableIds ?? [];
+    return responsables.length > 0 && !this.esRemitidoAjeno(hallazgoId);
+  }
+
+  /** «Formulación terminada» efectiva (posterior al último rechazo del plan), según el MID */
+  formulacionTerminada(hallazgoId: string): boolean {
+    return !!this.remitidos.find(r => r.hallazgo_id === hallazgoId)?.formulacion_terminada;
+  }
+
+  /** Con la formulación terminada, la destino no agrega, edita, elimina ni remite: primero la reabre */
+  private bloqueadoPorTerminado(hallazgoId: string): boolean {
+    return this.esRemitidoPropio(hallazgoId) && this.formulacionTerminada(hallazgoId);
+  }
+
+  /**
+   * Utilidades del menú del hallazgo: en un remitido ajeno solo se consulta el histórico; en uno propio
+   * se agrega marcar o reabrir la formulación (#987).
+   */
+  utilidadesDe(hallazgoId: string): string[] {
+    if (this.esRemitidoAjeno(hallazgoId)) {
+      return this.utilidadesHallazgo.filter(u => u === 'Histórico de Remisiones');
+    }
+    if (!this.esRemitidoPropio(hallazgoId)) return this.utilidadesHallazgo;
+    if (this.formulacionTerminada(hallazgoId)) {
+      return [...this.utilidadesHallazgo.filter(u => u === 'Histórico de Remisiones'), 'Reabrir formulación'];
+    }
+    return [...this.utilidadesHallazgo, 'Marcar formulación terminada'];
+  }
+
+  /** Editar/eliminar no aplican a un remitido ajeno ni a uno propio con la formulación terminada */
+  accionesDe(hallazgoId: string): string[] {
+    return this.esRemitidoAjeno(hallazgoId) || this.bloqueadoPorTerminado(hallazgoId) ? [] : this.accionesHallazgo;
+  }
+
+  /** Formulación en curso de marcar o reabrir: evita el doble envío */
+  actualizandoFormulacion = false;
+
+  /**
+   * Marca o reabre la formulación de un hallazgo remitido a la dependencia de la persona (#987). El MID valida
+   * rol, dependencia, plan editable y, al marcar, que tenga al menos una acción. Al marcar avisa al origen (NOT-019).
+   */
+  private actualizarFormulacion(hallazgo: HallazgoTabla | undefined, terminada: boolean): void {
+    if (!hallazgo || this.actualizandoFormulacion) return;
+    if (terminada && !hallazgo.acciones.length) {
+      this.alertService.showAlert(
+        'Sin acciones formuladas',
+        'Formule al menos una acción antes de marcar la formulación como terminada.'
+      );
+      return;
+    }
+    const pregunta = terminada
+      ? `¿Marcar como terminada la formulación del hallazgo ${hallazgo.indice}? No podrá agregar, editar ni eliminar acciones hasta reabrirla.`
+      : `¿Reabrir la formulación del hallazgo ${hallazgo.indice}?`;
+
+    this.alertService.showConfirmAlert(pregunta).then(conf => {
+      if (!conf.value) return;
+      const usuarioRol = this.rolService.getRolPrioritario([
+        environment.ROL.JEFE_DEPENDENCIA,
+        environment.ROL.ASISTENTE_DEPENDENCIA,
+      ]);
+      this.actualizandoFormulacion = true;
+      this.planAuditoriaMid
+        .put(`hallazgo-remision/formulacion/${hallazgo.hallazgoId}`, {
+          terminada,
+          usuario_id:  this.usuarioId,
+          usuario_rol: usuarioRol,
+        } as any)
+        .subscribe({
+          next: (res: any) => {
+            this.actualizandoFormulacion = false;
+            const origen = res?.Data?.notificar_origen?.dependencia_origen_id;
+            if (terminada && origen) {
+              // NOT-019: aviso a la dependencia origen (inactivo con NOTIFICACIONES_HABILITADAS en false)
+              void this.notificacionesPlan.notificar({
+                evento: 'remitido_terminado',
+                planId: this.planMejoramientoId,
+                auditoriaId: this.auditoriaId,
+                rol: usuarioRol,
+                dependenciaIds: [Number(origen)],
+                findingNumber: hallazgo.indice,
+                destinationDependencyName: this.remitidos.find(r => r.hallazgo_id === hallazgo.hallazgoId)?.dependencia_responsable_nombre ?? '',
+              });
+            }
+            this.recargarTrasCambio();
+            this.alertService.showSuccessAlert(
+              terminada
+                ? `La formulación del hallazgo ${hallazgo.indice} quedó terminada.`
+                : `La formulación del hallazgo ${hallazgo.indice} quedó abierta de nuevo.`,
+              terminada ? 'Formulación terminada' : 'Formulación reabierta'
+            );
+          },
+          error: (error) => {
+            this.actualizandoFormulacion = false;
+            // 400, 403 y 409 traen el motivo del MID (sin acciones, plan no editable, sin permiso)
+            const detalle = error?.error?.message;
+            const motivo = [400, 403, 409].includes(error?.status) && detalle
+              ? (Array.isArray(detalle) ? detalle.join(' ') : String(detalle))
+              : null;
+            this.alertService.showErrorAlert(motivo ?? 'No se pudo actualizar la formulación del hallazgo.');
+          },
+        });
+    });
   }
 
   private reconstruirFilas(): void {
@@ -345,10 +499,15 @@ export class TablaHallazgosComponent implements OnInit {
     offset: number,
     tolerarErrores = true
   ): Observable<{ hallazgos: HallazgoTabla[]; total: number }> {
+    // Destino de una remisión (#987): solo los hallazgos a cargo de sus dependencias
+    const deps = this.alcance?.dependencia_ids ?? [];
+    const filtroDestino = this.esDestino
+      ? `,dependencia_responsable_id__in:${deps.length ? deps.join('|') : '0'}`
+      : '';
     return this.planAuditoriaService
       // rechazado__not:true: los hallazgos rechazados en el preinforme no llegan al plan (igual que en el MID);
       // a diferencia de rechazado:false, incluye los hallazgos antiguos que no tienen el campo.
-      .get(`hallazgo?query=informe_id:${informeId},activo:true,rechazado__not:true&limit=${limit}&offset=${offset}&sortby=_id&order=asc`)
+      .get(`hallazgo?query=informe_id:${informeId},activo:true,rechazado__not:true${filtroDestino}&limit=${limit}&offset=${offset}&sortby=_id&order=asc`)
       .pipe(
         switchMap((resHallazgos) => {
           const hallazgosData: any[] = resHallazgos.Data ?? [];
@@ -421,6 +580,9 @@ export class TablaHallazgosComponent implements OnInit {
         expandido:   this.expansion.get(h._id) ?? this.vistaDictamen,
         acciones:    (accionesPorHallazgo.get(h._id) ?? [])
                        .map((a: any, j: number) => this.mapearAccion(a, j, responsablesPorAccion)),
+        dependenciaResponsableIds: Array.isArray(h.dependencia_responsable_id)
+          ? h.dependencia_responsable_id.map(Number)
+          : [],
       }));
   }
 
@@ -489,6 +651,9 @@ export class TablaHallazgosComponent implements OnInit {
         auditoriaId: hallazgo.hallazgoId,
         estadoEndpoint: 'hallazgo-remision',
         auditoriaIdReferencia: 'hallazgo_id',
+        // Remisiones: quién remitió, de qué dependencia a cuál, de la más reciente a la más antigua (F-12 de #898)
+        etiquetaUsuario: 'Remitido por',
+        ordenarPor: 'fecha_creacion',
         titulo: 'Histórico de remisiones',
         descripcion: `Histórico de remisiones para el hallazgo ${hallazgo.indice}`,
       } as HistorialRechazosData,

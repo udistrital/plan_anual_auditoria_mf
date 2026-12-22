@@ -182,7 +182,7 @@
         }
       </div>
       <div class="tarjeta-cuerpo">
-        @if (planMejoramientoId) {
+        @if (planMejoramientoId && alcanceResuelto) {
           <app-tabla-hallazgos
             [auditoriaId]="auditoriaId"
             [planMejoramientoId]="planMejoramientoId"
@@ -191,8 +191,12 @@
             [permitirExportar]="true"
             [modoRevision]="modoRevision"
             [vistaDictamen]="true"
-            (estadoAccionCambiado)="cargarEstadosAcciones()"
+            [alcance]="alcance"
+            [remitidos]="remitidos"
+            (estadoAccionCambiado)="alCambiarTabla()"
           ></app-tabla-hallazgos>
+        } @else if (planMejoramientoId) {
+          <div class="text-center py-3"><mat-spinner diameter="32" class="mx-auto"></mat-spinner></div>
         } @else {
           <p class="texto-secundario mb-0">No se encontró un plan de mejoramiento para esta auditoría.</p>
         }
@@ -212,9 +216,11 @@
           </div>
         }
         <div class="botones">
-          <button mat-stroked-button color="primary" class="boton-secundario" (click)="verFormato()">
-            <mat-icon>description</mat-icon> Ver formato
-          </button>
+          @if (!esDestino) {
+            <button mat-stroked-button color="primary" class="boton-secundario" (click)="verFormato()">
+              <mat-icon>description</mat-icon> Ver formato
+            </button>
+          }
           @if (mostrarAccionesRevision()) {
             <button mat-stroked-button color="primary" class="boton-secundario" (click)="rechazar()"
               [disabled]="!puedeDevolver">

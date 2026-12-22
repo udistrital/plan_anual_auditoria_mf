@@ -58,6 +58,8 @@ export interface EntradaNotificacionPlan {
   findingNumber?: string;
   /** `dependencia_apoyo`: nombre de la dependencia vinculada. */
   supportDependencyName?: string;
+  /** `remitido_terminado`: dependencia destino que terminó la formulación del hallazgo remitido. */
+  destinationDependencyName?: string;
   /** `calificacion_registrada`: calificación de la acción (0 a 100). */
   calificacion?: number;
   /** `inicio_plan_modificado`: inicio del plan antes y después. */
@@ -175,6 +177,7 @@ export class NotificacionesPlanMejoramientoService {
       accionCode: entrada.accionCode ?? '',
       findingNumber: entrada.findingNumber ?? '',
       supportDependencyName: entrada.supportDependencyName ?? '',
+      destinationDependencyName: entrada.destinationDependencyName ?? '',
       compliancePercentage: entrada.calificacion != null ? String(entrada.calificacion) : '',
       oldDate: this.fechaLarga(entrada.fechaAnterior),
       newDate: this.fechaLarga(entrada.fechaNueva),

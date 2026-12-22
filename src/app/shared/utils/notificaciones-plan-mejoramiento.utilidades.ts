@@ -17,6 +17,7 @@ export type EventoNotificacionPlan =
   | 'auditor_asignado' // NOT-002
   | 'ejecutor_asignado' // propuesta fuera del catálogo
   | 'hallazgo_remitido' // NOT-004
+  | 'remitido_terminado' // NOT-019 (#987)
   | 'inicio_plan_modificado' // NOT-018 (propuesta fuera del catálogo)
   | 'dependencia_apoyo' // NOT-003 (por acción)
   | 'cargue_bloqueado' // NOT-009 (por acción)
@@ -49,6 +50,8 @@ export interface ContextoPlantillaPlan {
   findingNumber: string;
   /** Nombre de la dependencia de apoyo vinculada. */
   supportDependencyName: string;
+  /** Dependencia a la que se remitió el hallazgo y que terminó su formulación (NOT-019). */
+  destinationDependencyName: string;
   /** Calificación de la acción (0 a 100). */
   compliancePercentage: string;
   /** Fecha de inicio del plan antes y después del cambio, ya formateadas. */
@@ -144,6 +147,18 @@ export const NOTIFICACIONES_PLAN: Record<EventoNotificacionPlan, DefinicionNotif
     tipoNotificacion: 'plan_mejoramiento_hallazgo_remitido',
     audiencia: { dependencias: true, ejecutores: false, auditores: false },
     variables: (c) => ({ finding_number: c.findingNumber, audit_code: c.auditCode, audit_name: c.auditName }),
+  },
+  // NOT-019 (#987): la dependencia destino terminó la formulación del hallazgo remitido; va a la dependencia origen
+  remitido_terminado: {
+    plantilla: 'SISIFO_PM_REMITIDO_TERMINADO',
+    tipoNotificacion: 'plan_mejoramiento_remitido_terminado',
+    audiencia: { dependencias: true, ejecutores: false, auditores: false },
+    variables: (c) => ({
+      finding_number: c.findingNumber,
+      audit_code: c.auditCode,
+      audit_name: c.auditName,
+      dependency_name: c.destinationDependencyName,
+    }),
   },
   // NOT-018 (propuesta fuera del catálogo)
   inicio_plan_modificado: {

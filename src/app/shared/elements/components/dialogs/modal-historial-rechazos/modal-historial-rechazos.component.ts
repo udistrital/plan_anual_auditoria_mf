@@ -10,6 +10,10 @@ export interface HistorialRechazosData {
   estadoRechazoIds?: number[];
   titulo?: string;
   descripcion?: string;
+  /** Texto antes del nombre del usuario (por defecto «Revisado por»; remisiones: «Remitido por») */
+  etiquetaUsuario?: string;
+  /** Campo por el que se ordena de más reciente a más antigua (por defecto fecha_ejecucion_estado) */
+  ordenarPor?: string;
 }
 
 @Component({
@@ -23,6 +27,7 @@ export class ModalHistorialRechazosComponent implements OnInit {
   cargando = true;
   titulo: string;
   descripcion: string = "";
+  etiquetaUsuario: string;
 
   constructor(
     @Inject(MAT_DIALOG_DATA) private readonly data: HistorialRechazosData,
@@ -30,6 +35,7 @@ export class ModalHistorialRechazosComponent implements OnInit {
   ) {
     this.titulo = data.titulo ?? "Historial de observaciones";
     this.descripcion = data.descripcion ?? "";
+    this.etiquetaUsuario = data.etiquetaUsuario ?? "Revisado por";
   }
 
   ngOnInit(): void {
@@ -51,7 +57,7 @@ export class ModalHistorialRechazosComponent implements OnInit {
     queryParts.push("activo:true");
 
     const url = `${this.data.estadoEndpoint}?query=${queryParts.join(",")}` +
-      "&limit=0&sortby=fecha_ejecucion_estado&order=desc";
+      `&limit=0&sortby=${this.data.ordenarPor ?? "fecha_ejecucion_estado"}&order=desc`;
 
     this.planAuditoriaMid.get(url).subscribe({
       next: (res) => {
@@ -73,6 +79,16 @@ export class ModalHistorialRechazosComponent implements OnInit {
         this.cargando = false;
       }
     });
+  }
+
+  /** Remisiones (#987): «Origen → Destino» con los nombres que resuelve el MID; null si no aplica */
+  trasladoDependencias(observacion: any): string | null {
+    const origen = observacion?.dependencia_origen?.nombre;
+    const destinos = (observacion?.dependencias_destino ?? [])
+      .map((d: any) => d?.nombre)
+      .filter(Boolean);
+    if (!origen && destinos.length === 0) return null;
+    return `${origen ?? "Sin dependencia"} → ${destinos.length ? destinos.join(", ") : "Sin dependencia"}`;
   }
 
   isRechazo(observacion: any): boolean {

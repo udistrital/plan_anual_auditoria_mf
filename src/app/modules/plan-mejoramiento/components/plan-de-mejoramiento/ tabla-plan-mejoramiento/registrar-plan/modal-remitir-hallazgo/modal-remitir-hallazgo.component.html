@@ -32,6 +32,16 @@
     </div>
   </div>
 
+  @if (tieneAcciones) {
+    <div class="aviso-remision d-flex align-items-start espacio-2 p-3 mb-3">
+      <mat-icon class="aviso-icon">block</mat-icon>
+      <p class="mb-0">
+        El hallazgo tiene {{ data.hallazgo.acciones.length }} acción(es) formulada(s). Para remitirlo,
+        elimine primero sus acciones: la dependencia destino formulará las suyas.
+      </p>
+    </div>
+  }
+
   <form [formGroup]="form" class="row">
     <!-- Dependencia destino -->
     <div class="col-12 mb-3">
@@ -59,7 +69,9 @@
         <mat-label>Justificación técnica de la remisión <span class="texto-requerido">*</span></mat-label>
         <mat-icon matPrefix color="warn">note</mat-icon>
         <textarea matInput formControlName="observacion" rows="4"
+          [maxlength]="longitudMaximaObservacion"
           placeholder="Observaciones"></textarea>
+        <mat-hint align="end">{{ form.get('observacion')?.value?.length || 0 }} / {{ longitudMaximaObservacion }}</mat-hint>
         @if (form.get('observacion')?.hasError('required') && form.get('observacion')?.touched) {
           <mat-error>Campo requerido</mat-error>
         }
@@ -71,9 +83,9 @@
       <div class="aviso-remision d-flex align-items-start espacio-2 p-3">
         <mat-icon class="aviso-icon">warning_amber</mat-icon>
         <p class="mb-0">
-          Una vez remitido, el hallazgo quedará registrado en el historial y la
-          dependencia destino recibirá una notificación. Esta acción no se puede
-          deshacer.
+          Una vez remitido, el hallazgo pasará a la dependencia destino, que formulará sus
+          acciones; quedará registrado en el historial y la dependencia destino recibirá una
+          notificación. Esta acción no se puede deshacer.
         </p>
       </div>
     </div>
@@ -85,8 +97,13 @@
     <button mat-stroked-button color="primary" class="boton-secundario" [mat-dialog-close]>
       <mat-icon>close</mat-icon> Cancelar
     </button>
-    <button mat-raised-button color="primary" (click)="remitir()">
-      <mat-icon>send</mat-icon> Confirmar remisión
+    <button mat-raised-button color="primary" (click)="remitir()" [disabled]="enviando || tieneAcciones">
+      @if (enviando) {
+        <mat-spinner diameter="18" class="d-inline-block me-2"></mat-spinner>
+      } @else {
+        <mat-icon>send</mat-icon>
+      }
+      Confirmar remisión
     </button>
   </div>
 </ng-template>

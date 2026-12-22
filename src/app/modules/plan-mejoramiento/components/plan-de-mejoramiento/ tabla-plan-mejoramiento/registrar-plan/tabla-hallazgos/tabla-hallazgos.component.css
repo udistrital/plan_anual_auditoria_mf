@@ -136,6 +136,18 @@ table.mat-table td {
 /* Estado de formulación del hallazgo (Registrar Plan) */
 .estado-formulado { background-color: #e3f2fd; color: #0d47a1; border-color: #90caf9; }
 
+/* Hallazgo remitido a otra dependencia (#987): en formulación (ámbar) o terminado (verde) */
+.estado-remitido {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background-color: #fff8e1;
+  color: #8d6e00;
+  border-color: #ffe082;
+}
+.estado-remitido mat-icon { font-size: 14px; width: 14px; height: 14px; }
+.estado-remitido-terminado { background-color: #e8f5e9; color: #1b5e20; border-color: #a5d6a7; }
+
 /* Botón "Formular primera acción" (anula el estilo de botón circular de la fila de grupo) */
 .fila-grupo-row button.boton-formular {
   width: auto;

@@ -41,9 +41,15 @@
                     <div class="chip mb-sm">
                       <b>
                         <mat-icon class="icon-chip">{{ isRechazo(observacion) ? 'cancel' : 'rate_review' }}</mat-icon>
-                        Revisado por: {{ observacion.usuario?.nombre || 'Usuario' }}
+                        {{ etiquetaUsuario }}: {{ observacion.usuario?.nombre || 'Usuario' }}
                       </b>
                     </div>
+                    @if (trasladoDependencias(observacion); as traslado) {
+                      <div class="chip mb-sm">
+                        <mat-icon class="icon-chip">apartment</mat-icon>
+                        <b>{{ traslado }}</b>
+                      </div>
+                    }
                     <div class="chip mb-sm">
                       <mat-icon class="icon-chip">person</mat-icon>
                       <b>Rol: {{ observacion.usuario_rol || 'No definido' }}</b>

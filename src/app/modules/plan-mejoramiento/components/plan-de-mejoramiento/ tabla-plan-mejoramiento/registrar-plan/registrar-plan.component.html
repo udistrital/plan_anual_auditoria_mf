@@ -32,7 +32,7 @@
         <span><b>Auditor asignado:</b> {{ auditoresPlan || 'Sin asignar' }}</span>
       </div>
     </div>
-    @if (planMejoramientoId) {
+    @if (planMejoramientoId && !esDestino) {
       <button mat-stroked-button color="primary" class="boton-secundario" (click)="gestionarEjecutores()">
         <mat-icon>group_add</mat-icon> Asignar ejecutores
       </button>
@@ -40,7 +40,7 @@
   </div>
 
   <!-- Avance de la formulación (plan completo) -->
-  @if (totalHallazgos) {
+  @if (totalHallazgos && !esDestino) {
     <div class="avance">
       <div class="avance-progreso">
         <div class="d-flex flex-wrap justify-content-between align-items-baseline espacio-2">
@@ -144,6 +144,7 @@
             <span class="valor">{{ auditoria?.fecha_fin | date:'dd/MM/yyyy':'UTC' }}</span>
           </div>
         </div>
+        @if (!esDestino) {
         <div class="col-md-4 col-12">
           <mat-form-field appearance="outline" class="ancho-completo campo-fuente" subscriptSizing="dynamic">
             <mat-label>Fuente <span class="texto-requerido">*</span></mat-label>
@@ -154,6 +155,7 @@
             </mat-select>
           </mat-form-field>
         </div>
+        }
       </div>
     }
   </div>
@@ -168,6 +170,8 @@
           <small class="d-block texto-secundario">
             @if (soloLectura) {
               Este plan ya fue enviado/aprobado: solo puede consultarse.
+            } @else if (esDestino) {
+              Se muestran solo los hallazgos remitidos a su dependencia para que formule sus acciones.
             } @else if (planDevuelto) {
               El plan fue devuelto: corrija las acciones en estado "No conforme" y vuelva a enviarlo.
             } @else {
@@ -178,20 +182,29 @@
       </div>
     </div>
     <div class="tarjeta-cuerpo">
-      @if (auditoria && planMejoramientoId) {
+      @if (auditoria && planMejoramientoId && alcanceResuelto) {
         <app-tabla-hallazgos
           [auditoriaId]="auditoriaId"
           [planMejoramientoId]="planMejoramientoId"
           [auditoria]="auditoria"
           [soloLectura]="soloLectura"
-          (estadoAccionCambiado)="cargarResumenFormulacion()"
+          [alcance]="alcance"
+          [remitidos]="remitidos"
+          (estadoAccionCambiado)="alCambiarTabla()"
         ></app-tabla-hallazgos>
       }
     </div>
   </div>
 
   <!-- Barra de acciones -->
-  @if (!soloLectura) {
+  @if (!soloLectura && esDestino) {
+    <div class="barra-acciones">
+      <div class="mensaje-revision">
+        <mat-icon>info</mat-icon>
+        <span>Formule las acciones de los hallazgos remitidos a su dependencia. El envío del plan al auditor lo hace la dependencia auditada.</span>
+      </div>
+    </div>
+  } @else if (!soloLectura) {
     <div class="barra-acciones">
       <div class="mensaje-revision">
         <mat-icon>info</mat-icon>

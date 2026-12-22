@@ -16,6 +16,7 @@ import { DatosModalAprobacionPlan, ModalAprobacionPlanComponent } from './modal-
 import { DatosAsignarEjecutoresPlan, DependenciaPlan, ModalAsignarEjecutoresPlanComponent } from './modal-asignar-ejecutores-plan/modal-asignar-ejecutores-plan.component';
 import { DatosModalFechaInicioPlan, ModalFechaInicioPlanComponent } from './modal-fecha-inicio-plan/modal-fecha-inicio-plan.component';
 import { DocumentosAuditoriaPlanService } from '../../../services/documentos-auditoria-plan.service';
+import { AlcanceAuditado, RemisionHallazgosService, RemitidoFormulacion } from '../../../services/remision-hallazgos.service';
 
 const ESTADO_PLAN = environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO;
 
@@ -49,6 +50,19 @@ export class VerPlanComponent implements OnInit {
   private estadosSub?: Subscription;
   /** Auditor(es) asignados al plan */
   auditoresPlan = '';
+
+  // Remisión de hallazgos (#987)
+  /** Alcance del auditado (Jefe/Asistente de dependencia); null para los demás roles */
+  alcance: AlcanceAuditado | null = null;
+  /** La tabla espera al alcance: el destino solo ve los hallazgos remitidos a su dependencia */
+  alcanceResuelto = false;
+  remitidos: RemitidoFormulacion[] = [];
+  private remitidosSub?: Subscription;
+
+  /** El auditado ve el plan solo por hallazgos remitidos a su dependencia */
+  get esDestino(): boolean {
+    return !!this.alcance && !this.alcance.es_dependencia_auditoria;
+  }
   mostrarInformacion = true;
 
   get estadosAcciones(): number[] {
@@ -316,6 +330,7 @@ export class VerPlanComponent implements OnInit {
     private readonly userService: UserService,
     private readonly documentosAuditoriaPlan: DocumentosAuditoriaPlanService,
     private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
+    private readonly remisionHallazgos: RemisionHallazgosService,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -357,6 +372,8 @@ export class VerPlanComponent implements OnInit {
             this.fechaInicioPlan = plan.fecha_apertura ?? null;
             this.cargarEstadosAcciones();
             this.cargarAuditoresPlan();
+            this.cargarAlcance();
+            this.cargarRemitidos();
           }
           this.cargando = false;
         },
@@ -380,6 +397,39 @@ export class VerPlanComponent implements OnInit {
         },
         error: () => { this.accionesPlan = []; }
       });
+  }
+
+  /** La tabla cambió (dictamen de una acción): refresca estados y remitidos */
+  alCambiarTabla(): void {
+    this.cargarEstadosAcciones();
+    this.cargarRemitidos();
+  }
+
+  /**
+   * Alcance del auditado en el plan (#987). Si falla, la tabla no se muestra: sin él no se sabe
+   * si la persona puede ver todos los hallazgos o solo los remitidos a su dependencia.
+   */
+  private cargarAlcance(): void {
+    // OCI (jefe y auditores) ve el plan completo aunque también tenga un rol de dependencia
+    if (this.role) {
+      this.alcanceResuelto = true;
+      return;
+    }
+    this.remisionHallazgos.alcance(this.planMejoramientoId).subscribe({
+      next: (alcance) => {
+        this.alcance = alcance;
+        this.alcanceResuelto = true;
+      },
+      error: () => {
+        this.alertService.showErrorAlert('No se pudo determinar su dependencia en este plan.');
+      },
+    });
+  }
+
+  private cargarRemitidos(): void {
+    this.remitidosSub?.unsubscribe();
+    this.remitidosSub = this.remisionHallazgos.remitidos(this.planMejoramientoId)
+      .subscribe((remitidos) => { this.remitidos = remitidos; });
   }
 
   private cargarAuditoresPlan(): void {

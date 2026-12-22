@@ -18,6 +18,7 @@ import { NotificacionesPlanMejoramientoService } from 'src/app/shared/services/n
 import { AuditoresPlanMejoramientoService } from 'src/app/shared/services/auditores-plan-mejoramiento.service';
 import { DatosAsignarEjecutoresPlan, DependenciaPlan, ModalAsignarEjecutoresPlanComponent } from '../../ver-plan/modal-asignar-ejecutores-plan/modal-asignar-ejecutores-plan.component';
 import { parsearFechaCalendario } from "../../../../../../shared/utils/fecha-calendario.util";
+import { AlcanceAuditado, RemisionHallazgosService, RemitidoFormulacion } from '../../../../services/remision-hallazgos.service';
 
 @Component({
     selector: 'app-registrar-plan',
@@ -46,6 +47,21 @@ export class RegistrarPlanComponent implements OnInit {
   hallazgosPendientes: string[] = [];
   /** Consulta del resumen en curso: se cancela si empieza otra, para que una respuesta vieja no pise la nueva */
   private resumenSub?: Subscription;
+
+  // Remisión de hallazgos (#987)
+  /** Alcance de la persona (Jefe/Asistente de dependencia); null para los demás roles */
+  alcance: AlcanceAuditado | null = null;
+  /** La tabla espera al alcance: sin él no se sabe si se muestran todos los hallazgos o solo los remitidos */
+  alcanceResuelto = false;
+  /** No se pudo consultar el alcance: el plan se muestra en solo lectura */
+  private alcanceFallido = false;
+  remitidos: RemitidoFormulacion[] = [];
+  private remitidosSub?: Subscription;
+
+  /** La persona formula solo hallazgos remitidos a su dependencia: no gestiona el plan */
+  get esDestino(): boolean {
+    return !!this.alcance && !this.alcance.es_dependencia_auditoria;
+  }
 
   /** Estados en los que el plan aún puede editarse (registrar/editar acciones). */
   private readonly estadosEditables: number[] = [
@@ -144,7 +160,15 @@ export class RegistrarPlanComponent implements OnInit {
     return dias;
   }
 
+  /** Remitidos sin «Formulación terminada»: impiden enviar el plan al auditor (#987) */
+  get remitidosPendientes(): RemitidoFormulacion[] {
+    return this.remitidos.filter(r => !r.formulacion_terminada);
+  }
+
   get mensajeBarra(): string {
+    if (this.remitidosPendientes.length) {
+      return `Modo de edición activo. Hay hallazgos remitidos sin formulación terminada: ${RemisionHallazgosService.listaPendientes(this.remitidos)}. El plan se podrá enviar al auditor cuando la(s) dependencia(s) termine(n).`;
+    }
     if (this.hallazgosFormulados === 0) {
       return 'Modo de edición activo. Formule al menos una acción de mejora antes de enviar el plan al auditor.';
     }
@@ -180,6 +204,7 @@ export class RegistrarPlanComponent implements OnInit {
     private readonly nuxeoService: NuxeoService,
     private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
     private readonly auditoresPlanService: AuditoresPlanMejoramientoService,
+    private readonly remisionHallazgos: RemisionHallazgosService,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -257,7 +282,7 @@ export class RegistrarPlanComponent implements OnInit {
 
   /** Plan ya resuelto y sin estado inicial pendiente: define si se edita, cierra la carga y aplica la fuente por defecto. */
   private terminarCarga(estadoId: number): void {
-    this.soloLectura = !this.estadosEditables.includes(estadoId);
+    this.soloLectura = !this.estadosEditables.includes(estadoId) || this.alcanceFallido;
     this.cargando = false;
     this.aplicarFuentePorDefecto();
   }
@@ -341,8 +366,45 @@ export class RegistrarPlanComponent implements OnInit {
   }
 
   private cargarDatosEncabezado(): void {
+    this.cargarAlcance();
     this.cargarAuditoresPlan();
     this.cargarResumenFormulacion();
+    this.cargarRemitidos();
+  }
+
+  /** La tabla cambió (acción creada, editada o eliminada, hallazgo remitido): refresca resumen y remitidos */
+  alCambiarTabla(): void {
+    this.cargarResumenFormulacion();
+    this.cargarRemitidos();
+  }
+
+  /**
+   * Alcance de la persona en el plan (#987): si sus dependencias no son las de la auditoría, entra como
+   * destino de una remisión. Sin alcance no se sabe qué puede editar: el plan queda en solo lectura.
+   */
+  private cargarAlcance(): void {
+    if (!this.planMejoramientoId) return;
+    this.remisionHallazgos.alcance(this.planMejoramientoId).subscribe({
+      next: (alcance) => {
+        this.alcance = alcance;
+        this.alcanceResuelto = true;
+        this.aplicarFuentePorDefecto();
+      },
+      error: () => {
+        this.alcanceFallido = true;
+        this.soloLectura = true;
+        this.alcanceResuelto = true;
+        this.alertService.showErrorAlert('No se pudo determinar su dependencia en este plan; se muestra en solo lectura.');
+      },
+    });
+  }
+
+  /** Estado de los hallazgos remitidos del plan (chips y, en la T9, la regla de «Enviar a auditor») */
+  cargarRemitidos(): void {
+    if (!this.planMejoramientoId) return;
+    this.remitidosSub?.unsubscribe();
+    this.remitidosSub = this.remisionHallazgos.remitidos(this.planMejoramientoId)
+      .subscribe((remitidos) => { this.remitidos = remitidos; });
   }
 
   private cargarAuditoresPlan(): void {
@@ -403,7 +465,8 @@ export class RegistrarPlanComponent implements OnInit {
    * fuentes y cuando el plan queda cargado (el orden de ambas respuestas no está garantizado).
    */
   private aplicarFuentePorDefecto(): void {
-    if (this.soloLectura || !this.planMejoramientoId) return;
+    // El destino de una remisión no gestiona la fuente del plan (#987): se espera a conocer el alcance
+    if (this.soloLectura || !this.planMejoramientoId || !this.alcanceResuelto || this.esDestino) return;
     if (this.fuenteSeleccionada !== null || !this.fuentes.length) return;
     const normalizar = (texto: string) =>
       (texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
@@ -415,7 +478,7 @@ export class RegistrarPlanComponent implements OnInit {
   }
 
   guardarFuente(alFallar?: () => void, alGuardar?: () => void): void {
-    if (this.soloLectura) return;
+    if (this.soloLectura || this.esDestino) return;
     if (!this.planMejoramientoId || this.fuenteSeleccionada === null) return;
     this.planAuditoriaService
       .put(`plan-mejoramiento/${this.planMejoramientoId}`, { fuente: this.fuenteSeleccionada })
@@ -439,9 +502,26 @@ export class RegistrarPlanComponent implements OnInit {
     this.guardarFuente(undefined, confirmar);
   }
 
-  enviarAuditor(): void {
-    if (this.soloLectura) return;
+  async enviarAuditor(): Promise<void> {
+    if (this.soloLectura || this.esDestino) return;
     if (!this.planMejoramientoId) return;
+
+    // #987: todos los remitidos deben tener la formulación terminada. Se consulta de nuevo: la destino
+    // pudo marcar o reabrir mientras esta pantalla estaba abierta.
+    try {
+      this.remitidos = await firstValueFrom(this.remisionHallazgos.remitidos(this.planMejoramientoId, false));
+    } catch {
+      this.alertService.showErrorAlert('No se pudo verificar el estado de los hallazgos remitidos. Intente nuevamente.');
+      return;
+    }
+    if (this.remitidosPendientes.length) {
+      this.alertService.showAlert(
+        'Hallazgos remitidos sin formulación terminada',
+        `Hay hallazgos remitidos sin formulación terminada: ${RemisionHallazgosService.listaPendientes(this.remitidos, 10)}. ` +
+        'La(s) dependencia(s) destino deben marcar su formulación como terminada antes de enviar el plan al auditor.'
+      );
+      return;
+    }
 
     // Basta con que al menos un hallazgo tenga al menos una acción de mejora formulada:
     // de lo contrario el auditor quedaría sin acciones que dictaminar y no podría aprobar
