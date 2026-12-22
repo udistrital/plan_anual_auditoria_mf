@@ -18,6 +18,7 @@ import { NotificacionesPlanMejoramientoService } from 'src/app/shared/services/n
 import { AuditoresPlanMejoramientoService } from 'src/app/shared/services/auditores-plan-mejoramiento.service';
 import { DatosAsignarEjecutoresPlan, DependenciaPlan, ModalAsignarEjecutoresPlanComponent } from '../../ver-plan/modal-asignar-ejecutores-plan/modal-asignar-ejecutores-plan.component';
 import { parsearFechaCalendario } from "../../../../../../shared/utils/fecha-calendario.util";
+import { AccionResumenPlan, planExternoListoParaEnviar } from './registrar-plan.utilidades';
 
 @Component({
     selector: 'app-registrar-plan',
@@ -29,6 +30,9 @@ export class RegistrarPlanComponent implements OnInit {
   auditoriaId!: string;
   auditoria: Auditoria | null = null;
   planMejoramientoId: string | null = null;
+  /** true cuando el plan es de una auditoría externa (modelo paralelo: auditoria-externa*). */
+  esExterna = false;
+  private soloLecturaForzada = false;
   cargando = true;
   enviando = false;
   soloLectura = false;
@@ -44,6 +48,9 @@ export class RegistrarPlanComponent implements OnInit {
   hallazgosFormulados = 0;
   /** Número de los hallazgos que aún no tienen acciones */
   hallazgosPendientes: string[] = [];
+  private hallazgosResumen: { _id: string; no_hallazgo?: string }[] = [];
+  private accionesResumen: AccionResumenPlan[] = [];
+  resumenFormulacionCargado = false;
   /** Consulta del resumen en curso: se cancela si empieza otra, para que una respuesta vieja no pise la nueva */
   private resumenSub?: Subscription;
 
@@ -114,6 +121,14 @@ export class RegistrarPlanComponent implements OnInit {
     return this.estadoPlanId === environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.RECHAZADO_PLAN_MEJORAMIENTO;
   }
 
+  get puedeEnviarPlanExterno(): boolean {
+    return this.resumenFormulacionCargado
+      && planExternoListoParaEnviar(this.hallazgosResumen, this.accionesResumen, {
+        pendiente: environment.ACCION_MEJORA_ESTADOS.PENDIENTE_REVISION,
+        conforme: environment.ACCION_MEJORA_ESTADOS.APROBADA,
+      });
+  }
+
   get dependenciasAuditadas(): string {
     return (this.auditoria?.dependencia_nombre ?? []).filter(Boolean).join(', ');
   }
@@ -145,6 +160,9 @@ export class RegistrarPlanComponent implements OnInit {
   }
 
   get mensajeBarra(): string {
+    if (this.esExterna && !this.resumenFormulacionCargado) {
+      return 'Validando que todos los hallazgos tengan acciones pendientes o conformes antes de habilitar el envío.';
+    }
     if (this.hallazgosFormulados === 0) {
       return 'Modo de edición activo. Formule al menos una acción de mejora antes de enviar el plan al auditor.';
     }
@@ -152,6 +170,14 @@ export class RegistrarPlanComponent implements OnInit {
       const lista = this.hallazgosPendientes.slice(0, 5).join(', ');
       const resto = this.hallazgosPendientes.length > 5 ? '…' : '';
       return `Modo de edición activo. Recuerde formular acciones para el/los hallazgo(s) ${lista}${resto} antes de enviar al auditor.`;
+    }
+    if (this.esExterna && this.accionesResumen.some(
+      accion => accion.estado_id === environment.ACCION_MEJORA_ESTADOS.RECHAZADA,
+    )) {
+      return 'Corrija todas las acciones no conformes antes de enviar el plan al auditor.';
+    }
+    if (this.esExterna) {
+      return 'Todos los hallazgos tienen acciones pendientes o conformes; puede enviar el plan al auditor.';
     }
     return 'Modo de edición activo. Todos los hallazgos tienen acciones formuladas; puede enviar el plan al auditor.';
   }
@@ -183,8 +209,10 @@ export class RegistrarPlanComponent implements OnInit {
   ) {}
 
   async ngOnInit(): Promise<void> {
-    this.soloLectura = this.route.snapshot.queryParamMap.get('soloLectura') === 'true';
+    this.soloLecturaForzada = this.route.snapshot.queryParamMap.get('soloLectura') === 'true';
+    this.soloLectura = this.soloLecturaForzada;
     this.auditoriaId = this.route.snapshot.paramMap.get('id')!;
+    await this.rolService.cargarRoles();
     this.role = this.rolService.getRolPrioritario([
       environment.ROL.JEFE,
       environment.ROL.AUDITOR_EXPERTO,
@@ -202,6 +230,25 @@ export class RegistrarPlanComponent implements OnInit {
   }
 
   cargarAuditoria(): void {
+    // El id de ruta es auditoria_id (interno) o auditoria_externa_id (externo). Se resuelve primero
+    // el plan externo: si existe, es una auditoría externa y se carga desde su modelo paralelo.
+    this.planAuditoriaService
+      .get(`plan-mejoramiento?query=auditoria_externa_id:${this.auditoriaId},activo:true&limit=1`)
+      .pipe(catchError(() => of({ Data: [] })))
+      .subscribe({
+        next: (res) => {
+          if (res?.Data?.length > 0) {
+            this.esExterna = true;
+            this.cargarAuditoriaExterna();
+          } else {
+            this.cargarAuditoriaInterna();
+          }
+        },
+        error: () => { this.cargando = false; },
+      });
+  }
+
+  private cargarAuditoriaInterna(): void {
     this.planAuditoriaMid.get(`auditoria/${this.auditoriaId}`).subscribe({
       next: (res) => {
         this.auditoria = res.Data;
@@ -209,6 +256,70 @@ export class RegistrarPlanComponent implements OnInit {
       },
       error: () => { this.cargando = false; }
     });
+  }
+
+  /**
+   * Auditoría externa: el detalle unificado del MID (GET /auditoria-externa/:id) trae auditoría,
+   * hallazgos, informe final y el plan en una sola respuesta. Se adapta al encabezado que la vista
+   * ya espera y se resuelve el plan sin pasar por auditoria/informe internos.
+   */
+  private cargarAuditoriaExterna(): void {
+    this.planAuditoriaMid.get(`auditoria-externa/${this.auditoriaId}`).subscribe({
+      next: (res) => {
+        const ext = res?.Data;
+        if (!ext) { this.cargando = false; return; }
+        // Encabezado: mapear los campos externos a los nombres que usa la plantilla.
+        this.auditoria = {
+          ...ext,
+          titulo: ext.nombre_auditoria,
+          consecutivo_no_auditoria: ext.codigo_entidad,
+          dependencia_nombre: ext.dependencias_nombre,
+        } as unknown as Auditoria;
+
+        const plan = ext.plan_mejoramiento;
+        if (!plan?._id) { this.cargando = false; return; }
+        this.planMejoramientoId = plan._id;
+        this.fuenteSeleccionada = plan.fuente ?? null;
+        this.estadoPlanId = plan.estado_id ?? null;
+        this.fechaLimite = plan.fecha_limite ?? null;
+        this.cargarDatosEncabezado();
+        this.abrirPlanExterno(plan, ext.fecha_informe_final);
+      },
+      error: () => { this.cargando = false; },
+    });
+  }
+
+  /**
+   * Primera apertura del plan externo: el registro lo crea en 7081 sin fecha_apertura (las externas
+   * no tienen `informe`, de donde el flujo interno toma la fecha base). Aquí se completan las fechas
+   * a partir de la fecha del informe final de la auditoría externa y, si es la primera apertura, se
+   * registra el estado 7082 — igual que el flujo interno. Sin esto, crear una acción falla con
+   * "El plan de mejoramiento aún no tiene fecha de inicio".
+   */
+  private abrirPlanExterno(plan: any, fechaInformeFinal: string | null): void {
+    const primeraApertura =
+      plan.estado_id === environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.SIN_PLAN_MEJORAMIENTO;
+
+    if (!plan.fecha_apertura) {
+      const base = fechaInformeFinal && !isNaN(new Date(fechaInformeFinal).getTime())
+        ? new Date(fechaInformeFinal)
+        : new Date();
+      const { fechaApertura, fechaLimite } = fechasPlanDesdeAprobacion(base, environment.DIAS_FORMULACION_PLAN);
+      this.fechaLimite = fechaLimite.toISOString();
+      this.planAuditoriaService
+        .put(`plan-mejoramiento/${plan._id}`, {
+          fecha_apertura: fechaApertura.toISOString(),
+          fecha_limite:   fechaLimite.toISOString(),
+        })
+        .subscribe({
+          next: () => primeraApertura ? this.registrarEstadoInicial(plan._id) : this.terminarCarga(plan.estado_id),
+          error: () => { this.cargando = false; },
+        });
+    } else if (primeraApertura) {
+      this.registrarEstadoInicial(plan._id);
+    } else {
+      this.terminarCarga(plan.estado_id);
+    }
   }
 
   private resolverPlanMejoramiento(): void {
@@ -257,9 +368,14 @@ export class RegistrarPlanComponent implements OnInit {
 
   /** Plan ya resuelto y sin estado inicial pendiente: define si se edita, cierra la carga y aplica la fuente por defecto. */
   private terminarCarga(estadoId: number): void {
-    this.soloLectura = !this.estadosEditables.includes(estadoId);
+    this.soloLectura = this.soloLecturaForzada || !this.estadosEditables.includes(estadoId);
     this.cargando = false;
     this.aplicarFuentePorDefecto();
+  }
+
+  actualizarEstadoPlanDesdeAccion(estadoId: number): void {
+    this.estadoPlanId = estadoId;
+    this.soloLectura = this.soloLecturaForzada || !this.estadosEditables.includes(estadoId);
   }
 
   /**
@@ -367,33 +483,55 @@ export class RegistrarPlanComponent implements OnInit {
   cargarResumenFormulacion(): void {
     if (!this.planMejoramientoId) return;
     this.resumenSub?.unsubscribe();
-    this.resumenSub = this.planAuditoriaService
-      .get(`informe?query=auditoria_id:${this.auditoriaId},activo:true&fields=_id`)
-      .pipe(
-        switchMap((resInforme) => {
-          const informeId = resInforme?.Data?.[0]?._id;
-          if (!informeId) return of({ hallazgos: [] as any[], acciones: [] as any[] });
-          return forkJoin({
-            hallazgos: this.planAuditoriaService
+    this.resumenFormulacionCargado = false;
+    // Externo: los hallazgos vienen del detalle unificado (auditoria-externa-hallazgo); no hay informe.
+    const hallazgos$ = this.esExterna
+      ? this.planAuditoriaMid
+          .get(`auditoria-externa/${this.auditoriaId}`)
+          .pipe(switchMap((res) => of({ Data: res?.Data?.hallazgos ?? [] })))
+      : this.planAuditoriaService
+          .get(`informe?query=auditoria_id:${this.auditoriaId},activo:true&fields=_id`)
+          .pipe(
+            switchMap((resInforme) => {
+              const informeId = resInforme?.Data?.[0]?._id;
+              if (!informeId) return of({ Data: [] as any[] });
               // Sin los rechazados en el preinforme: la misma lista que muestra la tabla de hallazgos
-              .get(`hallazgo?query=informe_id:${informeId},activo:true,rechazado__not:true&limit=0&fields=_id,no_hallazgo&sortby=_id&order=asc`),
-            acciones: this.planAuditoriaService
-              .get(`accion-mejora?query=plan_mejoramiento_id:${this.planMejoramientoId},activo:true&limit=0&fields=hallazgo_id`),
-          }).pipe(switchMap(({ hallazgos, acciones }) => of({
-            hallazgos: hallazgos?.Data ?? [],
-            acciones:  acciones?.Data ?? [],
-          })));
-        }),
-        catchError(() => of({ hallazgos: [] as any[], acciones: [] as any[] }))
+              return this.planAuditoriaService.get(
+                `hallazgo?query=informe_id:${informeId},activo:true,rechazado__not:true&limit=0&fields=_id,no_hallazgo&sortby=_id&order=asc`,
+              );
+            }),
+          );
+    this.resumenSub = hallazgos$
+      .pipe(
+        switchMap((resHallazgos) =>
+          forkJoin({
+            hallazgos: of(resHallazgos?.Data ?? []),
+            acciones: this.planAuditoriaService.get(
+              `accion-mejora?query=plan_mejoramiento_id:${this.planMejoramientoId},activo:true&limit=0&fields=hallazgo_id,estado_id`,
+            ),
+          }),
+        ),
       )
-      .subscribe(({ hallazgos, acciones }) => {
-        const conAcciones = new Set(acciones.map((a: any) =>
-          typeof a.hallazgo_id === 'object' ? a.hallazgo_id?._id : a.hallazgo_id));
-        // Mismo número que muestra la tabla (no_hallazgo o la posición en el orden por _id)
-        const numerados: { id: string; numero: string }[] = hallazgos.map((h: any, i: number) => ({ id: h._id, numero: h.no_hallazgo ?? String(i + 1) }));
-        this.totalHallazgos = numerados.length;
-        this.hallazgosFormulados = numerados.filter(h => conAcciones.has(h.id)).length;
-        this.hallazgosPendientes = numerados.filter(h => !conAcciones.has(h.id)).map(h => h.numero);
+      .subscribe({
+        next: ({ hallazgos, acciones }) => {
+          const accionesPlan = acciones?.Data ?? [];
+          this.hallazgosResumen = hallazgos;
+          this.accionesResumen = accionesPlan;
+          const conAcciones = new Set(accionesPlan.map((a: any) =>
+            typeof a.hallazgo_id === 'object' ? a.hallazgo_id?._id : a.hallazgo_id));
+          // Mismo número que muestra la tabla (no_hallazgo o la posición en el orden por _id)
+          const numerados: { id: string; numero: string }[] = hallazgos.map((h: any, i: number) => ({ id: h._id, numero: h.no_hallazgo ?? String(i + 1) }));
+          this.totalHallazgos = numerados.length;
+          this.hallazgosFormulados = numerados.filter(h => conAcciones.has(h.id)).length;
+          this.hallazgosPendientes = numerados.filter(h => !conAcciones.has(h.id)).map(h => h.numero);
+          this.resumenFormulacionCargado = true;
+        },
+        error: () => {
+          this.resumenFormulacionCargado = false;
+          this.alertService.showErrorAlert(
+            'No fue posible validar los hallazgos y acciones del plan. Intente nuevamente antes de enviarlo.',
+          );
+        },
       });
   }
 
@@ -443,9 +581,40 @@ export class RegistrarPlanComponent implements OnInit {
     if (this.soloLectura) return;
     if (!this.planMejoramientoId) return;
 
-    // Basta con que al menos un hallazgo tenga al menos una acción de mejora formulada:
-    // de lo contrario el auditor quedaría sin acciones que dictaminar y no podría aprobar
-    // ni devolver el plan (quedaría atascado en REVISION_PLAN_MEJORAMIENTO_AUDITOR).
+    if (this.esExterna && !this.resumenFormulacionCargado) {
+      this.alertService.showAlert(
+        'No se pudo validar el plan',
+        'Espere a que termine la validación de los hallazgos y acciones antes de enviarlo.',
+      );
+      return;
+    }
+
+    if (this.esExterna && (this.totalHallazgos === 0 || this.hallazgosFormulados === 0)) {
+      this.alertService.showAlert(
+        'Sin acciones formuladas',
+        'Debe formular acciones de mejora para todos los hallazgos antes de enviar el plan a revisión.',
+      );
+      return;
+    }
+
+    if (this.esExterna && this.hallazgosPendientes.length > 0) {
+      this.alertService.showAlert(
+        'Hallazgos pendientes',
+        'Debe formular acciones para todos los hallazgos antes de enviar el plan.',
+      );
+      return;
+    }
+
+    if (this.esExterna && !this.puedeEnviarPlanExterno) {
+      this.alertService.showAlert(
+        'No se puede enviar el plan',
+        'Todas las acciones deben estar pendientes de dictamen o conformes. Corrija las acciones no conformes antes de enviar el plan.',
+      );
+      return;
+    }
+
+    // Para auditoría interna basta con una acción formulada; el flujo externo ya exige
+    // acciones para todos los hallazgos y estados pendientes o conformes.
     if (this.totalHallazgos === 0 || this.hallazgosFormulados === 0) {
       this.alertService.showAlert(
         'Sin acciones formuladas',

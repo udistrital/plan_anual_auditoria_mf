@@ -1,5 +1,5 @@
 import { Injectable } from "@angular/core";
-import { Observable, throwError } from "rxjs";
+import { Observable, of, throwError } from "rxjs";
 import { map, catchError } from "rxjs/operators";
 import { ParametrosService } from "../../core/services/parametros.service";
 import { environment } from "src/environments/environment";
@@ -21,6 +21,11 @@ export class ParametrosUtilsService {
   constructor(
     private readonly parametrosService: ParametrosService
   ) {}
+
+  /** Id configurado del tipo de evaluación Auditoría Externa. */
+  public getTipoEvaluacionExternaId(): Observable<number> {
+    return of(environment.TIPO_EVALUACION.AUDITORIA_EXTERNA_ID);
+  }
 
   /**
    * Obtiene la lista de vigencias desde el servicio de parámetros.

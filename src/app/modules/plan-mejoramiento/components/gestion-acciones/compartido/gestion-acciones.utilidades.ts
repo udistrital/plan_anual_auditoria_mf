@@ -169,6 +169,22 @@ export const columnasGestion = [
   { columnDef: "acciones",    header: "Acciones" },
 ] as const;
 
+/** Ancho (en caracteres) de cada columna del Excel; las de texto largo son más anchas. */
+const ANCHOS_COLUMNA_EXPORTACION: Record<string, number> = {
+  "Hallazgo": 60,
+  "Síntesis de la Acción": 60,
+  "Nombre Auditoría": 30,
+  "Dependencia Líder": 28,
+  "Dependencias de Apoyo": 28,
+  "Auditor(es) del Plan": 28,
+  "Tipo de Evaluación": 20,
+};
+
+/** Ancho a usar para un encabezado; por defecto un ancho cómodo para columnas cortas. */
+export function anchoColumna(encabezado: string): number {
+  return ANCHOS_COLUMNA_EXPORTACION[encabezado] ?? 16;
+}
+
 /** Columnas del Excel exportado (sin "acciones"). */
 export function filaExportacion(f: AccionGestion): Record<string, unknown> {
   return {

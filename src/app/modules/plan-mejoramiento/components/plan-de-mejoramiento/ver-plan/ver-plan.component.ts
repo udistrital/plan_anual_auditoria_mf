@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { Location } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
-import { Subscription } from 'rxjs';
+import { Subscription, catchError, of } from 'rxjs';
 import { PlanAnualAuditoriaMid } from 'src/app/core/services/plan-anual-auditoria-mid.service';
 import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-auditoria.service';
 import { AlertService } from 'src/app/shared/services/alert.service';
@@ -37,6 +37,8 @@ const NOMBRES_ESTADO_PLAN: Record<number, string> = {
 })
 export class VerPlanComponent implements OnInit {
   auditoriaId!: string;
+  /** true cuando el plan es de una auditoría externa (modelo paralelo). */
+  esExterna = false;
   planMejoramientoId!: string;
   auditoria: any = null;
   cargando = true;
@@ -60,10 +62,9 @@ export class VerPlanComponent implements OnInit {
 
   readonly ESTADO_ACCION = environment.ACCION_MEJORA_ESTADOS;
 
-  // El auditor está revisando y el plan está en revisión
+  // El auditor puede dictaminar acciones pendientes en la revisión actual.
   get modoRevision(): boolean {
-    return this.mostrarAccionesRevision()
-      && this.planEstadoId === environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.REVISION_PLAN_MEJORAMIENTO_AUDITOR;
+    return this.mostrarAccionesRevision();
   }
 
   // Plan aprobable solo si hay acciones y todas están APROBADA
@@ -293,8 +294,16 @@ export class VerPlanComponent implements OnInit {
   }
 
   mostrarAccionesRevision(): boolean {
-    // Aprobar/Rechazar solo cuando el plan está pendiente de revisión del auditor.
-    if (this.estadoPlanId !== environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.REVISION_PLAN_MEJORAMIENTO_AUDITOR) {
+    const estadosPlan = environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO;
+    const enRevision = this.estadoPlanId === estadosPlan.REVISION_PLAN_MEJORAMIENTO_AUDITOR;
+    const rechazoExternoConPendientes = this.esExterna
+      && this.estadoPlanId === estadosPlan.RECHAZADO_PLAN_MEJORAMIENTO
+      && this.accionesPlan.some(a => a.estadoId === this.ESTADO_ACCION.RECHAZADA)
+      && this.accionesPlan.some(a => a.estadoId === this.ESTADO_ACCION.PENDIENTE_REVISION);
+
+    // Un rechazo externo marca el plan como rechazado, pero no debe bloquear el dictamen
+    // de las demás acciones pendientes de la revisión actual.
+    if (!enRevision && !rechazoExternoConPendientes) {
       return false;
     }
     return this.rolService.permisoCreacion([
@@ -302,6 +311,15 @@ export class VerPlanComponent implements OnInit {
       environment.ROL.AUDITOR_EXPERTO,
       environment.ROL.AUDITOR,
     ]);
+  }
+
+  /**
+   * Consolidación del plan completo (botones globales "Aprobar plan" / "Devolver con observaciones").
+   * En auditorías externas el dictamen es incremental por acción, no se consolida el plan entero,
+   * así que estos botones no aplican; el dictamen de cada acción se registra individualmente.
+   */
+  mostrarConsolidacionPlan(): boolean {
+    return !this.esExterna && this.mostrarAccionesRevision();
   }
 
   constructor(
@@ -334,12 +352,59 @@ export class VerPlanComponent implements OnInit {
   }
 
   private cargarDatos(): void {
+    // El id de ruta puede ser auditoria_id (interno) o auditoria_externa_id (externo): se resuelve
+    // primero el plan externo; si existe, la vista se carga desde el modelo paralelo externo.
+    this.planAuditoriaService
+      .get(`plan-mejoramiento?query=auditoria_externa_id:${this.auditoriaId},activo:true&limit=1`)
+      .pipe(catchError(() => of({ Data: [] })))
+      .subscribe({
+        next: (res) => {
+          if (res?.Data?.length > 0) {
+            this.esExterna = true;
+            this.cargarDatosExterna();
+          } else {
+            this.cargarDatosInterna();
+          }
+        },
+        error: () => { this.cargando = false; },
+      });
+  }
+
+  private cargarDatosInterna(): void {
     this.planAuditoriaMid.get(`auditoria/${this.auditoriaId}`).subscribe({
       next: (res) => {
         this.auditoria = res.Data;
         this.cargarPlan();
       },
       error: () => { this.cargando = false; }
+    });
+  }
+
+  /** Auditoría externa: detalle unificado del MID (auditoría + hallazgos + plan). */
+  private cargarDatosExterna(): void {
+    this.planAuditoriaMid.get(`auditoria-externa/${this.auditoriaId}`).subscribe({
+      next: (res) => {
+        const ext = res?.Data;
+        if (!ext) { this.cargando = false; return; }
+        this.auditoria = {
+          ...ext,
+          titulo: ext.nombre_auditoria,
+          consecutivo_no_auditoria: ext.codigo_entidad,
+          dependencia_nombre: ext.dependencias_nombre,
+        };
+        const plan = ext.plan_mejoramiento;
+        if (plan?._id) {
+          this.planMejoramientoId = plan._id;
+          this.planEstadoId = plan.estado_id ?? null;
+          this.estadoPlanId = plan.estado_id ?? null;
+          this.fuenteNombre = this.fuentes[plan.fuente] ?? '';
+          this.fechaInicioPlan = plan.fecha_apertura ?? null;
+          this.cargarEstadosAcciones();
+          this.cargarAuditoresPlan();
+        }
+        this.cargando = false;
+      },
+      error: () => { this.cargando = false; },
     });
   }
 
@@ -380,6 +445,11 @@ export class VerPlanComponent implements OnInit {
         },
         error: () => { this.accionesPlan = []; }
       });
+  }
+
+  actualizarEstadoPlan(estadoId: number): void {
+    this.estadoPlanId = estadoId;
+    this.planEstadoId = estadoId;
   }
 
   private cargarAuditoresPlan(): void {
