@@ -208,6 +208,9 @@ export const environment = {
       APROBADO_PLAN_MEJORAMIENTO: 5334,
       RECHAZADO_PLAN_MEJORAMIENTO: 5335,
       FIN_PLAN_MEJORAMIENTO: 5336,
+      // #979 PROVISIONAL: «En firma de dependencias» aún no existe en Parámetros. Se propone en la máquina
+      // de estados; cuando se cree, reemplazar -1 por su Id (también en el MID).
+      FIRMA_DEPENDENCIAS_PLAN_MEJORAMIENTO: -1,
     },
   },
 

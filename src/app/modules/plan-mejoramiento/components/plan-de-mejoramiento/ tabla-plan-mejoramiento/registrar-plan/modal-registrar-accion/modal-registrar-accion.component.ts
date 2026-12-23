@@ -18,6 +18,8 @@ export interface DatosModalAccion {
   fechaAprobacionInforme: string | null;
   /** Inicio (apertura) del plan: es la fecha de inicio de toda acción (#959) */
   fechaInicioPlan?: string | null;
+  /** Fin del plan (#979): ninguna acción puede terminar después */
+  fechaFinPlan?: string | null;
 }
 
 export interface Dependencia {
@@ -118,7 +120,7 @@ export class ModalRegistrarAccionComponent implements OnInit {
     if (!fechaInicio) return { fechaInicio: null, fechaFin: null };
     const propuesta = new Date(fechaInicio);
     propuesta.setDate(propuesta.getDate() + 180);
-    const maxima = sumarMeses(fechaInicio, environment.MESES_MAXIMOS_EJECUCION);
+    const maxima = this.limiteFechaFin(fechaInicio);
     return { fechaInicio, fechaFin: propuesta > maxima ? maxima : propuesta };
   }
 
@@ -139,10 +141,24 @@ export class ModalRegistrarAccionComponent implements OnInit {
     return this.form?.getRawValue().fechaInicio ?? null;
   }
 
-  /** Último día que se puede elegir: el inicio del plan más `MESES_MAXIMOS_EJECUCION` meses. */
+  /**
+   * Último día que se puede elegir: el inicio del plan más `MESES_MAXIMOS_EJECUCION` meses, sin pasar de la
+   * fecha fin del plan (#979).
+   */
   get fechaMaxima(): Date | null {
     const inicio = this.fechaMinima;
-    return inicio ? sumarMeses(new Date(inicio), environment.MESES_MAXIMOS_EJECUCION) : null;
+    return inicio ? this.limiteFechaFin(new Date(inicio)) : null;
+  }
+
+  /** Fin del plan (#979), si está definido */
+  get fechaFinPlan(): Date | null {
+    return parsearFechaCalendario(this.data.fechaFinPlan);
+  }
+
+  private limiteFechaFin(inicio: Date): Date {
+    const porMeses = sumarMeses(inicio, environment.MESES_MAXIMOS_EJECUCION);
+    const finPlan = this.fechaFinPlan;
+    return finPlan && finPlan < porMeses ? finPlan : porMeses;
   }
 
   readonly mesesMaximos = environment.MESES_MAXIMOS_EJECUCION;
@@ -344,6 +360,7 @@ export class ModalRegistrarAccionComponent implements OnInit {
         },
         responsablesNuevos,
         responsablesAEliminar,
+        lideres:          [...this.lideres],
         responsablesActualizar,
       };
 

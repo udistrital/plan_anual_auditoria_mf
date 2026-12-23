@@ -1,0 +1,189 @@
+<div class="tarjeta">
+  <div class="tarjeta-encabezado">
+    <div class="d-flex align-items-center espacio-2">
+      <mat-icon color="primary">draw</mat-icon>
+      <div>
+        <span class="seccion-titulo">Confirmación y firma de las dependencias</span>
+        <small class="d-block texto-secundario">
+          @if (esExterna && enFormulacion) {
+            Cada dependencia con hallazgos asignados confirma sus acciones. Con la última confirmación el plan pasa al auditor.
+          } @else if (esExterna) {
+            Confirmaciones de las dependencias con hallazgos asignados.
+          } @else if (enFirma) {
+            Firman los jefes, uno a la vez. Con la última firma el plan pasa al auditor.
+          } @else if (enFormulacion) {
+            Cada dependencia que lidera acciones las confirma. Con la última confirmación se genera el documento para firmar.
+          } @else {
+            Confirmaciones y firmas del documento vigente del plan.
+          }
+        </small>
+      </div>
+    </div>
+    <div class="d-flex align-items-center espacio-2">
+      @if (resumen && participantes.length) {
+        <span class="chip chip-progreso" [class.chip-completo]="progresoCompleto">
+          <mat-icon>{{ progresoCompleto ? 'task_alt' : 'pending' }}</mat-icon>
+          {{ textoProgreso }}
+        </span>
+      }
+      <button mat-icon-button color="primary" type="button" [disabled]="cargando || procesando"
+        (click)="cargar()" matTooltip="Actualizar" aria-label="Actualizar el estado de las firmas">
+        <mat-icon>refresh</mat-icon>
+      </button>
+    </div>
+  </div>
+
+  <div class="tarjeta-cuerpo cuerpo-panel">
+    @if (cargando) {
+      <mat-spinner diameter="28" class="mx-auto"></mat-spinner>
+    } @else if (resumen) {
+      @if (textoTurno) {
+        <div class="aviso aviso-turno" role="status">
+          <mat-icon>hourglass_top</mat-icon>
+          <span>{{ textoTurno }}</span>
+        </div>
+      }
+
+      @if (enFormulacion && resumen.pendientes_generar.length) {
+        <div class="aviso aviso-pendiente">
+          <mat-icon>info</mat-icon>
+          <div>
+            <b>{{ esExterna ? 'Para enviar el plan al auditor falta:' : 'Para generar el documento falta:' }}</b>
+            <ul>
+              @for (motivo of resumen.pendientes_generar; track motivo) {
+                <li>{{ motivo }}</li>
+              }
+            </ul>
+          </div>
+        </div>
+      }
+
+      @if (sinParticipacion.length) {
+        <div class="aviso aviso-neutro">
+          <mat-icon>visibility_off</mat-icon>
+          <span>
+            {{ esExterna ? 'No confirman porque no tienen hallazgos asignados:' : 'No confirman ni firman porque no lideran acciones:' }}
+            @for (dep of sinParticipacion; track dep.dependencia_id; let ultima = $last) {
+              <b>{{ dep.nombre }}</b> ({{ dep.acciones_apoyo ? 'solo apoya ' + dep.acciones_apoyo + ' acción(es)' : 'sin acciones' }}){{ ultima ? '.' : ', ' }}
+            }
+            Verifique que ninguna deba formular acciones.
+          </span>
+        </div>
+      }
+
+      @if (participantes.length) {
+        <div class="tabla-contenedor">
+          <table class="tabla-firmas" [class.tabla-externa]="esExterna">
+            <colgroup>
+              <col class="col-dependencia">
+              <col class="col-acciones">
+              <col class="col-estado">
+              @if (!esExterna) {
+                <col class="col-estado">
+              }
+              <col class="col-accion">
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Dependencia</th>
+                <th>{{ esExterna ? 'Hallazgos' : 'Acciones' }}</th>
+                <th>Confirmación</th>
+                @if (!esExterna) {
+                  <th>Firma del jefe</th>
+                }
+                <th class="celda-accion"><span class="visualmente-oculto">Acción</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (dep of participantes; track dep.dependencia_id) {
+                <tr [class.fila-propia]="esMia(dep)">
+                  <td class="celda-dependencia">{{ dep.nombre }}</td>
+                  <td>
+                    @if (esExterna) {
+                      {{ dep.hallazgos_asignados ?? 0 }} asignado(s)
+                      <small class="d-block texto-secundario">{{ dep.acciones_lider }} acción(es) que lidera</small>
+                    } @else {
+                      {{ dep.acciones_lider }} lidera
+                      @if (dep.acciones_apoyo) {
+                        <small class="d-block texto-secundario">{{ dep.acciones_apoyo }} de apoyo</small>
+                      }
+                    }
+                  </td>
+                  <td>
+                    @if (dep.confirmacion) {
+                      <span class="estado estado-ok"><mat-icon>check_circle</mat-icon> Confirmada</span>
+                      <small class="d-block texto-secundario">{{ dep.confirmacion.fecha | date: 'dd/MM/yyyy HH:mm' }}</small>
+                    } @else {
+                      <span class="estado estado-pendiente"><mat-icon>schedule</mat-icon> Pendiente</span>
+                    }
+                  </td>
+                  @if (!esExterna) {
+                  <td>
+                    @if (dep.firma) {
+                      <span class="estado estado-ok"><mat-icon>verified</mat-icon> Firmada</span>
+                      <small class="d-block texto-secundario">{{ dep.firma.nombre }}</small>
+                      <small class="d-block texto-secundario">{{ dep.firma.fecha | date: 'dd/MM/yyyy HH:mm' }}</small>
+                    } @else if (enFirma) {
+                      <span class="estado estado-pendiente"><mat-icon>schedule</mat-icon> Pendiente</span>
+                    } @else {
+                      <span class="texto-secundario">—</span>
+                    }
+                  </td>
+                  }
+                  <td class="celda-accion">
+                    @if (puedeConfirmar(dep)) {
+                      @if (dep.confirmacion) {
+                        <button mat-stroked-button color="primary" class="boton-secundario boton-fila" [disabled]="procesando" (click)="retirarConfirmacion(dep)">
+                          <mat-icon>undo</mat-icon> Quitar confirmación
+                        </button>
+                      } @else {
+                        <button mat-raised-button color="primary" class="boton-fila" [disabled]="procesando" (click)="confirmar(dep)">
+                          <mat-icon>task_alt</mat-icon> Confirmar acciones
+                        </button>
+                      }
+                    }
+                    @if (puedeFirmar(dep)) {
+                      <button mat-raised-button color="primary" class="boton-fila" [disabled]="procesando || !!resumen.turno" (click)="firmar(dep)">
+                        <mat-icon>draw</mat-icon> Firmar
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="texto-secundario mb-0">
+          {{ esExterna
+            ? 'La auditoría externa no tiene hallazgos asignados a dependencias.'
+            : 'Ninguna dependencia auditada lidera acciones todavía. Cuando se registren acciones con su dependencia líder, aparecerán aquí.' }}
+        </p>
+      }
+
+      @if (resumen.documento || puedeGenerar || dependenciaParaReabrir) {
+        <div class="acciones-panel">
+          @if (dependenciaParaReabrir) {
+            <button mat-stroked-button color="warn" [disabled]="procesando || !!resumen.turno" (click)="reabrir()">
+              <mat-icon>lock_open</mat-icon> Reabrir plan
+            </button>
+          }
+          @if (puedeGenerar) {
+            <button mat-stroked-button color="primary" class="boton-secundario" [disabled]="procesando" (click)="generarDocumento()">
+              <mat-icon>{{ esExterna ? 'send' : 'description' }}</mat-icon> {{ esExterna ? 'Enviar al auditor' : 'Generar documento' }}
+            </button>
+          }
+          @if (resumen.documento) {
+            <button mat-stroked-button color="primary" class="boton-secundario" (click)="verDocumento()">
+              <mat-icon>picture_as_pdf</mat-icon> Ver documento
+            </button>
+          }
+        </div>
+      }
+
+      @if (procesando) {
+        <mat-spinner diameter="24" class="mx-auto"></mat-spinner>
+      }
+    }
+  </div>
+</div>

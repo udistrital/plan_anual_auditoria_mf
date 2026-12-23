@@ -50,14 +50,15 @@ export class FirmaElectronicaService {
 
   firmar(solicitudes: SolicitudFirmaElectronica[]): Observable<any> {
     // En la etapa final el servicio exige metadatos.firmantes y metadatos.representantes, que son
-    // los que se guardan en documentos_crud y en Nuxeo; se copian de los que se estampan en el PDF
+    // los que se guardan en documentos_crud y en Nuxeo. Por defecto se copian de los que se estampan en el
+    // PDF; un documento con varios firmantes sucesivos (#979) envía en metadatos la lista completa
     const payload = solicitudes.map((solicitud) => ({
       ...solicitud,
       etapa_firma: solicitud.etapa_firma ?? ETAPA_FIRMA_FINAL,
       metadatos: {
         ...solicitud.metadatos,
-        firmantes: solicitud.firmantes,
-        representantes: solicitud.representantes,
+        firmantes: solicitud.metadatos?.["firmantes"] ?? solicitud.firmantes,
+        representantes: solicitud.metadatos?.["representantes"] ?? solicitud.representantes,
       },
     }));
 

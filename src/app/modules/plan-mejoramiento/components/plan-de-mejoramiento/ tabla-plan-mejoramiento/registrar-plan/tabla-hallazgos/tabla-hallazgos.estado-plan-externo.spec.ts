@@ -5,39 +5,34 @@ import { TablaHallazgosComponent } from './tabla-hallazgos.component';
 const PLAN = environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO;
 const ACCION = environment.ACCION_MEJORA_ESTADOS;
 
-function crearComponente(planAuditoriaService: any): TablaHallazgosComponent {
-  return new (TablaHallazgosComponent as any)(
+function crearComponente(planAuditoriaService: any, firmaPlan: any = {}): TablaHallazgosComponent {
+  const component = new (TablaHallazgosComponent as any)(
     planAuditoriaService, {}, {}, {}, {}, {}, {}, {}, {}, {},
   );
+  component.firmaPlan = firmaPlan;
+  return component;
 }
 
 describe('TablaHallazgosComponent - estado global de planes externos', () => {
-  it('pasa el plan a rechazado cuando el auditor rechaza una acción externa', async () => {
-    const planAuditoriaService = {
-      get: jest.fn().mockReturnValue(of({ Data: { estado_id: PLAN.REVISION_PLAN_MEJORAMIENTO_AUDITOR } })),
-      post: jest.fn().mockReturnValue(of({ Data: {} })),
+  it('devuelve el plan por el MID cuando el auditor rechaza una acción externa', async () => {
+    const planAuditoriaService = { post: jest.fn() };
+    const firmaPlan = {
+      devolverPorAccion: jest.fn().mockReturnValue(of({ estado_id: PLAN.RECHAZADO_PLAN_MEJORAMIENTO })),
     };
-    const component = crearComponente(planAuditoriaService);
+    const component = crearComponente(planAuditoriaService, firmaPlan);
     component.esExterna = true;
     component.planMejoramientoId = 'plan-externo';
     component.usuarioId = 25;
     component.role = 'AUDITOR';
     const emitirEstado = jest.spyOn(component.estadoPlanCambiado, 'emit');
 
-    await (component as any).registrarEstadoPlanExterno(
-      PLAN.RECHAZADO_PLAN_MEJORAMIENTO,
-      'La acción requiere correcciones.',
-    );
+    await (component as any).devolverPlanExterno('accion-1', 'La acción requiere correcciones.');
 
-    expect(planAuditoriaService.post).toHaveBeenCalledWith(
-      'plan-mejoramiento-estado',
-      expect.objectContaining({
-        plan_mejoramiento_id: 'plan-externo',
-        usuario_id: 25,
-        estado_id: PLAN.RECHAZADO_PLAN_MEJORAMIENTO,
-        fase_id: environment.AUDITORIA_FASE.PLAN_MEJORAMIENTO,
-      }),
+    expect(firmaPlan.devolverPorAccion).toHaveBeenCalledWith(
+      'plan-externo', 'accion-1', 25, 'AUDITOR', 'La acción requiere correcciones.',
     );
+    // El navegador ya no escribe el estado: el MID quita además los checks del hallazgo
+    expect(planAuditoriaService.post).not.toHaveBeenCalled();
     expect(emitirEstado).toHaveBeenCalledWith(PLAN.RECHAZADO_PLAN_MEJORAMIENTO);
   });
 
@@ -87,11 +82,12 @@ describe('TablaHallazgosComponent - estado global de planes externos', () => {
     expect(planAuditoriaService.get).toHaveBeenCalledTimes(1);
   });
 
-  it('deja el plan rechazado tras corregir una acción y espera el envío manual', () => {
+  it('deja el plan rechazado tras corregir una acción y espera la confirmación', async () => {
     const planAuditoriaService = {
       post: jest.fn().mockReturnValue(of({ Data: {} })),
     };
-    const component = crearComponente(planAuditoriaService);
+    const firmaPlan = { prepararEdicion: jest.fn().mockResolvedValue({}) };
+    const component = crearComponente(planAuditoriaService, firmaPlan);
     component.esExterna = true;
     component.planMejoramientoId = 'plan-externo';
     const emitirEstado = jest.spyOn(component.estadoPlanCambiado, 'emit');
@@ -101,8 +97,8 @@ describe('TablaHallazgosComponent - estado global de planes externos', () => {
     (component as any).recargarTrasCambio = jest.fn();
     (component as any).alertService = { showSuccessAlert: jest.fn() };
 
-    (component as any).actualizarAccion(
-      { accion: {}, responsablesNuevos: [], responsablesAEliminar: [], responsablesActualizar: [] },
+    await (component as any).actualizarAccion(
+      { accion: {}, responsablesNuevos: [], responsablesAEliminar: [], responsablesActualizar: [], lideres: [7] },
       { accionId: 'accion-1', numero: '1', estadoId: ACCION.RECHAZADA },
       { hallazgoId: 'hallazgo-1' },
     );

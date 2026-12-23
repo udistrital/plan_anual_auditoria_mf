@@ -1,0 +1,161 @@
+/* Estilos comunes en ../vista-plan.css. Espaciado uniforme de 12px entre bloques del panel. */
+
+.cuerpo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ─── Indicador de avance ────────────────────────────────────────────────── */
+
+.chip-progreso {
+  background-color: #fafafa;
+  color: #616161;
+  border-color: #e0e0e0;
+}
+
+.chip-completo {
+  background-color: #e8f5e9;
+  color: #1b5e20;
+  border-color: #a5d6a7;
+}
+
+/* ─── Avisos ─────────────────────────────────────────────────────────────── */
+
+.aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.aviso mat-icon {
+  flex-shrink: 0;
+  font-size: 20px;
+  height: 20px;
+  width: 20px;
+}
+
+.aviso ul {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+
+.aviso-pendiente { background-color: #fff8e1; border-color: #ffe082; color: #5d4600; }
+.aviso-pendiente mat-icon { color: #8d6e00; }
+.aviso-turno     { background-color: #e3f2fd; border-color: #90caf9; color: #0d3c61; }
+.aviso-turno mat-icon { color: #1565c0; }
+.aviso-neutro    { background-color: #fafafa; border-color: #e0e0e0; color: #616161; }
+.aviso-neutro mat-icon { color: #9e9e9e; }
+
+/* ─── Tabla de dependencias ──────────────────────────────────────────────── */
+
+.tabla-contenedor {
+  overflow-x: auto;
+  border: 1px solid #eeeeee;
+  border-radius: 6px;
+}
+
+.tabla-firmas {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+/* La columna de acción cabe «Quitar confirmación», el botón más ancho */
+.col-dependencia { width: 26%; }
+.col-acciones    { width: 11%; }
+.col-estado      { width: 19%; }
+.col-accion      { width: 25%; }
+
+/* Externas: sin columna de firma; la dependencia y la confirmación toman ese espacio */
+.tabla-externa .col-dependencia { width: 38%; }
+.tabla-externa .col-estado      { width: 26%; }
+
+/* Mismo estilo que .etiqueta de las tarjetas de datos */
+.tabla-firmas th {
+  padding: 8px 12px;
+  background-color: #fafafa;
+  border-bottom: 1px solid #e0e0e0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #757575;
+  text-align: left;
+}
+
+.tabla-firmas td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #eeeeee;
+  vertical-align: middle;
+}
+
+.tabla-firmas tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* La dependencia del usuario se resalta para ubicar su fila */
+.fila-propia td {
+  background-color: #fffdf6;
+}
+
+.fila-propia .celda-dependencia {
+  box-shadow: inset 3px 0 0 var(--md-primary-500);
+}
+
+.celda-dependencia {
+  font-weight: 600;
+}
+
+.celda-accion {
+  text-align: right;
+}
+
+.boton-fila {
+  white-space: nowrap;
+}
+
+.estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.estado mat-icon {
+  font-size: 18px;
+  height: 18px;
+  width: 18px;
+}
+
+.estado-ok        { color: #2e7d32; }
+.estado-pendiente { color: #b26a00; }
+
+.visualmente-oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+/* ─── Acciones del panel ─────────────────────────────────────────────────── */
+
+.acciones-panel {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 768px) {
+  .acciones-panel button {
+    flex: 1 1 100%;
+  }
+}

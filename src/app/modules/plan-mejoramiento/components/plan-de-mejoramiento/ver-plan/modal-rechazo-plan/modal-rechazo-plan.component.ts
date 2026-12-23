@@ -1,10 +1,9 @@
 import { Component, Inject, OnInit } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-auditoria.service';
+import { FirmaPlanMejoramientoService } from 'src/app/modules/plan-mejoramiento/services/firma-plan-mejoramiento.service';
 import { AlertService } from 'src/app/shared/services/alert.service';
 import { NotificacionesPlanMejoramientoService } from 'src/app/shared/services/notificaciones-plan-mejoramiento.service';
-import { environment } from 'src/environments/environment';
 
 export interface DatosModalRechazoPlan {
   planMejoramientoId: string;
@@ -33,7 +32,7 @@ export class ModalRechazoPlanComponent implements OnInit {
     @Inject(MAT_DIALOG_DATA) public data: DatosModalRechazoPlan,
     private readonly dialogRef: MatDialogRef<ModalRechazoPlanComponent>,
     private readonly fb: FormBuilder,
-    private readonly planAuditoriaService: PlanAnualAuditoriaService,
+    private readonly firmaPlan: FirmaPlanMejoramientoService,
     private readonly alertService: AlertService,
     private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
   ) {}
@@ -64,19 +63,14 @@ export class ModalRechazoPlanComponent implements OnInit {
     });
   }
 
+  /**
+   * Por el MID (#979): cambia el estado solo si el plan sigue en revisión, quita los checks de todas las
+   * dependencias y retira el PDF firmado, que queda desactualizado.
+   */
   private rechazar(): void {
-    const body = {
-      plan_mejoramiento_id:   this.data.planMejoramientoId,
-      usuario_id:             this.data.usuarioId,
-      usuario_rol:            this.data.role,
-      observacion:            this.form.value.observacion.trim(),
-      estado_id:              environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.RECHAZADO_PLAN_MEJORAMIENTO,
-      fase_id:                environment.AUDITORIA_FASE.PLAN_MEJORAMIENTO,
-      fecha_ejecucion_estado: new Date().toISOString(),
-      activo:                 true,
-    };
+    const body = { observacion: this.form.value.observacion.trim() };
 
-    this.planAuditoriaService.post('plan-mejoramiento-estado', body).subscribe({
+    this.firmaPlan.devolver(this.data.planMejoramientoId, this.data.usuarioId, this.data.role, body.observacion).subscribe({
       next: () => {
         // NOT-007: aviso a la dependencia y a sus ejecutores (inactivo con NOTIFICACIONES_HABILITADAS en false)
         if (this.data.auditoriaId) {
@@ -91,8 +85,8 @@ export class ModalRechazoPlanComponent implements OnInit {
         this.alertService.showSuccessAlert('El plan fue devuelto a la dependencia para su subsanación.', 'Plan devuelto');
         this.dialogRef.close(true);
       },
-      error: () => {
-        this.alertService.showErrorAlert('Error al devolver el plan de mejoramiento.');
+      error: (error) => {
+        this.alertService.showErrorAlert(this.firmaPlan.mensajeError(error, 'Error al devolver el plan de mejoramiento.'));
       },
     });
   }

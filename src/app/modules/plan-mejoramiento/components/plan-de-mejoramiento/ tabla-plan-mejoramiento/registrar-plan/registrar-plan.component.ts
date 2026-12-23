@@ -6,19 +6,17 @@ import { AlertService } from 'src/app/shared/services/alert.service';
 import { RolService } from 'src/app/core/services/rol.service';
 import { UserService } from 'src/app/core/services/user.service';
 import { ParametrosUtilsService, Parametro } from 'src/app/shared/services/parametros.service';
-import { esDiaHabil, fechasPlanDesdeAprobacion } from 'src/app/shared/utils/dias-habiles.util';
+import { esDiaHabil, fechasPlanDesdeAprobacion, sumarMeses } from 'src/app/shared/utils/dias-habiles.util';
 import { environment } from 'src/environments/environment';
 import { Auditoria } from 'src/app/shared/data/models/auditoria';
 import { MatDialog } from '@angular/material/dialog';
 import { ModalVerDocumentoComponent } from 'src/app/shared/elements/components/dialogs/modal-ver-documento/modal-ver-documento.component';
 import { catchError, firstValueFrom, forkJoin, of, Subscription, switchMap } from 'rxjs';
-import { NuxeoService } from 'src/app/core/services/nuxeo.service';
-import { ReferenciaPdfService } from 'src/app/core/services/referencia-pdf.service';
-import { NotificacionesPlanMejoramientoService } from 'src/app/shared/services/notificaciones-plan-mejoramiento.service';
+import { FirmaPlanMejoramientoService } from 'src/app/modules/plan-mejoramiento/services/firma-plan-mejoramiento.service';
 import { AuditoresPlanMejoramientoService } from 'src/app/shared/services/auditores-plan-mejoramiento.service';
 import { DatosAsignarEjecutoresPlan, DependenciaPlan, ModalAsignarEjecutoresPlanComponent } from '../../ver-plan/modal-asignar-ejecutores-plan/modal-asignar-ejecutores-plan.component';
 import { parsearFechaCalendario } from "../../../../../../shared/utils/fecha-calendario.util";
-import { AccionResumenPlan, planExternoListoParaEnviar } from './registrar-plan.utilidades';
+import { AccionResumenPlan } from './registrar-plan.utilidades';
 
 @Component({
     selector: 'app-registrar-plan',
@@ -34,14 +32,19 @@ export class RegistrarPlanComponent implements OnInit {
   esExterna = false;
   private soloLecturaForzada = false;
   cargando = true;
-  enviando = false;
   soloLectura = false;
+  /** Se recrea la tabla cuando el plan cambia de estado, para que tome el modo de solo lectura */
+  mostrarTabla = true;
   fuenteSeleccionada: number | null = null;
   fuentes: Parametro[] = [];
 
   // Encabezado y resumen de la formulación (todo el plan, no solo la página de la tabla)
   estadoPlanId: number | null = null;
   fechaLimite: string | null = null;
+  /** Inicio y fin del plan (#979): el fin es el tope de las acciones, hasta 12 meses desde el inicio */
+  fechaInicioPlan: Date | null = null;
+  fechaFinPlan: Date | null = null;
+  guardandoFechaFin = false;
   auditoresPlan = '';
   mostrarInformacion = true;
   totalHallazgos = 0;
@@ -112,6 +115,7 @@ export class RegistrarPlanComponent implements OnInit {
       [estados.REVISION_PLAN_MEJORAMIENTO_AUDITOR]: 'En revisión del auditor',
       [estados.APROBADO_PLAN_MEJORAMIENTO]:         'Aprobado',
       [estados.RECHAZADO_PLAN_MEJORAMIENTO]:        'Devuelto con observaciones',
+      [estados.FIRMA_DEPENDENCIAS_PLAN_MEJORAMIENTO]: 'En firma de dependencias',
       [estados.FIN_PLAN_MEJORAMIENTO]:              'Finalizado',
     };
     return this.estadoPlanId === null ? '' : (nombres[this.estadoPlanId] ?? '');
@@ -121,12 +125,8 @@ export class RegistrarPlanComponent implements OnInit {
     return this.estadoPlanId === environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.RECHAZADO_PLAN_MEJORAMIENTO;
   }
 
-  get puedeEnviarPlanExterno(): boolean {
-    return this.resumenFormulacionCargado
-      && planExternoListoParaEnviar(this.hallazgosResumen, this.accionesResumen, {
-        pendiente: environment.ACCION_MEJORA_ESTADOS.PENDIENTE_REVISION,
-        conforme: environment.ACCION_MEJORA_ESTADOS.APROBADA,
-      });
+  get planEnFirma(): boolean {
+    return this.estadoPlanId === environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.FIRMA_DEPENDENCIAS_PLAN_MEJORAMIENTO;
   }
 
   get dependenciasAuditadas(): string {
@@ -160,26 +160,23 @@ export class RegistrarPlanComponent implements OnInit {
   }
 
   get mensajeBarra(): string {
-    if (this.esExterna && !this.resumenFormulacionCargado) {
-      return 'Validando que todos los hallazgos tengan acciones pendientes o conformes antes de habilitar el envío.';
-    }
     if (this.hallazgosFormulados === 0) {
-      return 'Modo de edición activo. Formule al menos una acción de mejora antes de enviar el plan al auditor.';
+      return 'Modo de edición activo. Formule al menos una acción de mejora; luego cada dependencia confirma las suyas.';
     }
     if (this.hallazgosPendientes.length) {
       const lista = this.hallazgosPendientes.slice(0, 5).join(', ');
       const resto = this.hallazgosPendientes.length > 5 ? '…' : '';
-      return `Modo de edición activo. Recuerde formular acciones para el/los hallazgo(s) ${lista}${resto} antes de enviar al auditor.`;
+      return `Modo de edición activo. Recuerde formular acciones para el/los hallazgo(s) ${lista}${resto} antes de confirmar.`;
     }
     if (this.esExterna && this.accionesResumen.some(
       accion => accion.estado_id === environment.ACCION_MEJORA_ESTADOS.RECHAZADA,
     )) {
-      return 'Corrija todas las acciones no conformes antes de enviar el plan al auditor.';
+      return 'Corrija todas las acciones no conformes antes de confirmar.';
     }
     if (this.esExterna) {
-      return 'Todos los hallazgos tienen acciones pendientes o conformes; puede enviar el plan al auditor.';
+      return 'Todos los hallazgos tienen acciones pendientes o conformes: cada dependencia puede confirmar las suyas.';
     }
-    return 'Modo de edición activo. Todos los hallazgos tienen acciones formuladas; puede enviar el plan al auditor.';
+    return 'Modo de edición activo. Todos los hallazgos tienen acciones formuladas: cada dependencia puede confirmar las suyas.';
   }
 
   // La barra de avance se marca como completada (verde) cuando el 100% de los hallazgos tienen acciones
@@ -187,8 +184,8 @@ export class RegistrarPlanComponent implements OnInit {
     return this.totalHallazgos > 0 && this.porcentajeFormulacion === 100;
   }
 
-  private usuarioId = 0;
-  private role: string | null = null;
+  usuarioId = 0;
+  role: string | null = null;
 
   constructor(
     private readonly dialog: MatDialog,
@@ -197,14 +194,12 @@ export class RegistrarPlanComponent implements OnInit {
     private readonly alertaService: AlertService,
     private readonly planAuditoriaMid: PlanAnualAuditoriaMid,
     private readonly planAuditoriaService: PlanAnualAuditoriaService,
-    private readonly referenciaPdfService: ReferenciaPdfService,
     private readonly alertService: AlertService,
     private readonly rolService: RolService,
     private readonly userService: UserService,
     private readonly planAnualAuditoriaMid: PlanAnualAuditoriaMid,
     private readonly parametrosUtilsService: ParametrosUtilsService,
-    private readonly nuxeoService: NuxeoService,
-    private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
+    private readonly firmaPlan: FirmaPlanMejoramientoService,
     private readonly auditoresPlanService: AuditoresPlanMejoramientoService,
   ) {}
 
@@ -282,6 +277,7 @@ export class RegistrarPlanComponent implements OnInit {
         this.fuenteSeleccionada = plan.fuente ?? null;
         this.estadoPlanId = plan.estado_id ?? null;
         this.fechaLimite = plan.fecha_limite ?? null;
+        this.aplicarFechasPlan(plan);
         this.cargarDatosEncabezado();
         this.abrirPlanExterno(plan, ext.fecha_informe_final);
       },
@@ -306,6 +302,7 @@ export class RegistrarPlanComponent implements OnInit {
         : new Date();
       const { fechaApertura, fechaLimite } = fechasPlanDesdeAprobacion(base, environment.DIAS_FORMULACION_PLAN);
       this.fechaLimite = fechaLimite.toISOString();
+      this.fechaInicioPlan = parsearFechaCalendario(fechaApertura);
       this.planAuditoriaService
         .put(`plan-mejoramiento/${plan._id}`, {
           fecha_apertura: fechaApertura.toISOString(),
@@ -333,6 +330,7 @@ export class RegistrarPlanComponent implements OnInit {
             this.fuenteSeleccionada = plan.fuente ?? null;
             this.estadoPlanId = plan.estado_id ?? null;
             this.fechaLimite = plan.fecha_limite ?? null;
+            this.aplicarFechasPlan(plan);
             this.cargarDatosEncabezado();
 
             // Un plan «Sin plan» que se abre por primera vez pasa a «En formulación» (estado 7082). Las fechas son
@@ -577,106 +575,59 @@ export class RegistrarPlanComponent implements OnInit {
     this.guardarFuente(undefined, confirmar);
   }
 
-  enviarAuditor(): void {
-    if (this.soloLectura) return;
-    if (!this.planMejoramientoId) return;
+  // ─── Fechas del plan y firma (#979) ──────────────────────────────────────────
 
-    if (this.esExterna && !this.resumenFormulacionCargado) {
-      this.alertService.showAlert(
-        'No se pudo validar el plan',
-        'Espere a que termine la validación de los hallazgos y acciones antes de enviarlo.',
-      );
-      return;
-    }
-
-    if (this.esExterna && (this.totalHallazgos === 0 || this.hallazgosFormulados === 0)) {
-      this.alertService.showAlert(
-        'Sin acciones formuladas',
-        'Debe formular acciones de mejora para todos los hallazgos antes de enviar el plan a revisión.',
-      );
-      return;
-    }
-
-    if (this.esExterna && this.hallazgosPendientes.length > 0) {
-      this.alertService.showAlert(
-        'Hallazgos pendientes',
-        'Debe formular acciones para todos los hallazgos antes de enviar el plan.',
-      );
-      return;
-    }
-
-    if (this.esExterna && !this.puedeEnviarPlanExterno) {
-      this.alertService.showAlert(
-        'No se puede enviar el plan',
-        'Todas las acciones deben estar pendientes de dictamen o conformes. Corrija las acciones no conformes antes de enviar el plan.',
-      );
-      return;
-    }
-
-    // Para auditoría interna basta con una acción formulada; el flujo externo ya exige
-    // acciones para todos los hallazgos y estados pendientes o conformes.
-    if (this.totalHallazgos === 0 || this.hallazgosFormulados === 0) {
-      this.alertService.showAlert(
-        'Sin acciones formuladas',
-        'Debe formular al menos una acción de mejora antes de enviar el plan a revisión.'
-      );
-      return;
-    }
-
-    this.planAuditoriaService
-      .get(`plan-mejoramiento-auditor?query=plan_mejoramiento_id:${this.planMejoramientoId},activo:true`)
-      .subscribe({
-        next: (res) => {
-          if (!(res?.Data?.length)) {
-            this.alertService.showAlert(
-              'Sin auditores asignados',
-              'Debe asignar al menos un auditor responsable antes de enviar el plan a revisión.'
-            );
-            return;
-          }
-          this.ejecutarEnvioAuditor();
-        },
-      });
+  /** Último día permitido para la fecha fin del plan: 12 meses desde el inicio */
+  get limiteFechaFin(): Date | null {
+    return this.fechaInicioPlan ? sumarMeses(this.fechaInicioPlan, environment.MESES_MAXIMOS_EJECUCION) : null;
   }
 
-  private ejecutarEnvioAuditor(): void {
-    this.alertService.showConfirmAlert(
-      '¿Enviar el plan al auditor para revisión?'
-    ).then(conf => {
-      if (!conf.value) return;
+  /** El panel de confirmación y firma aparece desde la formulación */
+  get mostrarPanelFirma(): boolean {
+    const estados = environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO;
+    // Internas: confirmación y firma. Externas: confirmación y envío directo con la última (#955)
+    return !!this.planMejoramientoId && this.estadoPlanId !== null && this.estadoPlanId !== estados.SIN_PLAN_MEJORAMIENTO;
+  }
 
-      this.enviando = true;
-      const body = {
-        plan_mejoramiento_id:   this.planMejoramientoId,
-        usuario_id:             this.usuarioId,
-        usuario_rol:            this.role,
-        observacion:            'Plan enviado a revisión del auditor',
-        estado_id:              environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.REVISION_PLAN_MEJORAMIENTO_AUDITOR,
-        fase_id:                environment.AUDITORIA_FASE.PLAN_MEJORAMIENTO,
-        fecha_ejecucion_estado: new Date().toISOString(),
-        activo:                 true,
-      };
+  private aplicarFechasPlan(plan: any): void {
+    this.fechaInicioPlan = parsearFechaCalendario(plan?.fecha_apertura);
+    this.fechaFinPlan = parsearFechaCalendario(plan?.fecha_fin);
+  }
 
-      this.planAuditoriaService.post('plan-mejoramiento-estado', body).subscribe({
-        next: () => {
-          this.enviando = false;
-          // NOT-006: aviso a los auditores del plan (inactivo con NOTIFICACIONES_HABILITADAS en false)
-          void this.notificacionesPlan.notificar({
-            evento: 'envio_plan_revision',
-            planId: this.planMejoramientoId!,
-            auditoriaId: this.auditoriaId,
-            rol: this.role,
-          });
-          this.alertService.showSuccessAlert(
-            'El plan fue enviado al auditor para revisión.',
-            'Enviado'
-          ).then(() => this.router.navigate(['/plan-mejoramiento/formulacion-planes']));
-        },
-        error: () => {
-          this.enviando = false;
-          this.alertService.showErrorAlert('Error al enviar el plan al auditor.');
-        }
-      });
+  /** Guarda la fecha fin por el MID, que valida el rango y que ninguna acción termine después */
+  guardarFechaFin(nueva: Date | null): void {
+    if (this.soloLectura || !this.planMejoramientoId || !nueva) return;
+    const anterior = this.fechaFinPlan;
+    this.fechaFinPlan = nueva;
+    this.guardandoFechaFin = true;
+    this.firmaPlan.actualizarFechaFin(this.planMejoramientoId, nueva.toISOString(), this.usuarioId, this.role).subscribe({
+      next: () => {
+        this.guardandoFechaFin = false;
+      },
+      error: (error) => {
+        this.guardandoFechaFin = false;
+        this.fechaFinPlan = anterior;
+        this.alertService.showErrorAlert(this.firmaPlan.mensajeError(error, 'No se pudo guardar la fecha fin del plan.'));
+      },
+    });
+  }
+
+  /** El panel avisa que el plan cambió de estado: se relee y la tabla se recrea en el modo que corresponda */
+  alCambiarEstado(): void {
+    if (!this.planMejoramientoId) return;
+    this.planAuditoriaService.get(`plan-mejoramiento/${this.planMejoramientoId}`).subscribe({
+      next: (res: any) => {
+        const plan = res?.Data;
+        if (!plan) return;
+        this.estadoPlanId = plan.estado_id ?? null;
+        this.aplicarFechasPlan(plan);
+        this.soloLectura = this.soloLecturaForzada || !this.estadosEditables.includes(plan.estado_id);
+        this.mostrarTabla = false;
+        setTimeout(() => {
+          this.mostrarTabla = true;
+          this.cargarResumenFormulacion();
+        });
+      },
     });
   }
 
@@ -726,93 +677,17 @@ export class RegistrarPlanComponent implements OnInit {
           return;
         }
 
-        this.verDocumento(documentoBase64, {
-          nombre: "Plan de mejoramiento",
-          plantilla: "plan-mejoramiento",
-          parametro: environment.TIPO_DOCUMENTO_PARAMETROS.PLAN_MEJORAMIENTO
-        });
+        this.verDocumento(documentoBase64);
       }
     })
   }
 
-  verDocumento(documentoBase64: any, infoDocumento: any) {
-    const dialogRef =  this.dialog.open(ModalVerDocumentoComponent, {
+  /** Vista previa del formato con los datos del momento. No se guarda: el documento que se firma lo genera el MID (#979). */
+  verDocumento(documentoBase64: string): void {
+    this.dialog.open(ModalVerDocumentoComponent, {
       width: "1000px",
       data: documentoBase64,
       autoFocus: false
-    })
-
-    const modalInstance = dialogRef.componentInstance;
-    if (!this.soloLectura) {
-      modalInstance.botonGuardar = { icono: "save", texto: "Guardar documento" };
-    }
-
-    dialogRef.afterClosed().subscribe((res) => {
-      if (!res) return;
-
-      if (res.accion === "guardarDocumento") {
-        this.guardarDocumento(documentoBase64, infoDocumento);
-      }
     });
-  }
-
-  guardarDocumento(documentoBase64: any, infoDocumento: any) {
-    if (documentoBase64 !== "") {
-      const payload = {
-        IdTipoDocumento: environment.TIPO_DOCUMENTO.PLAN_MEJORAMIENTO,
-        nombre: infoDocumento.nombre,
-        descripcion:
-          "Documento pdf (" +
-          infoDocumento.plantilla +
-          ") de Auditoria " + this.auditoriaId,
-        metadatos: {},
-        file: documentoBase64,
-      };
-
-      this.nuxeoService.guardarArchivos([payload]).subscribe({
-        next: (response: any) => {
-          const documentoRefNuxeo = response[0];
-
-          this.guardarReferencia(
-            documentoRefNuxeo,
-            "Auditoria",
-            this.auditoriaId,
-            infoDocumento.parametro
-          );
-        },
-        error: (error: any) => {
-          console.error("Error al subir el documento", error);
-        },
-      });
-    }
-  }
-
-  guardarReferencia(
-    nuxeoResponse: any,
-    referencia_tipo: string,
-    referencia_id: string,
-    tipo_id: number,
-    metadatos?: Record<string, any>,
-    onSuccess?: () => void
-  ): void {
-    if (nuxeoResponse.res.Enlace) {
-      this.referenciaPdfService
-        .guardarReferencia(
-          nuxeoResponse.res,
-          referencia_tipo,
-          referencia_id,
-          tipo_id,
-          metadatos
-        )
-        .subscribe({
-          next: () => {
-            this.alertaService.showSuccessAlert("Archivo subido exitosamente.");
-            onSuccess?.();
-          },
-          error: (error: any) => {
-            console.error("Error al guardar la referencia", error);
-          },
-        });
-    }
   }
 }
