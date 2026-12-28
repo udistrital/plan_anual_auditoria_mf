@@ -97,10 +97,17 @@ test(
       await resolverAlertas(paginaD);
       await expect(modal.dialogo).toBeHidden();
       await expect.poll(async () => (await remitidoH1())?.acciones, { timeout: 60_000 }).toBe(1);
-      await D.elegirOpcionHallazgo(filaD, /Marcar formulación terminada/);
+      await filaD.locator('button[mat-icon-button]').last().click();
+      const marcar = paginaD.getByRole('menuitem', { name: /Marcar formulación terminada/ });
+      await expect(marcar).toBeVisible();
+      await evidencia(paginaD, testInfo, 'D: menú con «Marcar formulación terminada»');
+      await marcar.click();
+      await expect(paginaD.locator('.swal2-popup')).toBeVisible();
+      await evidencia(paginaD, testInfo, 'D: confirmación de la formulación terminada');
       await resolverAlertas(paginaD);
       await expect(D.chipRemitido(filaD)).toContainText('Formulación terminada', { timeout: 60_000 });
       await expect.poll(async () => (await remitidoH1())?.formulacion_terminada, { timeout: 60_000 }).toBe(true);
+      await evidencia(paginaD, testInfo, 'D: formulación terminada tras tres saltos');
     });
 
     await test.step('NOT-019 sale a las dependencias de la auditoría (A) y no a D', async () => {

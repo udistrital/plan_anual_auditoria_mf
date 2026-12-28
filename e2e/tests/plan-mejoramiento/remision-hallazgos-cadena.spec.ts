@@ -107,6 +107,7 @@ test(
       await expect(A.chipRemitido(fila)).toContainText(`Remitido a ${nombreE}`);
       await expect(A.chipRemitido(fila)).toContainText('En formulación');
       expect(await A.opcionesMenuHallazgo(fila)).toEqual(['Histórico de Remisiones']);
+      await evidencia(page, testInfo, 'A: chip «Remitido a E» en formulación');
       await A.botonEnviar.click();
       await expect(alerta(page)).toContainText('Hallazgos remitidos sin formulación terminada');
       await expect(alerta(page)).toContainText(nombreE);
