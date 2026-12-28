@@ -34,6 +34,8 @@ import { ConsultaEjecutoresComponent } from './components/ejecutor-dependencia/c
 import { AsignarEjecutorComponent } from './components/ejecutor-dependencia/asignar-ejecutor/asignar-ejecutor.component';
 import { DetallePlanesDependenciaComponent } from './components/ejecutor-dependencia/detalle-planes-dependencia/detalle-planes-dependencia.component';
 import { AsignarPlanesComponent } from './components/asignar-planes/asignar-planes.component';
+import { TableroControlComponent } from './components/tablero-control/tablero-control.component';
+import { PanelTableroComponent } from './components/tablero-control/panel-tablero/panel-tablero.component';
 
 @NgModule({
   declarations: [
@@ -65,6 +67,8 @@ import { AsignarPlanesComponent } from './components/asignar-planes/asignar-plan
     AsignarEjecutorComponent,
     DetallePlanesDependenciaComponent,
     AsignarPlanesComponent,
+    TableroControlComponent,
+    PanelTableroComponent,
   ],
   imports: [
     CommonModule,

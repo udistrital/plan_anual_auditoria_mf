@@ -1,0 +1,594 @@
+@if (errorInicial) {
+  <div class="estado-vacio">
+    <mat-icon class="icono-vacio">error_outline</mat-icon>
+    <p>{{ errorInicial }}</p>
+  </div>
+} @else if (vista) {
+  <plantilla-tarjeta-contenedora
+    class="tablero-imprimible"
+    [title]="vista.titulo"
+    [breadcrumb]="'<p>Planes de Mejoramiento / <b>Tablero de Control</b></p>'"
+    [contenido]="contenido"
+  >
+  </plantilla-tarjeta-contenedora>
+} @else {
+  <div class="bloque-cargando"><mat-spinner diameter="40" aria-label="Cargando tablero"></mat-spinner></div>
+}
+
+<ng-template #contenido>
+  <div class="encabezado-vista">
+    <div class="descripcion-vista">
+      <span class="estado-chip estado-revision">Vigencia {{ nombreVigencia }}</span>
+      <span class="texto-subtitulo">{{ vista!.descripcion }}</span>
+    </div>
+    <button mat-stroked-button color="primary" type="button" class="no-imprimir" (click)="imprimir()">
+      <mat-icon>picture_as_pdf</mat-icon> Imprimir reporte
+    </button>
+  </div>
+  @if (vista!.nota) {
+    <p class="nota-vista"><mat-icon>info</mat-icon> {{ vista!.nota }}</p>
+  }
+
+  <!-- ── Filtros ─────────────────────────────────────────── -->
+  <form [formGroup]="form" (ngSubmit)="aplicarFiltros()" class="seccion bloque">
+    <div class="encabezado-filtros">
+      <h6 class="seccion-titulo"><mat-icon>filter_alt</mat-icon> Filtros de Búsqueda</h6>
+      <div class="chips-filtros">
+        <span class="estado-chip estado-sin-formular">Vigencia {{ nombreVigencia }}</span>
+        @for (chip of chips; track chip.texto) {
+          <span class="estado-chip estado-sin-formular chip-quitar">
+            {{ chip.texto }}
+            <button type="button" class="no-imprimir" [attr.aria-label]="'Quitar filtro ' + chip.texto" (click)="quitarFiltro(chip)">
+              <mat-icon>close</mat-icon>
+            </button>
+          </span>
+        }
+      </div>
+      <button
+        mat-button
+        type="button"
+        class="no-imprimir"
+        aria-controls="filtros-tablero"
+        [attr.aria-expanded]="mostrarFiltros"
+        (click)="mostrarFiltros = !mostrarFiltros"
+      >
+        {{ mostrarFiltros ? 'Ocultar filtros' : 'Mostrar filtros' }}
+        <mat-icon iconPositionEnd>{{ mostrarFiltros ? 'expand_less' : 'expand_more' }}</mat-icon>
+      </button>
+    </div>
+
+    @if (mostrarFiltros) {
+      <div id="filtros-tablero" class="cuerpo-filtros no-imprimir">
+        <div class="row g-3 align-items-start">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="col-xl-3 col-md-6 col-12">
+            <mat-label>Vigencia Institucional</mat-label>
+            <mat-select formControlName="vigencia">
+              @for (v of vigencias; track v.Id) {
+                <mat-option [value]="v.Id">{{ v.Nombre }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="col-xl-3 col-md-6 col-12">
+            <mat-label>Fuente del Plan</mat-label>
+            <mat-select formControlName="fuentes" multiple>
+              @for (o of resumen.datos?.opciones?.fuentes; track o.id) {
+                <mat-option [value]="o.id">{{ o.nombre }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="col-xl-3 col-md-6 col-12">
+            <mat-label>Tipo de Evaluación</mat-label>
+            <mat-select formControlName="tipos" multiple>
+              @for (o of resumen.datos?.opciones?.tipos; track o.id) {
+                <mat-option [value]="o.id">{{ o.nombre }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          @if (vista!.verPlanes) {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic" class="col-xl-3 col-md-6 col-12">
+              <mat-label>Estado del Plan</mat-label>
+              <mat-select formControlName="estadosPlan" multiple>
+                @for (g of gruposPlan; track g) {
+                  <mat-option [value]="g">{{ etiquetaGrupoPlan[g] }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          }
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="col-xl-3 col-md-6 col-12">
+            <mat-label>Estado de la Acción</mat-label>
+            <mat-select formControlName="estadosAccion" multiple>
+              @for (e of estadosAccion; track e) {
+                <mat-option [value]="e">{{ etiquetaEstado[e].texto }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="col-xl-3 col-md-6 col-12" (click)="rango.open()">
+            <mat-label>Vencimiento entre</mat-label>
+            <!-- Solo con el calendario: escrita a mano, 1/12 se leería como 12 de enero -->
+            <mat-date-range-input [rangePicker]="rango">
+              <input matStartDate formControlName="desde" readonly placeholder="Desde" aria-label="Vence desde" />
+              <input matEndDate formControlName="hasta" readonly placeholder="Hasta" aria-label="Vence hasta" />
+            </mat-date-range-input>
+            <mat-datepicker-toggle matIconSuffix [for]="rango"></mat-datepicker-toggle>
+            <mat-date-range-picker #rango></mat-date-range-picker>
+          </mat-form-field>
+
+          @if (vista!.filtroDependencia) {
+            <div class="col-xl-3 col-md-6 col-12">
+              <app-search-selection
+                label="Dependencia Responsable"
+                icon=""
+                placeholder="Todas"
+                labelKey="nombre"
+                valueKey="id"
+                multiple
+                [items]="resumen.datos?.opciones?.dependencias ?? []"
+                [selectionControl]="control('dependencias')"
+              ></app-search-selection>
+            </div>
+          }
+          @if (vista!.filtroAuditor) {
+            <div class="col-xl-3 col-md-6 col-12">
+              <app-search-selection
+                label="Auditor"
+                icon=""
+                placeholder="Todos"
+                labelKey="nombre"
+                valueKey="id"
+                [items]="resumen.datos?.opciones?.auditores ?? []"
+                [selectionControl]="control('auditor')"
+              ></app-search-selection>
+            </div>
+          }
+        </div>
+
+        @if (vista!.filtroDependencia) {
+          <mat-checkbox formControlName="incluirApoyo" color="primary">Incluir dependencias de apoyo</mat-checkbox>
+          @if (form.value.incluirApoyo) {
+            <p class="texto-subtitulo">
+              Una acción cuenta en cada dependencia responsable: la suma por dependencia puede ser mayor que el total de acciones.
+            </p>
+          }
+        }
+
+        <div class="acciones-filtros">
+          <button mat-stroked-button color="primary" type="button" (click)="limpiarFiltros()">
+            <mat-icon>restart_alt</mat-icon> Limpiar filtros
+          </button>
+          <button mat-flat-button color="primary" type="submit"><mat-icon>search</mat-icon> Aplicar filtros</button>
+        </div>
+      </div>
+    }
+  </form>
+
+  <!-- ── Tarjetas, estados y semáforo ────────────────────── -->
+  @if (resumen.cargando) {
+    <div class="seccion bloque bloque-cargando"><mat-spinner diameter="40" aria-label="Cargando indicadores"></mat-spinner></div>
+  } @else if (resumen.error) {
+    <div class="seccion bloque">
+      <ng-container *ngTemplateOutlet="falla; context: { mensaje: 'No se pudieron cargar los indicadores.' }"></ng-container>
+      <div class="centrado"><button mat-stroked-button color="primary" type="button" (click)="cargarResumen()">Reintentar</button></div>
+    </div>
+  } @else if (resumen.datos; as r) {
+    <div class="row g-3 bloque">
+      @if (vista!.verPlanes) {
+        <div class="col-xl-3 col-md-6 col-12">
+          <app-tarjeta-indicador titulo="Planes de mejoramiento" [valor]="r.planes.total" subtitulo="En la vigencia" icono="assignment">
+            <div class="barra" aria-hidden="true">
+              @for (o of r.planes.por_origen; track o.origen) {
+                <span class="color-{{ o.origen }}" [style.width.%]="ancho(o.total, r.planes.total)"></span>
+              }
+            </div>
+            <div class="desglose">
+              @for (o of r.planes.por_origen; track o.origen) {
+                <div class="borde-{{ o.origen }}"><small>Auditoría {{ etiquetaOrigen[o.origen] }}</small><b>{{ o.total }}</b></div>
+              }
+            </div>
+          </app-tarjeta-indicador>
+        </div>
+      }
+      <div class="col-md-6 col-12" [ngClass]="vista!.verPlanes ? 'col-xl-3' : 'col-xl-4'">
+        <app-tarjeta-indicador titulo="Acciones de mejora" [valor]="r.acciones.total" subtitulo="De planes aprobados" icono="checklist">
+          <div class="barra" aria-hidden="true">
+            @for (o of r.acciones.por_origen; track o.origen) {
+              <span class="color-{{ o.origen }}" [style.width.%]="ancho(o.total, r.acciones.total)"></span>
+            }
+          </div>
+          <div class="desglose">
+            @for (o of r.acciones.por_origen; track o.origen) {
+              <div class="borde-{{ o.origen }}"><small>Auditoría {{ etiquetaOrigen[o.origen] }}</small><b>{{ o.total }}</b></div>
+            }
+          </div>
+        </app-tarjeta-indicador>
+      </div>
+      <div class="col-md-6 col-12" [ngClass]="vista!.verPlanes ? 'col-xl-3' : 'col-xl-4'">
+        <app-tarjeta-indicador
+          titulo="Avance (acciones eficaces)"
+          [valor]="textoPorcentaje(r.acciones.avance_pct)"
+          [subtitulo]="r.acciones.eficaces + ' de ' + r.acciones.total + ' eficaces'"
+          icono="trending_up"
+          [nota]="
+            r.acciones.cumplimiento_pct === null
+              ? 'Sin acciones con fecha cumplida'
+              : textoPorcentaje(r.acciones.cumplimiento_pct) + ' de cumplimiento a la fecha (' + r.acciones.cumplidas_a_la_fecha + ' de ' + r.acciones.con_fecha_cumplida + ')'
+          "
+          notaIcono="event_available"
+          variante="exito"
+        >
+          <div class="barra" aria-hidden="true"><span class="color-verde" [style.width.%]="r.acciones.avance_pct ?? 0"></span></div>
+          <div class="desglose">
+            @for (o of r.acciones.por_origen; track o.origen) {
+              <div class="borde-{{ o.origen }}"><small>Auditoría {{ etiquetaOrigen[o.origen] }}</small><b>{{ textoPorcentaje(o.avance_pct) }}</b></div>
+            }
+          </div>
+        </app-tarjeta-indicador>
+      </div>
+      <div class="col-md-6 col-12" [ngClass]="vista!.verPlanes ? 'col-xl-3' : 'col-xl-4'">
+        <app-tarjeta-indicador
+          titulo="Acciones vencidas"
+          [valor]="totalSemaforo('VENCIDA')"
+          [subtitulo]="porVencer + ' por vencer en 30 días'"
+          icono="event_busy"
+          variante="primaria"
+        >
+          <div class="barra" aria-hidden="true">
+            @for (o of r.acciones.por_origen; track o.origen) {
+              <span class="color-{{ o.origen }}" [style.width.%]="ancho(o.vencidas, totalSemaforo('VENCIDA'))"></span>
+            }
+          </div>
+          <div class="desglose">
+            @for (o of r.acciones.por_origen; track o.origen) {
+              <div class="borde-{{ o.origen }}"><small>Auditoría {{ etiquetaOrigen[o.origen] }}</small><b>{{ o.vencidas }}</b></div>
+            }
+          </div>
+        </app-tarjeta-indicador>
+      </div>
+    </div>
+
+    @if (sinDatos) {
+      <div class="seccion bloque estado-vacio">
+        <mat-icon class="icono-vacio">inbox</mat-icon>
+        <p>No hay {{ vista!.verPlanes ? 'planes' : 'acciones' }} que cumplan los filtros seleccionados.</p>
+        <button mat-stroked-button color="primary" type="button" class="no-imprimir" (click)="limpiarFiltros()">Limpiar filtros</button>
+      </div>
+    } @else {
+      @if (vista!.verPlanes) {
+        @if (r.planes.formulacion_fuera_plazo || r.planes.revision_fuera_plazo) {
+          <button type="button" class="aviso-plazo bloque" (click)="abrirFueraDePlazo()">
+            <mat-icon>schedule</mat-icon>
+            <span>
+              @if (r.planes.formulacion_fuera_plazo) {
+                <b>{{ r.planes.formulacion_fuera_plazo | i18nPlural: { '=1': '# plan', other: '# planes' } }} con la formulación fuera de plazo</b>
+              }
+              @if (r.planes.formulacion_fuera_plazo && r.planes.revision_fuera_plazo) { y }
+              @if (r.planes.revision_fuera_plazo) {
+                <b>{{ r.planes.revision_fuera_plazo | i18nPlural: { '=1': '# revisión', other: '# revisiones' } }} del auditor fuera de plazo</b>
+              }
+            </span>
+            <span class="ver-lista no-imprimir">Ver lista <mat-icon>chevron_right</mat-icon></span>
+          </button>
+        }
+
+        <section class="seccion bloque">
+          <div class="encabezado-seccion">
+            <div>
+              <h6 class="seccion-titulo"><mat-icon>linear_scale</mat-icon> Estado de los Planes</h6>
+              <small class="texto-subtitulo">Planes de la vigencia según su estado. Clic en un estado para ver sus planes.</small>
+            </div>
+            <button mat-button color="primary" type="button" class="no-imprimir" [attr.aria-pressed]="mostrarDesglose" (click)="mostrarDesglose = !mostrarDesglose">
+              {{ mostrarDesglose ? 'Ocultar' : 'Mostrar' }} desglose por origen
+            </button>
+          </div>
+          <div class="flujo-planes">
+            @for (e of r.planes.por_estado; track e.grupo) {
+              <div class="etapa">
+                <button type="button" class="flecha etapa-{{ e.grupo }}" [disabled]="!e.total" (click)="abrirEstadoPlan(e.grupo)">
+                  <span>{{ etiquetaGrupoPlan[e.grupo] }}</span>
+                  <b>{{ e.total }}</b>
+                  @if (e.fuera_de_plazo) {
+                    <small><mat-icon>warning</mat-icon> {{ e.fuera_de_plazo }} fuera de plazo</small>
+                  } @else if (e.grupo === 'FINALIZADO' && !e.total) {
+                    <small>Cierre aún no disponible</small>
+                  }
+                </button>
+                @if (mostrarDesglose) {
+                  <div class="desglose-etapa">
+                    @for (o of e.por_origen; track o.origen) {
+                      <span><i class="color-{{ o.origen }}"></i> {{ etiquetaOrigen[o.origen] }} <b>{{ o.total }}</b></span>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+          <p class="nota-pie"><mat-icon>info</mat-icon> “Con observaciones”: el auditor devolvió el plan y la dependencia lo está ajustando.</p>
+        </section>
+      }
+
+      @if (sinAcciones) {
+        <div class="seccion bloque estado-vacio">
+          <mat-icon class="icono-vacio">inbox</mat-icon>
+          <p>No hay acciones de planes aprobados con estos filtros. Las acciones aparecen cuando el auditor aprueba el plan.</p>
+        </div>
+      } @else {
+        <div class="row g-3 bloque">
+          <div class="col-xl-7 col-12">
+            <section class="seccion alto-completo">
+              <h6 class="seccion-titulo"><mat-icon>bar_chart</mat-icon> Estado de las Acciones</h6>
+              <small class="texto-subtitulo">{{ r.acciones.total }} acciones de los planes aprobados. Clic en un estado para ver la lista.</small>
+              <div class="barra-estados">
+                @for (e of r.acciones.por_estado_ejecucion; track e.estado) {
+                  @if (e.total) {
+                    <button
+                      type="button"
+                      class="color-{{ etiquetaEstado[e.estado].clase }}"
+                      [style.flex-grow]="e.total"
+                      [attr.aria-label]="etiquetaEstado[e.estado].texto + ': ' + e.total"
+                      (click)="abrirEstadoAccion(e.estado)"
+                    >{{ e.total }}</button>
+                  }
+                }
+              </div>
+              <div class="leyenda-estados">
+                @for (e of r.acciones.por_estado_ejecucion; track e.estado) {
+                  <button type="button" [disabled]="!e.total" (click)="abrirEstadoAccion(e.estado)">
+                    <i class="color-{{ etiquetaEstado[e.estado].clase }}"></i>
+                    <span>{{ etiquetaEstado[e.estado].texto }} <small>{{ etiquetaEstado[e.estado].detalle }}</small></span>
+                    <b>{{ e.total }}</b>
+                  </button>
+                }
+              </div>
+              <p class="nota-pie"><mat-icon>info</mat-icon> Cada acción queda en el primer estado que cumpla: Cumplida → Vencida → En ejecución → Pendiente.</p>
+            </section>
+          </div>
+          <div class="col-xl-5 col-12">
+            <section class="seccion alto-completo">
+              <h6 class="seccion-titulo"><mat-icon>traffic</mat-icon> Semáforo de Vencimientos</h6>
+              <small class="texto-subtitulo">Sobre las {{ sinCumplir }} acciones que aún no son eficaces.</small>
+              <div class="semaforo">
+                @for (s of r.acciones.semaforo; track s.semaforo) {
+                  <button type="button" class="borde-{{ etiquetaSemaforo[s.semaforo].clase }}" [disabled]="!s.total" (click)="abrirSemaforo(s.semaforo)">
+                    <span><i class="color-{{ etiquetaSemaforo[s.semaforo].clase }}"></i> {{ etiquetaSemaforo[s.semaforo].texto }}</span>
+                    <b class="texto-{{ etiquetaSemaforo[s.semaforo].clase }}">{{ s.total }}</b>
+                    <small>{{ detalleSemaforo(s.semaforo) }}</small>
+                  </button>
+                }
+              </div>
+            </section>
+          </div>
+        </div>
+      }
+    }
+  }
+
+  <!-- Sin acciones, el bloque anterior ya lo explica: no se repiten gráficas vacías -->
+  @if (!sinAcciones) {
+    <!-- ── Seguimiento ───────────────────────────────────── -->
+    <section class="seccion bloque">
+      <div class="encabezado-seccion">
+        <div>
+          <h6 class="seccion-titulo"><mat-icon>insights</mat-icon> Seguimiento de la Ejecución</h6>
+          <small class="texto-subtitulo">Clic en cualquier elemento para ver las acciones de ese grupo.</small>
+        </div>
+      </div>
+      @if (seguimiento.cargando) {
+        <div class="bloque-cargando"><mat-spinner diameter="40" aria-label="Cargando seguimiento"></mat-spinner></div>
+      } @else if (seguimiento.error) {
+        <ng-container *ngTemplateOutlet="falla; context: { mensaje: 'No se pudo cargar el seguimiento.' }"></ng-container>
+        <div class="centrado"><button mat-stroked-button color="primary" type="button" (click)="cargarSeguimiento()">Reintentar</button></div>
+      } @else if (seguimiento.datos; as s) {
+        <div class="row g-3">
+          <div class="col-xl-6 col-12">
+            <article class="grafica">
+              <h6 class="seccion-titulo">
+                <mat-icon>domain</mat-icon> A. Avance por {{ s.avance_por === 'PLAN' ? 'Plan' : 'Dependencia Líder' }}
+              </h6>
+              @if (avance.visibles[0]; as primera) {
+                <p class="resumen-grafica">
+                  <b>{{ primera.nombre }}</b> tiene el menor avance ({{ primera.avance_pct }} %)
+                  @if (primera.vencidas) { y {{ primera.vencidas | i18nPlural: { '=1': '# acción vencida', other: '# acciones vencidas' } }} }
+                </p>
+              }
+              <div class="fila-avance cabecera-avance" aria-hidden="true">
+                <span>{{ s.avance_por === 'PLAN' ? 'Plan' : 'Dependencia' }}</span><span></span><span>Acc.</span><span>Avance</span>
+              </div>
+              @for (f of avance.visibles; track f.id) {
+                <button type="button" class="fila-avance" (click)="abrirAvance(f)">
+                  <ng-container *ngTemplateOutlet="barraAvance; context: { $implicit: f }"></ng-container>
+                </button>
+              }
+              @if (avance.otras; as otras) {
+                <div class="fila-avance"><ng-container *ngTemplateOutlet="barraAvance; context: { $implicit: otras }"></ng-container></div>
+              }
+              @if (avance.otras || verTodoElAvance) {
+                <button mat-button color="primary" type="button" class="no-imprimir" (click)="alternarAvance()">
+                  {{ verTodoElAvance ? 'Ver menos' : 'Ver todas' }}
+                </button>
+              }
+              <p class="leyenda">
+                <span><i class="color-verde"></i> Cumplidas</span><span><i class="color-pendiente"></i> En curso</span><span><i class="color-rojo"></i> Vencidas</span>
+              </p>
+            </article>
+          </div>
+
+          <div class="col-xl-6 col-12">
+            <article class="grafica">
+              <h6 class="seccion-titulo"><mat-icon>calendar_month</mat-icon> B. Vencimientos por Mes</h6>
+              @if (resumen.datos) {
+                <p class="resumen-grafica"><b>{{ porVencer }}</b> {{ porVencer === 1 ? 'acción vence' : 'acciones vencen' }} en los próximos 30 días · {{ sinFecha }} sin fecha fin</p>
+              }
+              <div class="columnas-mes">
+                @for (m of s.por_mes; track m.mes) {
+                  <button
+                    type="button"
+                    [class.mes-actual]="m.mes === s.mes_actual"
+                    [attr.aria-label]="textoMes(m.mes) + ': ' + m.total + ' acciones, ' + m.cumplidas + ' cumplidas, ' + m.vencidas + ' vencidas'"
+                    (click)="abrirMes(m.mes)"
+                  >
+                    <span class="area-columna">
+                      <b>{{ m.total }}</b>
+                      <span class="columna" [style.height.%]="ancho(m.total, maximo(s.por_mes)) * 0.85">
+                        <i [class]="m.mes === 'SIN_FECHA' ? 'color-gris' : 'color-pendiente'" [style.flex-grow]="m.por_cumplir"></i>
+                        <i class="color-rojo" [style.flex-grow]="m.vencidas"></i>
+                        <i class="color-verde" [style.flex-grow]="m.cumplidas"></i>
+                      </span>
+                    </span>
+                    <small>{{ textoMes(m.mes) }}@if (m.mes === s.mes_actual) {<br />▲ hoy}</small>
+                  </button>
+                }
+              </div>
+              <p class="leyenda">
+                <span><i class="color-verde"></i> Cumplidas</span><span><i class="color-rojo"></i> Vencidas</span><span><i class="color-pendiente"></i> Por cumplir</span><span><i class="color-gris"></i> Sin fecha</span>
+              </p>
+            </article>
+          </div>
+
+          <div class="col-xl-6 col-12">
+            <article class="grafica">
+              <h6 class="seccion-titulo"><mat-icon>sync_alt</mat-icon> C. Flujo de Seguimiento de Evidencias</h6>
+              <p class="resumen-grafica">
+                <b>{{ s.esperando_calificacion.total }}</b> {{ s.esperando_calificacion.total === 1 ? 'acción con soportes espera' : 'acciones con soportes esperan' }} calificación
+                @if (s.esperando_calificacion.dias_promedio !== null) { · {{ s.esperando_calificacion.dias_promedio.toLocaleString('es-CO') }} días en promedio desde el último soporte }
+              </p>
+              @for (g of s.flujo_evidencias; track g.grupo) {
+                <button type="button" class="fila-barra" [disabled]="!g.total" (click)="abrirGrupo(g.grupo)">
+                  <span>{{ etiquetaGrupoAccion[g.grupo].texto }}</span>
+                  <span class="barra"><span class="color-{{ etiquetaGrupoAccion[g.grupo].clase }}" [style.width.%]="ancho(g.total, maximo(s.flujo_evidencias))"></span></span>
+                  <b>{{ g.total }}</b>
+                </button>
+              }
+              <p class="nota-pie"><mat-icon>info</mat-icon> Son los mismos grupos de Gestión de Acciones.</p>
+            </article>
+          </div>
+
+          <div class="col-xl-6 col-12">
+            <article class="grafica">
+              <h6 class="seccion-titulo"><mat-icon>fact_check</mat-icon> D. Calificación de Eficacia</h6>
+              <p class="resumen-grafica"><b>{{ eficaces }} de {{ calificadas }}</b> acciones calificadas son eficaces</p>
+              @for (c of s.calificaciones; track c.rango) {
+                <button type="button" class="fila-barra" [disabled]="!c.total" (click)="abrirRango(c.rango)">
+                  <span>{{ etiquetaRango[c.rango].texto }}</span>
+                  <span class="barra"><span class="color-{{ etiquetaRango[c.rango].clase }}" [style.width.%]="ancho(c.total, maximo(s.calificaciones))"></span></span>
+                  <b>{{ c.total }}</b>
+                </button>
+              }
+              <p class="tipos-eficaces">
+                Eficaces por tipo:
+                @for (t of s.eficaces_por_tipo; track t.tipo) {
+                  <span class="estado-chip estado-sin-formular">{{ t.tipo }} {{ t.total }}</span>
+                }
+              </p>
+              <p class="nota-pie"><mat-icon>info</mat-icon> Se toma la calificación vigente de cada acción.</p>
+            </article>
+          </div>
+        </div>
+      }
+    </section>
+
+    <!-- ── Acciones que requieren atención ───────────────── -->
+    <section class="seccion">
+      <div class="encabezado-seccion">
+        <div>
+          <h6 class="seccion-titulo"><mat-icon>priority_high</mat-icon> Acciones que Requieren Atención</h6>
+          <small class="texto-subtitulo">Vencidas y por vencer, de la más atrasada a la más próxima.</small>
+        </div>
+        <button mat-stroked-button color="primary" type="button" class="no-imprimir" [disabled]="!atencion.datos?.total" (click)="exportarAtencion()">
+          <mat-icon>file_download</mat-icon> Exportar Excel
+        </button>
+      </div>
+      @if (atencion.cargando) {
+        <div class="bloque-cargando"><mat-spinner diameter="40" aria-label="Cargando acciones"></mat-spinner></div>
+      } @else if (atencion.error) {
+        <ng-container *ngTemplateOutlet="falla; context: { mensaje: 'No se pudieron cargar las acciones.' }"></ng-container>
+        <div class="centrado"><button mat-stroked-button color="primary" type="button" (click)="cargarAtencion()">Reintentar</button></div>
+      } @else if (atencion.datos?.total) {
+        <div class="table-container rounded-table table-scroll">
+          <table mat-table [dataSource]="atencion.datos!.items" class="tabla-auditorias tabla-atencion">
+            <ng-container matColumnDef="accion">
+              <th mat-header-cell *matHeaderCellDef><b>Acción / plan de mejoramiento</b></th>
+              <td mat-cell *matCellDef="let a">
+                <b class="color-primario">{{ nombreAccion(a) }}</b><br /><small class="texto-subtitulo">{{ a.nombre_plan }}</small>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="fuente">
+              <th mat-header-cell *matHeaderCellDef><b>Fuente</b></th>
+              <td mat-cell *matCellDef="let a"><span class="estado-chip estado-sin-formular chip-multilinea">{{ a.fuente?.nombre ?? 'Sin fuente' }}</span></td>
+            </ng-container>
+            <ng-container matColumnDef="dependencia">
+              <th mat-header-cell *matHeaderCellDef><b>Dependencia líder</b></th>
+              <td mat-cell *matCellDef="let a">{{ a.dependencia_lider || 'Sin líder' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="fecha">
+              <th mat-header-cell *matHeaderCellDef><b>Fecha fin</b></th>
+              <td mat-cell *matCellDef="let a">{{ a.fecha_fin | date: 'dd/MM/yyyy' : 'UTC' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="vencimiento">
+              <th mat-header-cell *matHeaderCellDef><b>Vencimiento</b></th>
+              <td mat-cell *matCellDef="let a"><b class="texto-{{ textoVencimiento(a).clase }}">● {{ textoVencimiento(a).texto }}</b></td>
+            </ng-container>
+            <ng-container matColumnDef="seguimiento">
+              <th mat-header-cell *matHeaderCellDef><b>Seguimiento</b></th>
+              <td mat-cell *matCellDef="let a">{{ $any(etiquetaGrupoAccion)[a.grupo].texto }}</td>
+            </ng-container>
+            <ng-container matColumnDef="opciones">
+              <th mat-header-cell *matHeaderCellDef class="no-imprimir"><b>Opciones</b></th>
+              <td mat-cell *matCellDef="let a" class="no-imprimir">
+                <button mat-icon-button color="primary" type="button" [matMenuTriggerFor]="menu" [attr.aria-label]="'Opciones de ' + nombreAccion(a)">
+                  <mat-icon>more_vert</mat-icon>
+                </button>
+                <mat-menu #menu="matMenu">
+                  <button mat-menu-item type="button" (click)="abrirDetalle(a.plan_id)"><mat-icon color="primary">segment</mat-icon> Ver detalle del plan</button>
+                  <button mat-menu-item type="button" (click)="ir(accesoPlan(vista!, a))"><mat-icon color="primary">description</mat-icon> Ver plan de mejoramiento</button>
+                  @if (vista!.usaModulos) {
+                    <button mat-menu-item type="button" (click)="ir(accesoGestion)"><mat-icon color="primary">checklist</mat-icon> Ir a Gestión de Acciones</button>
+                  }
+                  @if (accesoEvidencias(vista!, a); as acceso) {
+                    <button mat-menu-item type="button" (click)="ir(acceso)"><mat-icon color="primary">{{ acceso.icono }}</mat-icon> {{ acceso.texto }}</button>
+                  }
+                </mat-menu>
+              </td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="columnas"></tr>
+            <tr mat-row *matRowDef="let fila; columns: columnas"></tr>
+          </table>
+        </div>
+        <mat-paginator
+          class="no-imprimir"
+          [length]="atencion.datos!.total"
+          [pageSize]="paginaAtencion.limit"
+          [pageIndex]="paginaAtencion.offset / paginaAtencion.limit"
+          [pageSizeOptions]="[5, 10, 25]"
+          (page)="paginarAtencion($event)"
+        ></mat-paginator>
+      } @else {
+        <div class="estado-vacio">
+          <mat-icon class="icono-vacio">task_alt</mat-icon>
+          <p>No hay acciones vencidas ni por vencer en los próximos 30 días.</p>
+        </div>
+      }
+    </section>
+  }
+</ng-template>
+
+<ng-template #falla let-mensaje="mensaje">
+  <div class="estado-vacio" role="alert">
+    <mat-icon class="icono-vacio">error_outline</mat-icon>
+    <p>{{ mensaje }}</p>
+  </div>
+</ng-template>
+
+<ng-template #barraAvance let-f>
+  <span class="nombre-avance" [title]="f.nombre">{{ f.nombre }}</span>
+  <span class="barra">
+    <span class="color-verde" [style.width.%]="ancho(f.cumplidas, f.total)"></span>
+    <span class="color-pendiente" [style.width.%]="ancho(f.en_curso, f.total)"></span>
+    <span class="color-rojo" [style.width.%]="ancho(f.vencidas, f.total)"></span>
+  </span>
+  <span>{{ f.total }}</span>
+  <b>{{ f.avance_pct }} %</b>
+</ng-template>
