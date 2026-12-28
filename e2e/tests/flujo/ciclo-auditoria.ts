@@ -386,13 +386,7 @@ export class CicloAuditoria {
       await expect(historial).toContainText(motivo, { timeout: 60_000 });
       await historial.locator('button', { hasText: /Regresar|Cerrar/ }).first().click();
       await lista.accion(fila, 'Enviar a Aprobación por Jefe');
-      if (fase === 'planeacion') {
-        // Planeación pide una observación opcional en un diálogo
-        const dialogo = p.locator('mat-dialog-container').filter({ hasText: 'Observación (opcional)' });
-        await expect(dialogo).toBeVisible();
-        await dialogo.locator('textarea').fill(`${this.marca} corregido tras el rechazo`);
-        await dialogo.locator('button', { hasText: 'Sí, enviar' }).click();
-      }
+      await this.confirmarEnvioAlJefe(p, `${this.marca} corregido tras el rechazo`);
       await resolverAlertas(p);
       await this.estado(esperado, 'la auditoría vuelve a revisión del Jefe', 60_000);
     });
@@ -485,11 +479,20 @@ export class CicloAuditoria {
     void auditoriaId;
   }
 
-  /** «Enviar a Aprobación por Jefe» de Ejecución (solo una pregunta de confirmación). */
+  /** Diálogo de envío al Jefe, con observación opcional (Planeación y, desde #994, los informes de Ejecución). */
+  private async confirmarEnvioAlJefe(p: Page, observacion: string) {
+    const dialogo = p.locator('mat-dialog-container').filter({ hasText: 'Observación (opcional)' });
+    await expect(dialogo).toBeVisible();
+    await dialogo.locator('textarea').fill(observacion);
+    await dialogo.locator('button', { hasText: 'Sí, enviar' }).click();
+  }
+
+  /** «Enviar a Aprobación por Jefe» de Ejecución. */
   async auditorEnviaAlJefe(esperado: number, mensaje: string) {
     await test.step('el auditor envía a aprobación del Jefe', async () => {
       const { p, lista, fila } = await this.fila('auditor', 'ejecucion');
       await lista.accion(fila, 'Enviar a Aprobación por Jefe');
+      await this.confirmarEnvioAlJefe(p, `${this.marca} informe listo para revisión`);
       await resolverAlertas(p);
       await this.estado(esperado, mensaje, 60_000);
     });

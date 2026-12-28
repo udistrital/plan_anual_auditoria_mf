@@ -6,9 +6,11 @@ import { colocacionesContructorTabla } from "./tabla-auditorias-internas.utilida
 import { PlanAnualAuditoriaMid } from "src/app/core/services/plan-anual-auditoria-mid.service";
 import { PlanAnualAuditoriaService } from "src/app/core/services/plan-anual-auditoria.service";
 import { Router } from "@angular/router";
+import { firstValueFrom } from "rxjs";
 import { MatDialog } from "@angular/material/dialog";
 import { Auditoria } from "src/app/shared/data/models/auditoria";
 import { HistorialRechazosData, ModalHistorialRechazosComponent } from "src/app/shared/elements/components/dialogs/modal-historial-rechazos/modal-historial-rechazos.component";
+import { ModalEnviarAprobacionComponent } from "src/app/shared/elements/components/dialogs/modal-enviar-aprobacion/modal-enviar-aprobacion.component";
 import { ModalAmpliarRevisionAuditadoComponent } from "../modal-ampliar-revision-auditado/modal-ampliar-revision-auditado.component";
 import { AlertService } from "src/app/shared/services/alert.service";
 import { RolService } from "src/app/core/services/rol.service";
@@ -304,8 +306,11 @@ export class TablaAuditoriasInternasComponent implements OnInit {
       auditoriaId: auditoria._id,
       estadoEndpoint: "auditoria-estado",
       auditoriaIdReferencia: "auditoria_id",
-      // Revisiones: (vacío aquí) — sólo mostramos rechazos para ejecución
-      estadoRevisionIds: [],
+      // Envíos del auditor al Jefe: el modal solo muestra los que llevan observación (issue #994)
+      estadoRevisionIds: [
+        environment.AUDITORIA_ESTADO.EJECUCION.REVISION_PREINFORME_JEFE,
+        environment.AUDITORIA_ESTADO.EJECUCION.REVISION_INFORME_FINAL_JEFE,
+      ],
       // Rechazos posibles (preinforme y final)
       estadoRechazoIds: [
         environment.AUDITORIA_ESTADO.EJECUCION.RECHAZADO_PREINFORME_JEFE,
@@ -423,12 +428,22 @@ export class TablaAuditoriasInternasComponent implements OnInit {
       : this.validarInformePreliminar.bind(this);
 
     validacion(auditoria._id, async () => {
-      const confirmado = await this.alertaService.showConfirmAlert(
-        esFlujoFinal
-          ? "¿Está seguro(a) de enviar el informe final para aprobación del Jefe?"
-          : "¿Está seguro(a) de enviar el informe preliminar para aprobación del Jefe?"
+      const tipoInforme = esFlujoFinal ? "final" : "preliminar";
+      const observacion: string | null | undefined = await firstValueFrom(
+        this.dialog
+          .open(ModalEnviarAprobacionComponent, {
+            width: "560px",
+            autoFocus: false,
+            data: {
+              homologado: true,
+              descripcion: `Enviar el informe ${tipoInforme} al Jefe para su aprobación`,
+              pregunta: `¿Está seguro(a) de enviar el informe ${tipoInforme} para aprobación del Jefe?`,
+            },
+          })
+          .afterClosed()
       );
-      if (!confirmado.value) return;
+      // null o undefined = el auditor canceló; una cadena vacía es un envío sin observación
+      if (observacion === null || observacion === undefined) return;
 
       // Solo los auditores pueden enviar a aprobación por jefe
       const usuarioId = await this.userService.getPersonaId();
@@ -450,7 +465,7 @@ export class TablaAuditoriasInternasComponent implements OnInit {
             : environment.AUDITORIA_ESTADO.EJECUCION.REVISION_PREINFORME_JEFE,
           usuario_id: usuarioId,
           usuario_rol: role,
-          observacion: "",
+          observacion: observacion.trim(),
         })
         .subscribe({
           next: () => {
