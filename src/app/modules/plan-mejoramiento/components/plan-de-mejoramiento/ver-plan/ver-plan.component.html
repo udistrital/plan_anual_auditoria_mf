@@ -193,7 +193,9 @@
             [vistaDictamen]="true"
             [alcance]="alcance"
             [remitidos]="remitidos"
+            [esExterna]="esExterna"
             (estadoAccionCambiado)="alCambiarTabla()"
+            (estadoPlanCambiado)="actualizarEstadoPlan($event)"
           ></app-tabla-hallazgos>
         } @else if (planMejoramientoId) {
           <div class="text-center py-3"><mat-spinner diameter="32" class="mx-auto"></mat-spinner></div>
@@ -206,7 +208,7 @@
     <!-- Barra de acciones -->
     @if (planMejoramientoId) {
       <div class="barra-acciones">
-        @if (mostrarAccionesRevision()) {
+        @if (mostrarConsolidacionPlan()) {
           <div class="mensaje-revision">
             <mat-icon>verified</mat-icon>
             <span>
@@ -215,13 +217,23 @@
             </span>
           </div>
         }
+        @if (esExterna && mostrarAccionesRevision()) {
+          <div class="mensaje-revision">
+            <mat-icon>fact_check</mat-icon>
+            <span>
+              Dictamine cada acción de forma individual: un rechazo no bloquea las demás acciones
+              pendientes. La acción rechazada podrá recibir un nuevo dictamen después de que el
+              auditado la corrija y reenvíe el plan.
+            </span>
+          </div>
+        }
         <div class="botones">
-          @if (!esDestino) {
+          @if (!esDestino && !esExterna) {
             <button mat-stroked-button color="primary" class="boton-secundario" (click)="verFormato()">
               <mat-icon>description</mat-icon> Ver formato
             </button>
           }
-          @if (mostrarAccionesRevision()) {
+          @if (mostrarConsolidacionPlan()) {
             <button mat-stroked-button color="primary" class="boton-secundario" (click)="rechazar()"
               [disabled]="!puedeDevolver">
               <mat-icon>assignment_return</mat-icon> Devolver con observaciones

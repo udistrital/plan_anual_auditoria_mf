@@ -190,7 +190,9 @@
           [soloLectura]="soloLectura"
           [alcance]="alcance"
           [remitidos]="remitidos"
+          [esExterna]="esExterna"
           (estadoAccionCambiado)="alCambiarTabla()"
+          (estadoPlanCambiado)="actualizarEstadoPlanDesdeAccion($event)"
         ></app-tabla-hallazgos>
       }
     </div>
@@ -219,7 +221,7 @@
         </button>
         <button mat-raised-button color="primary"
           (click)="enviarAuditor()"
-          [disabled]="enviando || !planMejoramientoId">
+          [disabled]="enviando || !planMejoramientoId || (esExterna && !puedeEnviarPlanExterno)">
           <mat-icon>send</mat-icon> Enviar a auditor
         </button>
       </div>

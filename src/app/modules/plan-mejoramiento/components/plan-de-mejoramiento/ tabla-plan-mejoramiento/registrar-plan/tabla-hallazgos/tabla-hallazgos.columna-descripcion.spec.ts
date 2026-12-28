@@ -22,6 +22,14 @@ describe('TablaHallazgosComponent - columna "Descripción del Hallazgo"', () => 
     expect(columnaDescripcion(false).cell({ ...fila, hallazgoTitulo: '' })).toBe('Descripción completa');
   });
 
+  it('no incluye la columna de acciones en solo lectura', () => {
+    const component = new (TablaHallazgosComponent as any)({}, {}, {}, {}, {}, {}, {}, {}, {});
+    component.soloLectura = true;
+    component['construirColumnas']();
+
+    expect(component.columnas).not.toContain('acciones');
+  });
+
   it('el título no altera los datos que usan los modales', () => {
     columnaDescripcion(true);
     expect(fila.hallazgoDescripcion).toBe('<p>Descripción completa</p>');

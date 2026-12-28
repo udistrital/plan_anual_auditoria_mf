@@ -31,10 +31,11 @@ test(
     });
 
     const modal = new ModalDictamenAccion(page);
-    await test.step('«Dictaminar» abre el modal con el dictamen sin sentido elegido', async () => {
+    await test.step('«Dictaminar» abre el modal con decisiones individuales de aprobación o rechazo', async () => {
       await verPlan.botonesDictaminar.first().click();
       await modal.esperarAbierto();
       await expect(modal.dialogo.getByText('3. Dictamen del auditor')).toBeVisible();
+      await expect(modal.dialogo.getByText('Decisión para esta acción')).toBeVisible();
       await expect(modal.opcionConforme).toBeVisible();
       await expect(modal.opcionNoConforme).toBeVisible();
       expect(await modal.opcionDeshabilitada(modal.opcionConforme)).toBe(false);
@@ -44,8 +45,16 @@ test(
     await test.step('registrar sin sentido ni concepto avisa y no escribe', async () => {
       await modal.botonRegistrar.click();
       await expect(modal.errorConcepto).toBeVisible();
+      await expect(modal.errorSentido).toBeVisible();
       await expect(modal.dialogo).toBeVisible();
       await testInfo.attach('validación del dictamen sin concepto', { body: await page.screenshot(), contentType: 'image/png' });
+    });
+
+    await test.step('cada elección cambia la acción individual que se va a registrar', async () => {
+      await modal.opcionConforme.click();
+      await expect(modal.botonRegistrar).toHaveText(/Aprobar acción/);
+      await modal.opcionNoConforme.click();
+      await expect(modal.botonRegistrar).toHaveText(/Enviar acción a rechazo/);
     });
 
     await test.step('el concepto se limita a 1000 caracteres y el contador lo refleja', async () => {
@@ -58,6 +67,38 @@ test(
       await modal.cerrar();
       await expect(verPlan.avanceDictamen).toContainText('0% dictaminado');
     });
+
+    expect(escriturasBloqueadas).toEqual([]);
+  },
+);
+
+test(
+  'en revisión, las acciones aprobadas o rechazadas conservan el dictamen hasta que proceda una corrección',
+  { tag: ['@plan-mejoramiento', '@auditor', '@lectura', '@simulado'] },
+  async ({ page, escriturasBloqueadas, simularGet }) => {
+    await simularGet(GET_PLAN, planEnRevision);
+    await simularGet(
+      GET_ACCIONES,
+      accionesConEstado(ACCION.APROBADA, ACCION.RECHAZADA, ACCION.PENDIENTE),
+    );
+    const verPlan = new VerPlanPage(page);
+    await verPlan.abrir(AUDITORIA_FORMULACION);
+
+    await expect(verPlan.botonesCambiarDictamen).toHaveCount(0);
+    await expect(verPlan.botonesVerDictamen).toHaveCount(2);
+    await expect(verPlan.botonesDictaminar).toHaveCount(6);
+
+    const modal = new ModalDictamenAccion(page);
+    for (const boton of [verPlan.botonesVerDictamen.nth(0), verPlan.botonesVerDictamen.nth(1)]) {
+      await boton.click();
+      await modal.esperarAbierto();
+      await expect(modal.opcionConforme).toHaveCount(0);
+      await expect(modal.opcionNoConforme).toHaveCount(0);
+      await expect(modal.concepto).toHaveCount(0);
+      await expect(modal.botonRegistrar).toHaveCount(0);
+      await expect(modal.botonCerrar).toBeVisible();
+      await modal.cerrar();
+    }
 
     expect(escriturasBloqueadas).toEqual([]);
   },

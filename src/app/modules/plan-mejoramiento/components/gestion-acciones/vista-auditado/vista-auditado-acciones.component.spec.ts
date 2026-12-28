@@ -3,7 +3,8 @@ import { TestBed } from "@angular/core/testing";
 import { ReactiveFormsModule } from "@angular/forms";
 import { MatDialog } from "@angular/material/dialog";
 import { ActivatedRoute, Router } from "@angular/router";
-import { of } from "rxjs";
+import { Subject, of } from "rxjs";
+import * as XLSX from "xlsx";
 import { environment } from "src/environments/environment";
 import { PlanAnualAuditoriaMid } from "src/app/core/services/plan-anual-auditoria-mid.service";
 import { UserService } from "src/app/core/services/user.service";
@@ -192,5 +193,64 @@ describe("VistaAuditadoAccionesComponent", () => {
         auditoriaId: "1", estadoEndpoint: "calificacion-accion", auditoriaIdReferencia: "accion_mejora_id",
       }),
     }));
+  });
+
+  describe("exportar a Excel", () => {
+    it("pide todas las filas (limit=0) con los filtros aplicados y descarga un .xlsx consolidado", async () => {
+      await crear(environment.ROL.JEFE_DEPENDENCIA);
+      const descargar = TestBed.inject(DescargaService).descargarArchivoBuffer as jest.Mock;
+      const aSheet = jest.spyOn(XLSX.utils, "json_to_sheet");
+      midGet.mockClear();
+
+      component.exportarTabla();
+      await Promise.resolve();
+
+      // La consulta de exportación trae todo el conjunto, no solo la página visible.
+      expect(consultasDeTabla().at(-1)).toContain("limit=0&offset=0");
+
+      // Una fila por acción, consolidando el hallazgo del auditor y el plan de la dependencia.
+      const filas = aSheet.mock.calls.at(-1)![0] as Record<string, unknown>[];
+      expect(filas).toHaveLength(acciones.length);
+      expect(filas[0]).toMatchObject({
+        "No. Hallazgo": "1.1.1",
+        "Hallazgo": "Hallazgo",
+        "No. Acción": "2025-1",
+        "Síntesis de la Acción": "Acción",
+        "Dependencia Líder": "Oficina A",
+        "Estado": "Cargue abierto",
+      });
+      expect(filas[2]).toMatchObject({ "Calificación (%)": 85, "Estado": "Calificada" });
+
+      // Se dispara la descarga con el MIME de xlsx y el nombre por vigencia.
+      const mimeXlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      expect(descargar).toHaveBeenCalledWith(expect.any(ArrayBuffer), mimeXlsx, "Gestion_Acciones_2025");
+
+      aSheet.mockRestore();
+    });
+
+    it("avisa y no descarga cuando no hay filas para exportar", async () => {
+      await crear(environment.ROL.JEFE_DEPENDENCIA);
+      const descargar = TestBed.inject(DescargaService).descargarArchivoBuffer as jest.Mock;
+      midGet.mockImplementationOnce(() => of({ Data: [], MetaData: { Count: 0 } }));
+
+      component.exportarTabla();
+      await Promise.resolve();
+
+      expect(alerta.showAlert).toHaveBeenCalledWith("Sin resultados", expect.any(String));
+      expect(descargar).not.toHaveBeenCalled();
+    });
+
+    it("ignora un segundo clic mientras la exportación está en curso", async () => {
+      await crear(environment.ROL.JEFE_DEPENDENCIA);
+      midGet.mockClear();
+      // Respuesta que no emite: la primera exportación queda en curso.
+      midGet.mockImplementationOnce(() => new Subject<any>());
+
+      component.exportarTabla();
+      component.exportarTabla();
+
+      expect(consultasDeTabla().length).toBe(1);
+      expect(component["exportando"]).toBe(true);
+    });
   });
 });

@@ -12,7 +12,7 @@ const ESTADO_ACCION = environment.ACCION_MEJORA_ESTADOS;
 export interface DatosModalObservacionAccion {
   hallazgo: { indice: string; titulo?: string; descripcion: string; causa: string };
   accion: AccionPlan;
-  /** Fuera de la revisión del plan el dictamen solo se consulta */
+  /** El dictamen se consulta cuando la acción ya fue aprobada/rechazada o el plan no está en revisión. */
   soloLectura: boolean;
 }
 
@@ -96,7 +96,14 @@ export class ModalObservacionAccionComponent implements OnInit {
     return this.form.get('observacion')?.value?.length ?? 0;
   }
 
-  /** Como antes: no se registra de nuevo el mismo sentido que ya tiene la acción */
+  get etiquetaBotonRegistro(): string {
+    const estadoId = this.form?.get('estadoId')?.value;
+    if (estadoId === ESTADO_ACCION.APROBADA) return 'Aprobar acción';
+    if (estadoId === ESTADO_ACCION.RECHAZADA) return 'Enviar acción a rechazo';
+    return 'Registrar decisión de la acción';
+  }
+
+  /** Evita seleccionar como nueva decisión el estado vigente; las acciones dictaminadas son de solo lectura. */
   opcionDeshabilitada(estadoId: number): boolean {
     return this.accion.estadoId === estadoId;
   }
@@ -153,7 +160,7 @@ export class ModalObservacionAccionComponent implements OnInit {
     const { estadoId } = this.form.value;
     const conforme = estadoId === ESTADO_ACCION.APROBADA;
     this.alertService
-      .showConfirmAlert(`¿Registrar el dictamen de la acción ${this.codigoAccion} del hallazgo ${this.data.hallazgo.indice} como ${conforme ? 'conforme' : 'no conforme'}?`)
+      .showConfirmAlert(`¿Registrar la acción ${this.codigoAccion} del hallazgo ${this.data.hallazgo.indice} como ${conforme ? 'aprobada' : 'enviada a rechazo'}?`)
       .then(conf => {
         if (!conf.value) return;
         // El componente padre registra el estado correspondiente

@@ -113,7 +113,7 @@
 
         @if (!data.soloLectura) {
           <form [formGroup]="form">
-            <span class="etiqueta">Sentido del dictamen *</span>
+            <span class="etiqueta">Decisión para esta acción *</span>
             <mat-radio-group formControlName="estadoId" class="opciones">
               @for (opcion of opcionesDictamen; track opcion.estadoId) {
                 <mat-radio-button class="opcion" [ngClass]="opcion.clase" color="primary" [value]="opcion.estadoId"
@@ -130,7 +130,7 @@
               }
             </mat-radio-group>
             @if (form.get('estadoId')?.touched && form.get('estadoId')?.hasError('required')) {
-              <mat-error class="mb-2">Seleccione el sentido del dictamen.</mat-error>
+              <mat-error class="mb-2">Seleccione si desea aprobar o enviar a rechazo esta acción.</mat-error>
             }
 
             <mat-form-field appearance="outline" class="ancho-completo mt-2">
@@ -160,7 +160,8 @@
         <mat-icon>toll</mat-icon> Cancelar
       </button>
       <button mat-raised-button color="primary" (click)="confirmar()">
-        <mat-icon>check_circle</mat-icon> Registrar dictamen
+        <mat-icon>{{ form.get('estadoId')?.value === ESTADO_ACCION.RECHAZADA ? 'assignment_return' : 'check_circle' }}</mat-icon>
+        {{ etiquetaBotonRegistro }}
       </button>
     }
   </div>

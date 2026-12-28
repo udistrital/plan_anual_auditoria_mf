@@ -76,14 +76,13 @@
           <th mat-header-cell *matHeaderCellDef><b>Acción OCI</b></th>
           <td mat-cell *matCellDef="let fila">
             @if (fila.accion) {
-              @if (modoRevision && fila.accion.estadoId !== ESTADO_ACCION.APROBADA && fila.accion.estadoId !== ESTADO_ACCION.RECHAZADA) {
+              @if (modoRevision && fila.accion.estadoId === ESTADO_ACCION.PENDIENTE_REVISION) {
                 <button mat-raised-button color="primary" class="boton-dictamen" (click)="dictaminarAccion(fila)">
                   Dictaminar
                 </button>
               } @else {
-                <!-- En revisión el modal permite cambiar el dictamen; fuera de revisión solo se consulta -->
                 <button mat-stroked-button color="primary" class="boton-dictamen boton-dictamen-secundario" (click)="dictaminarAccion(fila)">
-                  {{ modoRevision ? 'Cambiar dictamen' : 'Ver dictamen' }}
+                  Ver dictamen
                 </button>
               }
             }

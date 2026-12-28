@@ -63,7 +63,10 @@ describe('VistaAuditorComponent', () => {
         { provide: Router, useValue: router },
         { provide: MatDialog, useValue: dialog },
         { provide: PlanAnualAuditoriaMid, useValue: { get } },
-        { provide: ParametrosUtilsService, useValue: { getVigencias: () => of([{ Id: 1, Nombre: '2025' }, { Id: 2, Nombre: '2024' }]) } },
+        { provide: ParametrosUtilsService, useValue: {
+          getVigencias: () => of([{ Id: 1, Nombre: '2025' }, { Id: 2, Nombre: '2024' }]),
+          getTipoEvaluacionExternaId: () => of(environment.TIPO_EVALUACION.AUDITORIA_EXTERNA_ID),
+        } },
         { provide: UserService, useValue: { getPersonaId: () => Promise.resolve(10) } },
         { provide: AlertService, useValue: { showAlert: jest.fn(), showErrorAlert: jest.fn() } },
         { provide: DescargaService, useValue: { descargarArchivoBuffer: jest.fn() } },
@@ -119,6 +122,31 @@ describe('VistaAuditorComponent', () => {
       expect(enRevision.acciones).toEqual(['Asignar Auditor(es)', 'Dictaminar causas y acciones', 'Ver Observaciones']);
       expect(rechazado.claseEstado).toBe('estado-rechazado');
       expect(rechazado.mostrarObservaciones).toBe(true);
+    });
+
+    it('mantiene Dictaminar causas y acciones en planes externos rechazados', () => {
+      component.filtrosForm.patchValue(
+        { tipoEvaluacion: environment.TIPO_EVALUACION.AUDITORIA_EXTERNA_ID },
+        { emitEvent: false },
+      );
+      component.rol = environment.ROL.AUDITOR;
+
+      const rechazado = (component as any).mapearFila(auditorias[1]);
+
+      expect(rechazado.acciones[1]).toBe('Dictaminar causas y acciones');
+      expect(rechazado.acciones).toContain('Ver Observaciones');
+    });
+
+    it('ubica Dictaminar causas y acciones en segunda posición en revisión externa', () => {
+      component.filtrosForm.patchValue(
+        { tipoEvaluacion: environment.TIPO_EVALUACION.AUDITORIA_EXTERNA_ID },
+        { emitEvent: false },
+      );
+      component.rol = environment.ROL.AUDITOR;
+
+      const enRevision = (component as any).mapearFila(auditorias[0]);
+
+      expect(enRevision.acciones[1]).toBe('Dictaminar causas y acciones');
     });
 
     it('calcula la fecha y el plazo de cada fila', () => {
