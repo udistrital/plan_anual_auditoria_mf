@@ -85,7 +85,7 @@ test(
       await expect(historico).toContainText(nombreDestino);
       await expect(historico).toContainText('Pendiente de aceptación');
       await evidencia(page, testInfo, 'origen: histórico de la remisión');
-      await page.keyboard.press('Escape');
+      await historico.getByRole('button', { name: /Regresar/ }).click();
       await expect(page.locator('mat-dialog-container')).toHaveCount(0);
     });
 

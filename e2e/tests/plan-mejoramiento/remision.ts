@@ -5,7 +5,7 @@
  * El MID se consulta en la URL del `environment.ts` local (el MF de la corrida), porque las rutas de #987 solo existen en el
  * MID de la rama; Oikos, en el gateway de pruebas.
  */
-import { expect, type APIRequestContext, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { resolverAlertas } from '../../pages/alertas';
 import { environment } from '../../../src/environments/environment.development';
 import { environment as entornoLocal } from '../../../src/environments/environment';
@@ -75,6 +75,7 @@ export async function remitir(pagina: Page, fila: Locator, destino: string | ((o
   const elegida = typeof destino === 'string' ? destino : destino(opciones);
   await pagina.getByRole('option', { name: elegida, exact: true }).click();
   await modal.getByPlaceholder('Observaciones').fill(observacion);
+  await test.info().attach('modal Remitir Hallazgo diligenciado', { body: await pagina.screenshot(), contentType: 'image/png' });
   await modal.getByRole('button', { name: /Confirmar remisión/ }).click();
   await resolverAlertas(pagina);
   await expect(modal).toBeHidden();
@@ -87,7 +88,7 @@ export async function abrirRevisionRemision(pagina: Page, fila: Locator,
   await elegirOpcion(fila, /Revisar remisión/);
   const modal = pagina.locator('mat-dialog-container').filter({ has: pagina.locator('app-modal-responder-remision') });
   await expect(modal).toBeVisible();
-  await expect(modal).toContainText('Remitido desde:', { timeout: 60_000 });
+  await expect(modal).toContainText('Remitido desde', { timeout: 60_000 });
   return modal;
 }
 

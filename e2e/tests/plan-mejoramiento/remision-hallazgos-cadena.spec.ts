@@ -90,7 +90,9 @@ test(
       expect(r?.formulacion_terminada).toBe(false);
       expect(r?.estado_remision, 'el salto D → E queda pendiente de que E lo acepte').toBe('pendiente');
       await esperarCorreo(enviados, PLANTILLA_REMITIDO);
-      expect(enviados.filter((c) => c.plantilla === PLANTILLA_REMITIDO), 'NOT-004 por cada salto (2 de A, 1 de D)').toHaveLength(3);
+      // Ya había dos NOT-004 (los de A): se espera el del salto D → E, que sale sin esperar la respuesta
+      await expect.poll(() => enviados.filter((c) => c.plantilla === PLANTILLA_REMITIDO).length,
+        { message: 'NOT-004 por cada salto (2 de A, 1 de D)', timeout: 60_000 }).toBe(3);
     });
 
     await test.step('D deja de ver el hallazgo 1: en Registrar plan solo queda el hallazgo 2', async () => {
@@ -110,7 +112,7 @@ test(
       await expect(historico).toContainText(nombreD);
       await expect(historico).toContainText(nombreE);
       await evidencia(page, testInfo, 'A: histórico con la cadena A → D → E');
-      await page.keyboard.press('Escape');
+      await historico.getByRole('button', { name: /Regresar/ }).click();
       await expect(page.locator('mat-dialog-container')).toHaveCount(0);
     });
 

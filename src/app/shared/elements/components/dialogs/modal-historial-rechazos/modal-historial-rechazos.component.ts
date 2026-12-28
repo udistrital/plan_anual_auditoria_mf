@@ -81,6 +81,11 @@ export class ModalHistorialRechazosComponent implements OnInit {
     });
   }
 
+  /** Remisiones (#987): se muestran como línea de tiempo */
+  get esRemision(): boolean {
+    return this.data.estadoEndpoint === "hallazgo-remision";
+  }
+
   /** Remisiones (#987): «Origen → Destino» con los nombres que resuelve el MID; null si no aplica */
   trasladoDependencias(observacion: any): string | null {
     const origen = observacion?.dependencia_origen?.nombre;

@@ -109,7 +109,7 @@ test(
       await expect(historico).toContainText('Rechazada por', { timeout: 60_000 });
       await expect(historico).toContainText(motivo);
       await evidencia(page, testInfo, 'A: histórico con el rechazo');
-      await page.keyboard.press('Escape');
+      await historico.getByRole('button', { name: /Regresar/ }).click();
       await expect(page.locator('mat-dialog-container')).toHaveCount(0);
     });
   },

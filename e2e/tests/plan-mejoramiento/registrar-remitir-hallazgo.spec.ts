@@ -25,7 +25,7 @@ test(
       await plan.elegirOpcionHallazgo(hallazgo, /Remitir Hallazgo/);
       await expect(modal.getByText('Remitir Hallazgo').first()).toBeVisible({ timeout: 30_000 });
       await expect(modal).toContainText('Esta acción no se puede deshacer.');
-      await expect(modal.getByText('Dependencia actual:')).toBeVisible();
+      await expect(modal.getByText('Dependencia actual')).toBeVisible();
     });
 
     await test.step('confirmar sin completar avisa «Campo requerido» en ambos campos y no escribe', async () => {

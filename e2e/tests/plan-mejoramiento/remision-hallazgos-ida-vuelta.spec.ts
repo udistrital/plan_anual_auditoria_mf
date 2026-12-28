@@ -87,7 +87,7 @@ test(
       await expect(historico.getByText('Remitido por:')).toHaveCount(3);
       for (const salto of ['salto 1 A→D', 'salto 2 D→A']) await expect(historico).toContainText(`${plan.marcador} ${salto}`);
       await evidencia(page, testInfo, 'A: histórico con tres saltos');
-      await page.keyboard.press('Escape');
+      await historico.getByRole('button', { name: /Regresar/ }).click();
       await expect(page.locator('mat-dialog-container')).toHaveCount(0);
     });
 
