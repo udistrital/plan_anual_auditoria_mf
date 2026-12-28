@@ -1,0 +1,4 @@
+/* Comparte la hoja del modal de remitir; aquí solo lo propio */
+.boton-rechazar:not([disabled]) {
+  border: 1px solid #b71c1c;
+}

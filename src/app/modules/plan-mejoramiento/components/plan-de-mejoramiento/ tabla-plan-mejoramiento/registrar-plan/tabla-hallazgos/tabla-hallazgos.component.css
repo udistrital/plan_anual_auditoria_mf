@@ -147,6 +147,16 @@ table.mat-table td {
 }
 .estado-remitido mat-icon { font-size: 14px; width: 14px; height: 14px; }
 .estado-remitido-terminado { background-color: #e8f5e9; color: #1b5e20; border-color: #a5d6a7; }
+/* #987: remisión sin aceptar, vista por la dependencia destino */
+.estado-pendiente-aceptacion {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background-color: #e3f2fd;
+  color: #0d47a1;
+  border-color: #90caf9;
+}
+.estado-pendiente-aceptacion mat-icon { font-size: 14px; width: 14px; height: 14px; }
 
 /* Botón "Formular primera acción" (anula el estilo de botón circular de la fila de grupo) */
 .fila-grupo-row button.boton-formular {

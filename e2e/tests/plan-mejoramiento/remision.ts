@@ -18,6 +18,7 @@ const OIKOS = environment.OIKOS_SERVICE.replace(/\/$/, '');
 /** Plantillas de los correos de la remisión. */
 export const PLANTILLA_REMITIDO = 'SISIFO_PM_HALLAZGO_REMITIDO';
 export const PLANTILLA_REMITIDO_TERMINADO = 'SISIFO_PM_REMITIDO_TERMINADO';
+export const PLANTILLA_REMISION_RECHAZADA = 'SISIFO_PM_REMISION_RECHAZADA';
 
 /** Remitido de un plan, como lo lista `GET hallazgo-remision/formulacion`. */
 export interface Remitido {
@@ -26,6 +27,7 @@ export interface Remitido {
   dependencia_origen_id: number;
   acciones: number;
   formulacion_terminada: boolean;
+  estado_remision?: 'pendiente' | 'aceptada' | 'rechazada' | null;
 }
 
 async function getMid(request: APIRequestContext, pagina: Page, ruta: string): Promise<any> {
@@ -77,6 +79,35 @@ export async function remitir(pagina: Page, fila: Locator, destino: string | ((o
   await resolverAlertas(pagina);
   await expect(modal).toBeHidden();
   return { opciones, elegida };
+}
+
+/** Abre «Revisar remisión» del hallazgo y devuelve el modal, ya con la remisión cargada (#987). */
+export async function abrirRevisionRemision(pagina: Page, fila: Locator,
+  elegirOpcion: (fila: Locator, opcion: RegExp) => Promise<void>): Promise<Locator> {
+  await elegirOpcion(fila, /Revisar remisión/);
+  const modal = pagina.locator('mat-dialog-container').filter({ has: pagina.locator('app-modal-responder-remision') });
+  await expect(modal).toBeVisible();
+  await expect(modal).toContainText('Remitido desde:', { timeout: 60_000 });
+  return modal;
+}
+
+/**
+ * La dependencia destino acepta (sin observación o con ella) o rechaza (con motivo) la remisión desde el modal y confirma.
+ * Espera a que el modal se cierre.
+ */
+export async function responderRemision(pagina: Page, modal: Locator, o: { aceptar: boolean; observacion?: string }) {
+  if (o.observacion !== undefined) {
+    await modal.getByPlaceholder('Motivo del rechazo u observación de la aceptación').fill(o.observacion);
+  }
+  await modal.getByRole('button', { name: o.aceptar ? /Aceptar remisión/ : /Rechazar remisión/ }).click();
+  await resolverAlertas(pagina);
+  await expect(modal).toBeHidden();
+}
+
+/** Atajo: abre «Revisar remisión» y la acepta. */
+export async function aceptarRemision(pagina: Page, fila: Locator,
+  elegirOpcion: (fila: Locator, opcion: RegExp) => Promise<void>) {
+  await responderRemision(pagina, await abrirRevisionRemision(pagina, fila, elegirOpcion), { aceptar: true });
 }
 
 /** Registro de un envío en la bitácora `notificacion`: guarda los destinatarios reales (antes del buzón de prueba). */

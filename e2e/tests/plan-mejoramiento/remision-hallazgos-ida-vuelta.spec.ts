@@ -8,6 +8,7 @@ import { ESTADO_REVISION } from './revision';
 import {
   PLANTILLA_REMITIDO,
   PLANTILLA_REMITIDO_TERMINADO,
+  aceptarRemision,
   correosDeLaAuditoria,
   dependenciaDeCuenta,
   esperarRegistro,
@@ -63,14 +64,16 @@ test(
       expect(correosD.length, 'NOT-004 tiene destinatarios de D').toBeGreaterThan(0);
     });
 
-    await test.step(`2.º salto: D lo devuelve a «${nombreA}»`, async () => {
+    await test.step(`2.º salto: D acepta y lo devuelve a «${nombreA}»`, async () => {
       await D.abrir(plan.auditoriaId);
+      await aceptarRemision(paginaD, D.filaHallazgo(h1.titulo), elegirD);
       await remitir(paginaD, D.filaHallazgo(h1.titulo), nombreA, `${plan.marcador} salto 2 D→A`, elegirD);
       await responsableEs(plan.dependenciaId);
     });
 
-    await test.step(`3.er salto: A lo remite otra vez a «${nombreD}» (sin acciones, se puede)`, async () => {
+    await test.step(`3.er salto: A acepta la vuelta y lo remite otra vez a «${nombreD}» (sin acciones, se puede)`, async () => {
       await A.abrir(plan.auditoriaId);
+      await aceptarRemision(page, A.filaHallazgo(h1.titulo), elegirA);
       await remitir(page, A.filaHallazgo(h1.titulo), nombreD, `${plan.marcador} salto 3 A→D`, elegirA);
       await responsableEs(depD);
       await esperarRegistro(registros, PLANTILLA_REMITIDO, 3);
@@ -89,8 +92,10 @@ test(
     });
 
     const filaD = D.filaHallazgo(h1.titulo);
-    await test.step('D formula el hallazgo y marca la formulación terminada', async () => {
+    await test.step('D acepta el tercer salto, formula el hallazgo y marca la formulación terminada', async () => {
       await D.abrir(plan.auditoriaId);
+      await aceptarRemision(paginaD, filaD, elegirD);
+      await expect.poll(async () => (await remitidoH1())?.estado_remision, { timeout: 60_000 }).toBe('aceptada');
       const modal = await D.abrirAgregarAccion(filaD);
       await modal.llenarObligatorios(`${plan.marcador} Causa de D tras la re-remisión.`, `${plan.marcador} Acción de D tras la re-remisión.`);
       await modal.botonGuardar.click();

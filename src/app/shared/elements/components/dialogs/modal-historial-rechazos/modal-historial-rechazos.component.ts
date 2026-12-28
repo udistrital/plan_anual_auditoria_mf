@@ -91,6 +91,26 @@ export class ModalHistorialRechazosComponent implements OnInit {
     return `${origen ?? "Sin dependencia"} → ${destinos.length ? destinos.join(", ") : "Sin dependencia"}`;
   }
 
+  /**
+   * Remisiones (#987): respuesta de la dependencia destino. null si el registro no es una remisión; sin estado
+   * (remisiones anteriores a la aceptación) cuenta como pendiente.
+   */
+  respuestaRemision(observacion: any): { estado: string; texto: string; motivo: string | null; fecha: string | null } | null {
+    if (this.data.estadoEndpoint !== "hallazgo-remision") return null;
+    const estado = typeof observacion?.estado === "string" && observacion.estado ? observacion.estado : "pendiente";
+    if (estado === "pendiente") {
+      return { estado, texto: "Pendiente de aceptación", motivo: null, fecha: null };
+    }
+    const quien = observacion?.respondida_por?.nombre;
+    const accion = estado === "rechazada" ? "Rechazada" : "Aceptada";
+    return {
+      estado,
+      texto: quien ? `${accion} por ${quien}` : accion,
+      motivo: observacion?.respuesta_observacion || null,
+      fecha: observacion?.fecha_respuesta ?? null,
+    };
+  }
+
   isRechazo(observacion: any): boolean {
     const estadoId = observacion.estado?.id ?? observacion.estado_id;
     return Boolean(this.data.estadoRechazoIds?.includes(estadoId));

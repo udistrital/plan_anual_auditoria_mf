@@ -100,6 +100,11 @@ export class FormularPlanPage extends BasePage {
     return fila.locator('.estado-remitido');
   }
 
+  /** Chip «Pendiente de aceptación» del destino, mientras no responde la remisión (#987). */
+  chipPendienteAceptacion(fila: Locator): Locator {
+    return fila.locator('.estado-pendiente-aceptacion');
+  }
+
   /** Causa que muestra la tabla en una fila de acción. */
   causaEnFila(fila: Locator): Locator {
     return fila.locator('td.mat-column-causa');

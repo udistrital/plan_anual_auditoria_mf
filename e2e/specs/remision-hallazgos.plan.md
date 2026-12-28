@@ -51,12 +51,15 @@ Rol: jefe-dependencia + asistente-dependencia + auditor (`comoRol`) · `@plan-me
 
 1. Origen remite el hallazgo 1 a la dependencia 165 desde «Registrar plan» → sale NOT-004 solo al buzón; el MID lista el remitido
    con `dependencia_responsable_id: [165]` y `formulacion_terminada: false`.
-2. Origen: chip «Remitido a … · 0 acciones · En formulación»; el hallazgo remitido no tiene acciones de edición.
+2. Origen: chip «Remitido a … · Pendiente de aceptación» (la remisión nace `pendiente`) y el histórico lo dice; el hallazgo
+   remitido no tiene acciones de edición.
 3. Origen: «Enviar a auditor» se bloquea con el aviso que lista el remitido pendiente; el plan no cambia de estado.
 4. Destino: en la bandeja de Formulación, el acceso rápido «Hallazgos remitidos (N)» muestra la auditoría sembrada con
    «1 hallazgo remitido a su dependencia».
-5. Destino: en «Registrar plan» ve solo el hallazgo 1, sin avance, fuente, «Asignar ejecutores», «Vista previa», «Guardar borrador»
-   ni «Enviar a auditor».
+5. Destino: en «Registrar plan» ve solo el hallazgo 1 con el chip «Pendiente de aceptación», sin «Formular primera acción» y con
+   el menú «Revisar remisión» · «Histórico de Remisiones»; sin avance, fuente, «Asignar ejecutores», «Vista previa», «Guardar
+   borrador» ni «Enviar a auditor». En «Revisar remisión» ve la justificación, «Rechazar remisión» está deshabilitado sin motivo,
+   y la acepta: queda «Pendiente de formulación» con «Formular primera acción».
 6. Destino: «Marcar formulación terminada» sin acciones muestra el aviso y no escribe.
 7. Destino: agrega una acción (POST real del MID) y marca la formulación terminada → chip «Formulación terminada», sale NOT-019 solo
    al buzón con `finding_number` y `dependency_name`, y la acción queda sin opciones de edición.
@@ -87,21 +90,38 @@ Rol: auditor · `@plan-mejoramiento @auditor @lectura @simulado`
 
 Rol: jefe-dependencia (A, auditada) + asistente-dependencia (D) · `@escritura` `@notificaciones`
 
-1. A remite los dos hallazgos a D (NOT-004 por cada uno).
+1. A remite los dos hallazgos a D (NOT-004 por cada uno). D acepta las dos remisiones (sin aceptar no puede remitir).
 2. D remite el hallazgo 1 a una tercera dependencia E (la primera del selector que no es A ni D, o `E2E_DEPENDENCIA_TERCERA`): el selector excluye a D y ofrece a A; sale NOT-004.
 3. D deja de ver el hallazgo 1 (Registrar plan con un solo hallazgo).
-4. A: el histórico muestra los dos saltos (A → D y D → E); chip «Remitido a E · En formulación»; menú solo «Histórico de Remisiones»; «Enviar a auditor» bloqueado nombrando a E.
+4. A: el histórico muestra los dos saltos (A → D y D → E); chip «Remitido a E · Pendiente de aceptación»; menú solo «Histórico de Remisiones»; «Enviar a auditor» bloqueado nombrando a E.
 5. D devuelve el hallazgo 2 a A y deja de tener remitidos en la bandeja.
-6. A formula el hallazgo 2 y marca terminado: el PUT responde `notificar: false` y no sale NOT-019.
+6. A acepta la vuelta (también es una remisión), formula el hallazgo 2 y marca terminado: el PUT responde `notificar: false` y no sale NOT-019.
 
 ### 7. Ida y vuelta del mismo hallazgo — `remision-hallazgos-ida-vuelta.spec.ts`
 
 Rol: jefe-dependencia (A) + asistente-dependencia (D) · `@escritura` `@notificaciones`
 
-1. A → D, D → A y A → D otra vez (el hallazgo no tiene acciones, se puede remitir de nuevo).
+1. A → D, D → A y A → D otra vez (el hallazgo no tiene acciones, se puede remitir de nuevo); cada destino acepta antes del salto
+   siguiente.
 2. El histórico conserva los tres saltos.
 3. D formula y marca terminado: un solo NOT-019, cuya bitácora (`destinatarios_to`, antes del buzón de prueba) tiene exactamente los correos de las dependencias de la auditoría y ninguno propio de D.
 4. A ve «Terminado» y envía el plan al auditor.
+
+### 8. Rechazo de la remisión — `remision-hallazgos-rechazo.spec.ts`
+
+Rol: jefe-dependencia (A) + asistente-dependencia (D) · `@escritura` `@notificaciones`
+
+1. A remite el hallazgo 1 a D (NOT-004).
+2. D abre «Revisar remisión»: «Rechazar remisión» está deshabilitado vacío o con solo espacios; con el motivo lo rechaza.
+3. El hallazgo vuelve a A (`dependencia_responsable_id: []`), la remisión queda `rechazada` con el motivo y quién respondió, y ya no
+   es un remitido del plan.
+4. Sale NOT-005 (`SISIFO_PM_REMISION_RECHAZADA`) solo al buzón, con `target_dependency_name` = D y `rejection_reason` = el motivo; la
+   bitácora tiene exactamente los correos de la auditada.
+5. D ya no tiene el remitido en la bandeja; A lo ve sin chip, puede formularlo o remitirlo, y el histórico muestra «Rechazada por»
+   con el motivo.
+
+No se automatiza el rechazo en cadena (E rechaza un A → D → E y vuelve a D): no hay cuenta de prueba de una tercera dependencia;
+lo cubren las pruebas del MID.
 
 ## Escenarios existentes que se ajustan
 

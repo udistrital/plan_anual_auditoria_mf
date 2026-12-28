@@ -8,6 +8,7 @@ import { esperarCorreo, sembrarEscenario, vigilarCorreos } from './correos';
 import {
   PLANTILLA_REMITIDO,
   PLANTILLA_REMITIDO_TERMINADO,
+  aceptarRemision,
   dependenciaDeCuenta,
   evidencia,
   limpiarRemisiones,
@@ -58,6 +59,16 @@ test(
       await esperarCorreo(enviados, PLANTILLA_REMITIDO);
     });
 
+    await test.step('D acepta las dos remisiones (sin aceptar no puede volver a remitir)', async () => {
+      await D.abrir(plan.auditoriaId);
+      await expect(D.filasHallazgo).toHaveCount(2);
+      expect(await D.opcionesMenuHallazgo(D.filaHallazgo(h1.titulo)), 'sin aceptar no se remite').not.toContain('Remitir Hallazgo');
+      for (const h of [h1, h2]) {
+        await aceptarRemision(paginaD, D.filaHallazgo(h.titulo), elegirD);
+        await expect.poll(async () => (await remitidoDe(h._id))?.estado_remision, { timeout: 60_000 }).toBe('aceptada');
+      }
+    });
+
     // ── Hallazgo 1: D → E ──────────────────────────────────────────────────────────────────────
     let nombreE = '';
     await test.step('D vuelve a remitir el hallazgo 1 a una tercera dependencia (E); el selector excluye a D', async () => {
@@ -77,6 +88,7 @@ test(
       expect(r?.dependencia_responsable_id, 'el hallazgo queda a cargo de E').not.toEqual([depD]);
       expect(r?.dependencia_responsable_id).not.toEqual([plan.dependenciaId]);
       expect(r?.formulacion_terminada).toBe(false);
+      expect(r?.estado_remision, 'el salto D → E queda pendiente de que E lo acepte').toBe('pendiente');
       await esperarCorreo(enviados, PLANTILLA_REMITIDO);
       expect(enviados.filter((c) => c.plantilla === PLANTILLA_REMITIDO), 'NOT-004 por cada salto (2 de A, 1 de D)').toHaveLength(3);
     });
@@ -102,12 +114,12 @@ test(
       await expect(page.locator('mat-dialog-container')).toHaveCount(0);
     });
 
-    await test.step('A ve «Remitido a E», solo consulta el histórico y el envío se bloquea nombrando a E', async () => {
+    await test.step('A ve «Remitido a E · Pendiente de aceptación», solo consulta el histórico y el envío se bloquea nombrando a E', async () => {
       const fila = A.filaHallazgo(h1.titulo);
       await expect(A.chipRemitido(fila)).toContainText(`Remitido a ${nombreE}`);
-      await expect(A.chipRemitido(fila)).toContainText('En formulación');
+      await expect(A.chipRemitido(fila)).toContainText('Pendiente de aceptación');
       expect(await A.opcionesMenuHallazgo(fila)).toEqual(['Histórico de Remisiones']);
-      await evidencia(page, testInfo, 'A: chip «Remitido a E» en formulación');
+      await evidencia(page, testInfo, 'A: chip «Remitido a E» pendiente de aceptación');
       await A.botonEnviar.click();
       await expect(alerta(page)).toContainText('Hallazgos remitidos sin formulación terminada');
       await expect(alerta(page)).toContainText(nombreE);
@@ -131,9 +143,13 @@ test(
     page.on('response', async (r) => {
       if (r.request().method() === 'PUT' && r.url().includes('hallazgo-remision/formulacion/')) putsFormulacion.push((await r.json().catch(() => null))?.Data ?? {});
     });
-    await test.step('A: el hallazgo 2 vuelve a su cargo; lo formula y marca terminado sin NOT-019', async () => {
+    await test.step('A: el hallazgo 2 vuelve a su cargo; acepta la vuelta, lo formula y marca terminado sin NOT-019', async () => {
       await A.abrir(plan.auditoriaId);
       const fila = A.filaHallazgo(h2.titulo);
+      // La vuelta D → A también es una remisión: A la acepta antes de formular
+      expect(await A.opcionesMenuHallazgo(fila)).toEqual(['Revisar remisión', 'Histórico de Remisiones']);
+      await aceptarRemision(page, fila, elegirA);
+      await expect.poll(async () => (await remitidoDe(h2._id))?.estado_remision, { timeout: 60_000 }).toBe('aceptada');
       expect(await A.opcionesMenuHallazgo(fila)).toEqual(expect.arrayContaining(['Agregar Acción', 'Remitir Hallazgo', 'Marcar formulación terminada']));
       const modal = await A.abrirAgregarAccion(fila);
       await modal.llenarObligatorios(`${plan.marcador} Causa de la auditada tras la vuelta.`, `${plan.marcador} Acción de la auditada tras la vuelta.`);

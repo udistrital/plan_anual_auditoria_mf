@@ -112,6 +112,7 @@ export const iconosUtilidadHallazgo = new Map<string, string>([
   ['Remitir Hallazgo', 'send'],
   ['Histórico de Remisiones', 'history'],
   // Dependencia destino de un hallazgo remitido (#987)
+  ['Revisar remisión', 'fact_check'],
   ['Marcar formulación terminada', 'task_alt'],
   ['Reabrir formulación', 'lock_open'],
 ]);

@@ -120,6 +120,11 @@
                     <span class="estado-chip estado-remitido" [class.estado-remitido-terminado]="chipRemitido(fila.hallazgoId).terminado">
                       <mat-icon>forward_to_inbox</mat-icon> {{ chipRemitido(fila.hallazgoId).texto }}
                     </span>
+                  } @else if (pendienteDeAceptacion(fila.hallazgoId)) {
+                    <!-- #987: remitido a la dependencia de la persona, aún sin aceptar; se responde desde «Revisar remisión» -->
+                    <span class="estado-chip estado-pendiente-aceptacion">
+                      <mat-icon>fact_check</mat-icon> Pendiente de aceptación
+                    </span>
                   } @else if (getHallazgo(fila.hallazgoId)?.acciones?.length) {
                     @if (esRemitidoPropio(fila.hallazgoId)) {
                       <!-- #987: hallazgo remitido a la dependencia de la persona -->

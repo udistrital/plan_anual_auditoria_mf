@@ -14,12 +14,28 @@ export interface AlcanceAuditado {
   es_dependencia_auditoria: boolean;
 }
 
+/** Respuesta de la dependencia destino a la remisión (#987, decisiones 22–23). */
+export type EstadoRemision = 'pendiente' | 'aceptada' | 'rechazada';
+
+/** Resultado de `PUT hallazgo-remision/respuesta/:hallazgo_id`. */
+export interface RespuestaRemision {
+  hallazgo_id: string;
+  remision_id: string;
+  estado: EstadoRemision;
+  dependencia_responsable_id: number[];
+  dependencia_origen_id: number;
+  /** true solo al rechazar: el MF avisa a la dependencia que remitió (NOT-005) */
+  notificar: boolean;
+}
+
 /** Estado de un hallazgo remitido del plan, de `GET hallazgo-remision/formulacion` (#987). */
 export interface RemitidoFormulacion {
   hallazgo_id: string;
   no_hallazgo?: string;
   dependencia_responsable_id: number[];
   dependencia_origen_id: number | null;
+  /** Estado de la remisión vigente; `pendiente` mientras el destino no la acepta (no cuenta como terminada) */
+  estado_remision?: EstadoRemision | null;
   acciones: number;
   formulacion_terminada: boolean;
   fecha_formulacion_terminada: string | null;
@@ -89,11 +105,44 @@ export class RemisionHallazgosService {
     );
   }
 
-  /** «2.1 (Oficina X), 3.4 (Oficina Y)…» de los remitidos aún sin formulación terminada */
+  /** Remisión vigente (la más reciente) del hallazgo, con los nombres que resuelve el MID; null si no hay */
+  remisionVigente(hallazgoId: string): Observable<any | null> {
+    return this.planAuditoriaMid
+      .get(`hallazgo-remision?query=hallazgo_id:${hallazgoId},activo:true&limit=1&sortby=fecha_creacion&order=desc`)
+      .pipe(map((res: any) => (Array.isArray(res?.Data) ? (res.Data[0] ?? null) : null)));
+  }
+
+  /**
+   * La dependencia destino acepta o rechaza la remisión (#987). El MID valida rol, dependencia, plan editable,
+   * que siga pendiente y, al rechazar, el motivo; rechazar devuelve el hallazgo a quien lo remitió.
+   */
+  responder(hallazgoId: string, aceptada: boolean, observacion: string): Observable<RespuestaRemision> {
+    return from(this.userService.getPersonaId()).pipe(
+      switchMap((usuarioId) =>
+        this.planAuditoriaMid.put(`hallazgo-remision/respuesta/${hallazgoId}`, {
+          aceptada,
+          observacion: observacion.trim() || undefined,
+          usuario_id: usuarioId,
+          usuario_rol: this.rolAuditado(),
+        } as any)),
+      map((res: any) => res?.Data as RespuestaRemision),
+    );
+  }
+
+  /** La remisión vigente espera la respuesta de la dependencia destino */
+  static pendienteDeAceptacion(remitido: RemitidoFormulacion | undefined): boolean {
+    return remitido?.estado_remision === 'pendiente';
+  }
+
+  /** «2.1 (Oficina X), 3.4 (Oficina Y, sin aceptar)…» de los remitidos aún sin formulación terminada */
   static listaPendientes(remitidos: RemitidoFormulacion[], maximo = 5): string {
     const pendientes = remitidos.filter((r) => !r.formulacion_terminada);
     const lista = pendientes.slice(0, maximo)
-      .map((r) => `${r.no_hallazgo ?? ''} (${r.dependencia_responsable_nombre || 'otra dependencia'})`.trim())
+      .map((r) => {
+        const dependencia = r.dependencia_responsable_nombre || 'otra dependencia';
+        const estado = RemisionHallazgosService.pendienteDeAceptacion(r) ? ', sin aceptar' : '';
+        return `${r.no_hallazgo ?? ''} (${dependencia}${estado})`.trim();
+      })
       .join(', ');
     return pendientes.length > maximo ? `${lista}…` : lista;
   }

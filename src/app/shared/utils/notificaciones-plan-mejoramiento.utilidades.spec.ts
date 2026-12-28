@@ -37,6 +37,7 @@ describe('notificaciones del plan de mejoramiento: plantillas propias', () => {
     ['auditor_asignado', 'SISIFO_PM_AUDITOR_ASIGNADO', ['audit_code', 'audit_name']],
     ['ejecutor_asignado', 'SISIFO_PM_EJECUTOR_ASIGNADO', ['audit_code', 'audit_name', 'dependency_name']],
     ['hallazgo_remitido', 'SISIFO_PM_HALLAZGO_REMITIDO', ['finding_number', 'audit_code', 'audit_name']],
+    ['remision_rechazada', 'SISIFO_PM_REMISION_RECHAZADA', ['finding_number', 'audit_code', 'audit_name', 'target_dependency_name', 'rejection_reason']],
     ['remitido_terminado', 'SISIFO_PM_REMITIDO_TERMINADO', ['finding_number', 'audit_code', 'audit_name', 'dependency_name']],
     ['inicio_plan_modificado', 'SISIFO_PM_INICIO_PLAN_MODIFICADO', ['audit_code', 'audit_name', 'old_date', 'new_date']],
     ['dependencia_apoyo', 'SISIFO_PM_DEPENDENCIA_APOYO', ['support_dependency_name', 'accion_code', 'finding_number', 'audit_code', 'audit_name']],

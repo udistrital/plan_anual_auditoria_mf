@@ -97,6 +97,29 @@ describe('TablaHallazgosComponent - hallazgos remitidos', () => {
     expect(notificaciones.notificar).not.toHaveBeenCalled();
   });
 
+  it('remisión sin aceptar: el destino solo la revisa o consulta el histórico, sin formular', () => {
+    const { component } = crear([DESTINO], false, 0);
+    component.remitidos[0].estado_remision = 'pendiente';
+    expect(component.pendienteDeAceptacion('h-remitido')).toBe(true);
+    expect(component.utilidadesDe('h-remitido')).toEqual(['Revisar remisión', 'Histórico de Remisiones']);
+    expect(component.accionesDe('h-remitido')).toEqual([]);
+    expect(component.getIconoUtilidad('Revisar remisión')).toBe('fact_check');
+  });
+
+  it('remisión sin aceptar: el origen ve «Pendiente de aceptación» en el chip', () => {
+    const { component } = crear([ORIGEN]);
+    component.remitidos[0].estado_remision = 'pendiente';
+    expect(component.pendienteDeAceptacion('h-remitido')).toBe(false);
+    expect(component.chipRemitido('h-remitido')).toEqual({ texto: 'Remitido a Oficina Jurídica · Pendiente de aceptación', terminado: false });
+  });
+
+  it('remisión aceptada: el destino formula como antes', () => {
+    const { component } = crear([DESTINO]);
+    component.remitidos[0].estado_remision = 'aceptada';
+    expect(component.pendienteDeAceptacion('h-remitido')).toBe(false);
+    expect(component.utilidadesDe('h-remitido')).toContain('Marcar formulación terminada');
+  });
+
   it('reabrir llama al MID sin avisar', async () => {
     const { component, planAuditoriaMid, notificaciones } = crear([DESTINO], true);
     component.realizarAccionHallazgo('h-remitido', 'Reabrir formulación');

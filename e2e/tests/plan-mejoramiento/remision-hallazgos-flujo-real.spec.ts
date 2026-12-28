@@ -10,7 +10,9 @@ import { ESTADO_REVISION } from './revision';
 import {
   PLANTILLA_REMITIDO,
   PLANTILLA_REMITIDO_TERMINADO,
+  abrirRevisionRemision,
   dependenciaDeCuenta,
+  responderRemision,
   limpiarRemisiones,
   nombreDependencia,
   remitidosDelPlan, evidencia } from './remision';
@@ -71,6 +73,7 @@ test(
       const r = await remitidoH1();
       expect(r?.dependencia_responsable_id, 'el hallazgo queda a cargo de la dependencia destino').toEqual([dependenciaDestino]);
       expect(r?.formulacion_terminada).toBe(false);
+      expect(r?.estado_remision, 'la remisión nace pendiente de aceptación').toBe('pendiente');
     });
 
     await test.step('origen: el histórico de remisiones dice «Remitido por», la justificación y el traslado a la dependencia destino', async () => {
@@ -80,17 +83,18 @@ test(
       await expect(historico).toContainText('Remitido por:', { timeout: 60_000 });
       await expect(historico).toContainText(`${plan.marcador} remisión entre dependencias`);
       await expect(historico).toContainText(nombreDestino);
+      await expect(historico).toContainText('Pendiente de aceptación');
       await evidencia(page, testInfo, 'origen: histórico de la remisión');
       await page.keyboard.press('Escape');
       await expect(page.locator('mat-dialog-container')).toHaveCount(0);
     });
 
-    await test.step('origen: chip «Remitido a … · 0 acciones · En formulación» y sin opciones para formular el remitido', async () => {
+    await test.step('origen: chip «Remitido a … · Pendiente de aceptación» y sin opciones para formular el remitido', async () => {
       const chip = origen.chipRemitido(origen.filaHallazgo(h1.titulo));
       await expect(chip).toContainText(`Remitido a ${nombreDestino}`);
-      await expect(chip).toContainText('En formulación');
+      await expect(chip).toContainText('Pendiente de aceptación');
       expect(await origen.opcionesMenuHallazgo(origen.filaHallazgo(h1.titulo))).not.toContain('Agregar Acción');
-      await evidencia(page, testInfo, 'origen: hallazgo remitido en formulación');
+      await evidencia(page, testInfo, 'origen: hallazgo remitido pendiente de aceptación');
     });
 
     await test.step('origen: «Enviar a auditor» se bloquea con el remitido pendiente y el plan no cambia', async () => {
@@ -116,19 +120,33 @@ test(
 
     const registrarDestino = new FormularPlanPage(destino);
     const filaDestino = registrarDestino.filaHallazgo(h1.titulo);
-    await test.step('destino: Registrar plan muestra solo el hallazgo remitido, sin avance, fuente, vista previa, guardar ni enviar', async () => {
+    await test.step('destino: Registrar plan muestra solo el hallazgo remitido «Pendiente de aceptación», sin formular ni enviar', async () => {
       await registrarDestino.abrir(plan.auditoriaId);
       await expect(registrarDestino.filasHallazgo).toHaveCount(1);
       await expect(filaDestino).toBeVisible();
-      // sin acciones todavía: «Pendiente de formulación» y «Formular primera acción» (el chip del remitido llega con la primera acción)
-      await expect(filaDestino).toContainText('Pendiente de formulación');
-      await expect(registrarDestino.botonFormularPrimeraAccion).toBeVisible();
+      // sin aceptar: solo revisa la remisión o consulta el histórico (decisión 22)
+      await expect(registrarDestino.chipPendienteAceptacion(filaDestino)).toContainText('Pendiente de aceptación');
+      await expect(registrarDestino.botonFormularPrimeraAccion).toHaveCount(0);
+      expect(await registrarDestino.opcionesMenuHallazgo(filaDestino)).toEqual(['Revisar remisión', 'Histórico de Remisiones']);
       for (const oculto of [registrarDestino.avance, registrarDestino.selectFuente, registrarDestino.botonAsignarEjecutores,
         registrarDestino.botonVistaPrevia, registrarDestino.botonGuardarBorrador, registrarDestino.botonEnviar]) {
         await expect(oculto).toHaveCount(0);
       }
       await expect(registrarDestino.mensajeBarra).toContainText('Formule las acciones de los hallazgos remitidos a su dependencia');
-      await evidencia(destino, testInfo, 'destino: solo el hallazgo remitido');
+      await evidencia(destino, testInfo, 'destino: remitido pendiente de aceptación');
+    });
+
+    await test.step('destino: «Revisar remisión» muestra quién la envió y la justificación; la acepta y ya puede formular', async () => {
+      const modal = await abrirRevisionRemision(destino, filaDestino, registrarDestino.elegirOpcionHallazgo.bind(registrarDestino));
+      await expect(modal).toContainText(`${plan.marcador} remisión entre dependencias`);
+      await expect(modal.getByRole('button', { name: /Rechazar remisión/ }), 'rechazar exige motivo').toBeDisabled();
+      await evidencia(destino, testInfo, 'destino: revisar la remisión');
+      await responderRemision(destino, modal, { aceptar: true });
+      await expect.poll(async () => (await remitidoH1())?.estado_remision, { timeout: 60_000 }).toBe('aceptada');
+      // sin acciones todavía: «Pendiente de formulación» y «Formular primera acción» (el chip del remitido llega con la primera acción)
+      await expect(filaDestino).toContainText('Pendiente de formulación', { timeout: 60_000 });
+      await expect(registrarDestino.botonFormularPrimeraAccion).toBeVisible();
+      await evidencia(destino, testInfo, 'destino: remisión aceptada');
     });
 
     const putsFormulacion: string[] = [];

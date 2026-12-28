@@ -20,7 +20,8 @@ import { Auditoria } from 'src/app/shared/data/models/auditoria';
 import { DatosModalObservacionAccion, ModalObservacionAccionComponent, ResultadoDictamenAccion } from '../modal-observacion-accion/modal-observacion-accion.component';
 import { ModalHistorialObservacionesAccionComponent } from '../modal-historial-observaciones-accion/modal-historial-observaciones-accion.component';
 import { formatearFechaCalendario } from "../../../../../../../shared/utils/fecha-calendario.util";
-import { AlcanceAuditado, RemitidoFormulacion } from '../../../../../services/remision-hallazgos.service';
+import { AlcanceAuditado, RemisionHallazgosService, RemitidoFormulacion } from '../../../../../services/remision-hallazgos.service';
+import { DatosModalResponderRemision, ModalResponderRemisionComponent, ResultadoModalResponderRemision } from '../modal-responder-remision/modal-responder-remision.component';
 
 export interface HallazgoTabla {
   hallazgoId: string;
@@ -163,6 +164,7 @@ export class TablaHallazgosComponent implements OnInit {
       'Agregar Acción': () => this.abrirModalRegistrarAccion(hallazgo),
       'Remitir Hallazgo': () => this.remitirHallazgo(hallazgo),
       'Histórico de Remisiones': () => this.verHistoricoRemisiones(hallazgo),
+      'Revisar remisión': () => this.revisarRemision(hallazgo),
       'Marcar formulación terminada': () => this.actualizarFormulacion(hallazgo, true),
       'Reabrir formulación': () => this.actualizarFormulacion(hallazgo, false),
     };
@@ -241,11 +243,14 @@ export class TablaHallazgosComponent implements OnInit {
     return !responsables.some(id => propias.has(id));
   }
 
-  /** «Remitido a X · N acciones · En formulación / Terminado» */
+  /** «Remitido a X · N acciones · En formulación / Terminado», o «Remitido a X · Pendiente de aceptación» */
   chipRemitido(hallazgoId: string): { texto: string; terminado: boolean } {
     const remitido = this.remitidos.find(r => r.hallazgo_id === hallazgoId);
     const hallazgo = this.getHallazgo(hallazgoId);
     const destino = remitido?.dependencia_responsable_nombre || 'otra dependencia';
+    if (RemisionHallazgosService.pendienteDeAceptacion(remitido)) {
+      return { texto: `Remitido a ${destino} · Pendiente de aceptación`, terminado: false };
+    }
     const acciones = remitido?.acciones ?? hallazgo?.acciones.length ?? 0;
     const terminado = !!remitido?.formulacion_terminada;
     return {
@@ -258,6 +263,12 @@ export class TablaHallazgosComponent implements OnInit {
   esRemitidoPropio(hallazgoId: string): boolean {
     const responsables = this.getHallazgo(hallazgoId)?.dependenciaResponsableIds ?? [];
     return responsables.length > 0 && !this.esRemitidoAjeno(hallazgoId);
+  }
+
+  /** Remitido a la dependencia de la persona que aún no acepta: solo puede revisar la remisión (decisión 22) */
+  pendienteDeAceptacion(hallazgoId: string): boolean {
+    return this.esRemitidoPropio(hallazgoId)
+      && RemisionHallazgosService.pendienteDeAceptacion(this.remitidos.find(r => r.hallazgo_id === hallazgoId));
   }
 
   /** «Formulación terminada» efectiva (posterior al último rechazo del plan), según el MID */
@@ -279,6 +290,9 @@ export class TablaHallazgosComponent implements OnInit {
       return this.utilidadesHallazgo.filter(u => u === 'Histórico de Remisiones');
     }
     if (!this.esRemitidoPropio(hallazgoId)) return this.utilidadesHallazgo;
+    if (this.pendienteDeAceptacion(hallazgoId)) {
+      return ['Revisar remisión', ...this.utilidadesHallazgo.filter(u => u === 'Histórico de Remisiones')];
+    }
     if (this.formulacionTerminada(hallazgoId)) {
       return [...this.utilidadesHallazgo.filter(u => u === 'Histórico de Remisiones'), 'Reabrir formulación'];
     }
@@ -287,7 +301,9 @@ export class TablaHallazgosComponent implements OnInit {
 
   /** Editar/eliminar no aplican a un remitido ajeno ni a uno propio con la formulación terminada */
   accionesDe(hallazgoId: string): string[] {
-    return this.esRemitidoAjeno(hallazgoId) || this.bloqueadoPorTerminado(hallazgoId) ? [] : this.accionesHallazgo;
+    return this.esRemitidoAjeno(hallazgoId) || this.bloqueadoPorTerminado(hallazgoId) || this.pendienteDeAceptacion(hallazgoId)
+      ? []
+      : this.accionesHallazgo;
   }
 
   /** Formulación en curso de marcar o reabrir: evita el doble envío */
@@ -636,6 +652,24 @@ export class TablaHallazgosComponent implements OnInit {
       data: { hallazgo, auditoria: this.auditoria, planId: this.planMejoramientoId },
     });
     dialogRef.afterClosed().subscribe((resultado: ResultadoModalRemitirHallazgo | null) => {
+      if (!resultado) return;
+      this.recargarTrasCambio();
+    });
+  }
+
+  /** La dependencia destino acepta o rechaza la remisión; al rechazar el hallazgo sale de su vista (#987) */
+  private revisarRemision(hallazgo: HallazgoTabla | undefined): void {
+    if (!hallazgo) return;
+    const dialogRef = this.dialog.open(ModalResponderRemisionComponent, {
+      width: '640px',
+      data: {
+        hallazgo,
+        auditoria: this.auditoria,
+        planId: this.planMejoramientoId,
+        destinoNombre: this.remitidos.find(r => r.hallazgo_id === hallazgo.hallazgoId)?.dependencia_responsable_nombre ?? '',
+      } as DatosModalResponderRemision,
+    });
+    dialogRef.afterClosed().subscribe((resultado?: ResultadoModalResponderRemision) => {
       if (!resultado) return;
       this.recargarTrasCambio();
     });
