@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewChild } from '@angular/core';
 import { Location } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
@@ -16,6 +16,9 @@ import { DatosModalAprobacionPlan, ModalAprobacionPlanComponent } from './modal-
 import { DatosAsignarEjecutoresPlan, DependenciaPlan, ModalAsignarEjecutoresPlanComponent } from './modal-asignar-ejecutores-plan/modal-asignar-ejecutores-plan.component';
 import { DatosModalFechaInicioPlan, ModalFechaInicioPlanComponent } from './modal-fecha-inicio-plan/modal-fecha-inicio-plan.component';
 import { DocumentosAuditoriaPlanService } from '../../../services/documentos-auditoria-plan.service';
+import { firstValueFrom } from 'rxjs';
+import { FirmaPlanMejoramientoService } from '../../../services/firma-plan-mejoramiento.service';
+import { PanelFirmaPlanComponent } from '../panel-firma-plan/panel-firma-plan.component';
 
 const ESTADO_PLAN = environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO;
 
@@ -26,6 +29,7 @@ const NOMBRES_ESTADO_PLAN: Record<number, string> = {
   [ESTADO_PLAN.REVISION_PLAN_MEJORAMIENTO_AUDITOR]: 'En revisión del auditor',
   [ESTADO_PLAN.APROBADO_PLAN_MEJORAMIENTO]:         'Aprobado',
   [ESTADO_PLAN.RECHAZADO_PLAN_MEJORAMIENTO]:        'Devuelto con observaciones',
+  [ESTADO_PLAN.FIRMA_DEPENDENCIAS_PLAN_MEJORAMIENTO]: 'En firma de dependencias',
   [ESTADO_PLAN.FIN_PLAN_MEJORAMIENTO]:              'Finalizado',
 };
 
@@ -36,6 +40,9 @@ const NOMBRES_ESTADO_PLAN: Record<number, string> = {
   standalone: false,
 })
 export class VerPlanComponent implements OnInit {
+  @ViewChild(PanelFirmaPlanComponent) private readonly panelFirma?: PanelFirmaPlanComponent;
+  readonly estadoSinPlan = ESTADO_PLAN.SIN_PLAN_MEJORAMIENTO;
+  readonly estadoEnFirma = ESTADO_PLAN.FIRMA_DEPENDENCIAS_PLAN_MEJORAMIENTO;
   auditoriaId!: string;
   /** true cuando el plan es de una auditoría externa (modelo paralelo). */
   esExterna = false;
@@ -110,6 +117,8 @@ export class VerPlanComponent implements OnInit {
   fuenteNombre = '';
   /** Inicio (apertura) del plan, ISO */
   fechaInicioPlan: string | null = null;
+  /** Fin del plan (#979) */
+  fechaFinPlan: string | null = null;
 
   // ─── Encabezado y avance del dictamen ────────────────────────────────────────
 
@@ -231,15 +240,15 @@ export class VerPlanComponent implements OnInit {
   }
 
   /**
-   * Solo la Jefatura de Control Interno modifica la fecha de inicio, y solo mientras el plan no está aprobado
-   * (#959). Ocultar el botón no es el control: el MID vuelve a validar el rol, el estado y el rango.
+   * Solo la Jefatura de Control Interno modifica la fecha de inicio (#959), y solo mientras el plan está en
+   * formulación o devuelto: desde la firma de las dependencias (#979) el PDF firmado quedaría con otra fecha.
+   * Ocultar el botón no es el control: el MID vuelve a validar el rol, el estado y el rango.
    */
   get puedeModificarFechaInicio(): boolean {
     const estados = environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO;
     const modificables = [
       estados.SIN_PLAN_MEJORAMIENTO,
       estados.CREANDO_PLAN_MEJORAMIENTO,
-      estados.REVISION_PLAN_MEJORAMIENTO_AUDITOR,
       estados.RECHAZADO_PLAN_MEJORAMIENTO,
     ];
     return (
@@ -334,6 +343,7 @@ export class VerPlanComponent implements OnInit {
     private readonly userService: UserService,
     private readonly documentosAuditoriaPlan: DocumentosAuditoriaPlanService,
     private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
+    private readonly firmaPlan: FirmaPlanMejoramientoService,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -399,6 +409,7 @@ export class VerPlanComponent implements OnInit {
           this.estadoPlanId = plan.estado_id ?? null;
           this.fuenteNombre = this.fuentes[plan.fuente] ?? '';
           this.fechaInicioPlan = plan.fecha_apertura ?? null;
+          this.fechaFinPlan = plan.fecha_fin ?? null;
           this.cargarEstadosAcciones();
           this.cargarAuditoresPlan();
         }
@@ -420,6 +431,7 @@ export class VerPlanComponent implements OnInit {
             this.estadoPlanId = plan.estado_id ?? null;
             this.fuenteNombre = this.fuentes[plan.fuente] ?? '';
             this.fechaInicioPlan = plan.fecha_apertura ?? null;
+            this.fechaFinPlan = plan.fecha_fin ?? null;
             this.cargarEstadosAcciones();
             this.cargarAuditoresPlan();
           }
@@ -450,6 +462,8 @@ export class VerPlanComponent implements OnInit {
   actualizarEstadoPlan(estadoId: number): void {
     this.estadoPlanId = estadoId;
     this.planEstadoId = estadoId;
+    // Una acción externa no conforme quita checks: el panel debe mostrarlo (#955)
+    this.panelFirma?.cargar();
   }
 
   private cargarAuditoresPlan(): void {
@@ -475,8 +489,23 @@ export class VerPlanComponent implements OnInit {
     this.documentosAuditoriaPlan.verDocumentosAuditoria(this.auditoria);
   }
 
-  // Formato del plan de mejoramiento (PDF) en solo lectura
-  verFormato(): void {
+  /**
+   * Formato del plan de mejoramiento (PDF) en solo lectura. Si hay un documento vigente (en firma o ya firmado
+   * por las dependencias, #979) se muestra ese; si no, se genera con los datos del momento.
+   */
+  async verFormato(): Promise<void> {
+    const documento = this.planMejoramientoId
+      ? await firstValueFrom(this.firmaPlan.resumen(this.planMejoramientoId))
+          .then((resumen) => resumen?.documento)
+          .catch(() => null)
+      : null;
+    if (documento) {
+      const base64 = await this.firmaPlan.obtenerDocumento(documento.nuxeo_enlace);
+      if (base64) {
+        this.dialog.open(ModalVerDocumentoComponent, { width: '1000px', data: base64, autoFocus: false });
+        return;
+      }
+    }
     this.planAuditoriaMid.get(`plantilla/plan-mejoramiento/${this.auditoriaId}`).subscribe({
       next: (res: any) => {
         const documentoBase64 = res?.Data;

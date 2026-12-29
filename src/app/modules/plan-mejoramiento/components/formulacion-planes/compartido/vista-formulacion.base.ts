@@ -287,7 +287,11 @@ export abstract class VistaFormulacionBase<
   protected datosVista(auditoria: A): DatosFilaVista {
     const estadoId = auditoria.estado_plan_id;
     return {
-      claseEstado: this.claseEstado(estadoId),
+      // #979: «En firma de dependencias» cuenta como formulación, pero se distingue con su propio color
+      claseEstado:
+        estadoId === environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.FIRMA_DEPENDENCIAS_PLAN_MEJORAMIENTO
+          ? "estado-firma"
+          : this.claseEstado(estadoId),
       acciones: (accionesPlanMejoramiento[this.rol]?.[estadoId] ?? []).filter((a) => this.accionesHabilitadas.includes(a)),
       mostrarObservaciones:
         estadoId === environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.RECHAZADO_PLAN_MEJORAMIENTO &&

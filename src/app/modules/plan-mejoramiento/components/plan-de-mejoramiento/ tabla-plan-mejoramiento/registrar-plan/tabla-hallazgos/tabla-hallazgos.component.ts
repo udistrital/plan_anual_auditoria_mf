@@ -6,6 +6,7 @@ import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-audi
 import { PlanAnualAuditoriaMid } from 'src/app/core/services/plan-anual-auditoria-mid.service';
 import { AlertService } from 'src/app/shared/services/alert.service';
 import { NotificacionesPlanMejoramientoService } from 'src/app/shared/services/notificaciones-plan-mejoramiento.service';
+import { FirmaPlanMejoramientoService } from 'src/app/modules/plan-mejoramiento/services/firma-plan-mejoramiento.service';
 import { DescargaService } from 'src/app/shared/services/descarga.service';
 import { RolService } from 'src/app/core/services/rol.service';
 import { UserService } from 'src/app/core/services/user.service';
@@ -69,6 +70,8 @@ export interface ResultadoModalAccion {
   responsablesAEliminar: string[];
   /** Responsables que siguen pero cambian entre líder y apoyo (#947) */
   responsablesActualizar: { _id: string; dependencia_lider: boolean }[];
+  /** Dependencias líderes tras el cambio: pierden su check al guardar (#979) */
+  lideres: number[];
 }
 
 export interface FilaTabla {
@@ -186,6 +189,7 @@ export class TablaHallazgosComponent implements OnInit {
     private readonly userService: UserService,
     private readonly nuxeoService: NuxeoService,
     private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
+    private readonly firmaPlan: FirmaPlanMejoramientoService,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -495,13 +499,31 @@ export class TablaHallazgosComponent implements OnInit {
 
   // ─── Modal ───────────────────────────────────────────────────────────────────
 
-  /** Inicio (apertura) vigente del plan; se consulta al abrir el modal porque la Jefatura OCI puede cambiarlo. */
-  private async obtenerInicioPlan(): Promise<string | null> {
+  /**
+   * Inicio (apertura) y fin vigentes del plan; se consultan al abrir el modal porque la Jefatura OCI puede
+   * cambiar el inicio y la dependencia el fin (#979).
+   */
+  private async obtenerFechasPlan(): Promise<{ inicio: string | null; fin: string | null }> {
     try {
       const res: any = await firstValueFrom(this.planAuditoriaService.get(`plan-mejoramiento/${this.planMejoramientoId}`));
-      return res?.Data?.fecha_apertura ?? null;
+      return { inicio: res?.Data?.fecha_apertura ?? null, fin: res?.Data?.fecha_fin ?? null };
     } catch {
-      return null;
+      return { inicio: null, fin: null };
+    }
+  }
+
+  /**
+   * #979: antes de cambiar una acción o sus responsables, el MID comprueba que el plan siga en formulación y
+   * sin nadie generando o firmando, y quita el check de las dependencias que la lideran.
+   * @returns false si no se puede editar (ya se mostró el motivo)
+   */
+  private async prepararEdicion(cambios: { accion_mejora_id?: string; dependencia_ids?: number[] }): Promise<boolean> {
+    try {
+      await this.firmaPlan.prepararEdicion(this.planMejoramientoId, cambios);
+      return true;
+    } catch (error) {
+      this.alertService.showErrorAlert(this.firmaPlan.mensajeError(error, 'No se puede editar el plan en este momento.'));
+      return false;
     }
   }
 
@@ -509,7 +531,7 @@ export class TablaHallazgosComponent implements OnInit {
     if (!hallazgo) return;
     if (this.soloLectura) return;
 
-    const fechaInicioPlan = await this.obtenerInicioPlan();
+    const fechas = await this.obtenerFechasPlan();
     const dialogRef = this.dialog.open(ModalRegistrarAccionComponent, {
       width: '1000px',
       data: {
@@ -518,13 +540,14 @@ export class TablaHallazgosComponent implements OnInit {
         auditoria: this.auditoria,
         planMejoramientoId: this.planMejoramientoId,
         fechaAprobacionInforme: this.fechaAprobacionInforme,
-        fechaInicioPlan,
+        fechaInicioPlan: fechas.inicio,
+        fechaFinPlan: fechas.fin,
       },
     });
 
     dialogRef.afterClosed().subscribe((resultado: ResultadoModalAccion | null) => {
       if (!resultado) return;
-      accion ? this.actualizarAccion(resultado, accion, hallazgo) : this.crearAccion(resultado, hallazgo);
+      void (accion ? this.actualizarAccion(resultado, accion, hallazgo) : this.crearAccion(resultado, hallazgo));
     });
   }
 
@@ -557,7 +580,9 @@ export class TablaHallazgosComponent implements OnInit {
 
   // ─── Persistencia ────────────────────────────────────────────────────────────
 
-  private crearAccion(resultado: ResultadoModalAccion, hallazgo: HallazgoTabla): void {
+  private async crearAccion(resultado: ResultadoModalAccion, hallazgo: HallazgoTabla): Promise<void> {
+    if (!(await this.prepararEdicion({ dependencia_ids: resultado.lideres }))) return;
+
     const body = {
       plan_mejoramiento_id: this.planMejoramientoId,
       hallazgo_id:          hallazgo.hallazgoId,
@@ -639,7 +664,10 @@ export class TablaHallazgosComponent implements OnInit {
     return porDefecto;
   }
 
-  private actualizarAccion(resultado: ResultadoModalAccion, accionAnterior: AccionPlan, hallazgo: HallazgoTabla): void {
+  private async actualizarAccion(resultado: ResultadoModalAccion, accionAnterior: AccionPlan, hallazgo: HallazgoTabla): Promise<void> {
+    // Pierden el check quienes lideraban la acción y quienes la liderarán
+    if (!(await this.prepararEdicion({ accion_mejora_id: accionAnterior.accionId, dependencia_ids: resultado.lideres }))) return;
+
     const body = {
       causa:             resultado.accion.causa,
       descripcion:       resultado.accion.accionPlanteada,
@@ -752,10 +780,7 @@ export class TablaHallazgosComponent implements OnInit {
             this.recargarTrasCambio();
           };
           if (this.esExterna && resultado.estadoId === ESTADO_ACCION.RECHAZADA) {
-            void this.registrarEstadoPlanExterno(
-              environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.RECHAZADO_PLAN_MEJORAMIENTO,
-              resultado.observacion,
-            ).then(finalizar).catch(() => {
+            void this.devolverPlanExterno(accion.accionId!, resultado.observacion).then(finalizar).catch(() => {
               this.alertService.showErrorAlert(
                 'La acción fue rechazada, pero no se pudo actualizar el estado del plan. Contacte al administrador para regularizarlo.'
               );
@@ -778,6 +803,17 @@ export class TablaHallazgosComponent implements OnInit {
         }
       );
     });
+  }
+
+  /**
+   * Una acción externa no conforme devuelve el plan (#955). Por el MID: cambia el estado solo si sigue en
+   * revisión y quita el check de las dependencias del hallazgo, que deben corregir y confirmar de nuevo.
+   */
+  private async devolverPlanExterno(accionId: string, observacion: string): Promise<void> {
+    const { estado_id } = await firstValueFrom(
+      this.firmaPlan.devolverPorAccion(this.planMejoramientoId, accionId, this.usuarioId, this.role, observacion),
+    );
+    this.estadoPlanCambiado.emit(estado_id);
   }
 
   private async aprobarPlanExternoSiTodasLasAccionesEstanAprobadas(observacion: string): Promise<void> {
@@ -884,8 +920,9 @@ export class TablaHallazgosComponent implements OnInit {
   eliminarAccion(hallazgo: HallazgoTabla | undefined, accion: AccionPlan | undefined): void {
     if (!hallazgo || !accion?.accionId) return;
 
-    this.alertService.showConfirmAlert('¿Eliminar esta acción de mejora?').then(conf => {
+    this.alertService.showConfirmAlert('¿Eliminar esta acción de mejora?').then(async conf => {
       if (!conf.value) return;
+      if (!(await this.prepararEdicion({ accion_mejora_id: accion.accionId }))) return;
 
       this.planAuditoriaService.delete('accion-mejora', { id: accion.accionId }).subscribe({
         next: () => this.recargarTrasCambio(),
