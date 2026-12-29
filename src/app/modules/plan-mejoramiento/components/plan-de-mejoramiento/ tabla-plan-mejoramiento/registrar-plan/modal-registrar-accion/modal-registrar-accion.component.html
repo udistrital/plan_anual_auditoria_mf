@@ -157,14 +157,14 @@
               @if (!fechaMinima) {
                 <mat-hint class="text-danger">Sin fecha de inicio del plan no se puede registrar la acción</mat-hint>
               } @else if (!form.get('fechaFin')?.invalid) {
-                <mat-hint>Hasta {{ mesesMaximos }} meses desde el inicio</mat-hint>
+                <mat-hint>{{ fechaFinPlan ? 'Hasta la fecha fin del plan' : 'Hasta ' + mesesMaximos + ' meses desde el inicio' }}</mat-hint>
               }
               @if (form.get('fechaFin')?.hasError('required')) {
                 <mat-error>Seleccione la fecha límite</mat-error>
               } @else if (form.get('fechaFin')?.hasError('matDatepickerMin')) {
                 <mat-error>No puede ser anterior al inicio del plan</mat-error>
               } @else if (form.get('fechaFin')?.hasError('matDatepickerMax')) {
-                <mat-error>No puede superar {{ mesesMaximos }} meses desde el inicio</mat-error>
+                <mat-error>{{ fechaFinPlan ? 'No puede ser posterior a la fecha fin del plan' : 'No puede superar ' + mesesMaximos + ' meses desde el inicio' }}</mat-error>
               }
             </mat-form-field>
           </div>
@@ -178,7 +178,7 @@
             </div>
           </div>
         </div>
-        <small class="texto-secundario">La fecha de inicio es la del plan; la fecha límite de ejecución no puede superar {{ mesesMaximos }} meses desde ese inicio.</small>
+        <small class="texto-secundario">La fecha de inicio es la del plan; la fecha límite de ejecución no puede superar {{ mesesMaximos }} meses desde ese inicio ni la fecha fin del plan.</small>
         @if (!fechaMinima) {
           <small class="text-danger d-block mt-1">El plan aún no tiene fecha de inicio: la Jefatura OCI debe fijarla en «Ver Plan» antes de registrar acciones.</small>
         }

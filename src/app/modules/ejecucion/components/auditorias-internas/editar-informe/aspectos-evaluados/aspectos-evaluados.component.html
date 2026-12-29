@@ -18,7 +18,7 @@
         <div class="node-row tema-row">
           <span class="node-dot tema-dot"></span>
           <span class="nivel-label">Desarrollo de la auditoría</span>
-          <span class="indice">{{ i + 2 }}</span>
+          <span class="indice">{{ numeroTema(i) }}</span>
           @if (!soloLectura) {
             <button mat-icon-button class="delete-btn" (click)="eliminarTema(i)" matTooltip="Eliminar desarrollo de la auditoría">
               <mat-icon>delete</mat-icon>
@@ -77,7 +77,6 @@
               <div class="node-row subtema-row">
                 <span class="node-dot subtema-dot"></span>
                 <span class="nivel-label">Ejes temáticos</span>
-                <span class="indice">{{ i + 2 }}.{{ j + 1 }}</span>
                 @if (!soloLectura) {
                   <button mat-icon-button class="delete-btn" (click)="eliminarSubtema(i, j)" matTooltip="Eliminar eje temático">
                     <mat-icon>delete</mat-icon>
@@ -134,7 +133,7 @@
                     <div class="node-row hallazgo-row">
                       <span class="node-dot hallazgo-dot"></span>
                       <span class="nivel-label">Hallazgo</span>
-                      <span class="indice">{{ i + 2 }}.{{ j + 1 }}.{{ k + 1 }}</span>
+                      <span class="indice">{{ numeroHallazgo(i, j, k) }}</span>
                       @if (!soloLectura) {
                         <button mat-icon-button class="delete-btn" (click)="eliminarHallazgo(i, j, k)" matTooltip="Eliminar hallazgo">
                           <mat-icon>delete</mat-icon>

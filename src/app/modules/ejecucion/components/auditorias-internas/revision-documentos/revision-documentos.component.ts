@@ -53,6 +53,7 @@ const configJefeFinal = {
   botonAprobacion: "Aprobar Informe Final",
   botonRechazo: "Rechazar Informe Final",
   modalRechazo: {
+    faseId: environment.AUDITORIA_FASE.EJECUCION_FINAL,
     titulo: "Rechazo de Informe Final",
     descripcion: "Descripción del rechazo del informe final",
     labelTextarea: "Descripción del rechazo del informe final",

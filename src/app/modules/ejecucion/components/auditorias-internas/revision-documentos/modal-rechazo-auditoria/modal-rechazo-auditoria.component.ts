@@ -93,7 +93,7 @@ export class ModalRechazoAuditoriaEjecucionComponent {
   construirObjetoAuditoriaEstado() {
     return {
       auditoria_id: this.infoModal.auditoriaId,
-      fase_id: environment.AUDITORIA_FASE.EJECUCION_PRELIMINAR,
+      fase_id: this.infoModal.faseId ?? environment.AUDITORIA_FASE.EJECUCION_PRELIMINAR,
       estado_id: this.infoModal.estadoRechazo,
       usuario_id: this.infoModal.usuarioId,
       usuario_rol: this.infoModal.role,

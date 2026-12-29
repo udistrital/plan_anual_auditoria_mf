@@ -14,7 +14,7 @@
     <div>
       <div class="d-flex flex-wrap align-items-center espacio-2 mb-1">
         @if (estadoPlanNombre) {
-          <span class="chip chip-estado" [class.chip-devuelto]="planDevuelto">
+          <span class="chip chip-estado" [class.chip-devuelto]="planDevuelto" [class.chip-firma]="planEnFirma">
             <span class="punto"></span> {{ estadoPlanNombre }}
           </span>
         }
@@ -132,18 +132,6 @@
             <span class="valor">{{ auditoresPlan || 'Sin asignar' }}</span>
           </div>
         </div>
-        <div class="col-md-4 col-12">
-          <div class="dato">
-            <span class="etiqueta">Fecha inicio auditoría</span>
-            <span class="valor">{{ auditoria?.fecha_inicio | date:'dd/MM/yyyy':'UTC' }}</span>
-          </div>
-        </div>
-        <div class="col-md-4 col-12">
-          <div class="dato">
-            <span class="etiqueta">Fecha fin auditoría</span>
-            <span class="valor">{{ auditoria?.fecha_fin | date:'dd/MM/yyyy':'UTC' }}</span>
-          </div>
-        </div>
         @if (!esDestino) {
         <div class="col-md-4 col-12">
           <mat-form-field appearance="outline" class="ancho-completo campo-fuente" subscriptSizing="dynamic">
@@ -153,6 +141,28 @@
                 <mat-option [value]="f.Id">{{ f.Nombre }}</mat-option>
               }
             </mat-select>
+          </mat-form-field>
+        </div>
+        <div class="col-md-4 col-12">
+          <!-- #979: el inicio lo fija el sistema; solo la Jefatura OCI lo cambia desde «Ver plan» -->
+          <mat-form-field appearance="outline" class="ancho-completo campo-fuente" subscriptSizing="dynamic">
+            <mat-label>Fecha inicio del plan</mat-label>
+            <input matInput [value]="fechaInicioPlan ? (fechaInicioPlan | date:'dd/MM/yyyy') : 'Sin definir'" disabled />
+            <mat-icon matIconSuffix>event</mat-icon>
+          </mat-form-field>
+        </div>
+        <div class="col-md-4 col-12">
+          <!-- #979: cualquier día hasta 12 meses desde el inicio; ninguna acción puede terminar después -->
+          <mat-form-field appearance="outline" class="ancho-completo campo-fuente" subscriptSizing="dynamic">
+            <mat-label>Fecha fin del plan <span class="texto-requerido">*</span></mat-label>
+            <input matInput [matDatepicker]="pickerFinPlan" [ngModel]="fechaFinPlan" (dateChange)="guardarFechaFin($event.value)"
+              [min]="fechaInicioPlan" [max]="limiteFechaFin" [disabled]="soloLectura || guardandoFechaFin || !fechaInicioPlan" readonly
+              (click)="!soloLectura && pickerFinPlan.open()" />
+            <mat-datepicker-toggle matIconSuffix [for]="pickerFinPlan" [disabled]="soloLectura || !fechaInicioPlan"></mat-datepicker-toggle>
+            <mat-datepicker #pickerFinPlan></mat-datepicker>
+            @if (!soloLectura && limiteFechaFin) {
+              <mat-hint>Hasta el {{ limiteFechaFin | date:'dd/MM/yyyy' }} (12 meses desde el inicio)</mat-hint>
+            }
           </mat-form-field>
         </div>
         }
@@ -169,7 +179,7 @@
           <span class="seccion-titulo">Formulación plan de trabajo</span>
           <small class="d-block texto-secundario">
             @if (soloLectura) {
-              Este plan ya fue enviado/aprobado: solo puede consultarse.
+              Este plan está en firma, en revisión o aprobado: solo puede consultarse.
             } @else if (esDestino) {
               Se muestran solo los hallazgos remitidos a su dependencia para que formule sus acciones.
             } @else if (planDevuelto) {
@@ -182,7 +192,7 @@
       </div>
     </div>
     <div class="tarjeta-cuerpo">
-      @if (auditoria && planMejoramientoId && alcanceResuelto) {
+      @if (auditoria && planMejoramientoId && alcanceResuelto && mostrarTabla) {
         <app-tabla-hallazgos
           [auditoriaId]="auditoriaId"
           [planMejoramientoId]="planMejoramientoId"
@@ -197,6 +207,18 @@
       }
     </div>
   </div>
+
+  <!-- Confirmación por dependencia y firma electrónica (#979) -->
+  @if (mostrarPanelFirma) {
+    <app-panel-firma-plan
+      [planMejoramientoId]="planMejoramientoId!"
+      [auditoriaId]="auditoriaId"
+      [rol]="role"
+      [usuarioId]="usuarioId"
+      [bloqueoRemitidos]="bloqueoRemitidos"
+      (estadoCambiado)="alCambiarEstado()"
+    ></app-panel-firma-plan>
+  }
 
   <!-- Barra de acciones -->
   @if (!soloLectura && esDestino) {
@@ -218,11 +240,6 @@
         </button>
         <button mat-stroked-button color="primary" class="boton-secundario" (click)="guardar()">
           <mat-icon>save</mat-icon> Guardar borrador
-        </button>
-        <button mat-raised-button color="primary"
-          (click)="enviarAuditor()"
-          [disabled]="enviando || !planMejoramientoId || (esExterna && !puedeEnviarPlanExterno)">
-          <mat-icon>send</mat-icon> Enviar a auditor
         </button>
       </div>
     </div>

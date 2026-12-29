@@ -8,6 +8,7 @@ import { environment } from 'src/environments/environment';
 import { NuxeoService } from 'src/app/core/services/nuxeo.service';
 import { ReferenciaPdfService } from 'src/app/core/services/referencia-pdf.service';
 import { contieneImagen, descripcionAHtml, esHtmlVacio, tamanoImagenAAtributo, tamanoImagenAEstilo } from 'src/app/shared/utils/html.util';
+import { numeroTema } from 'src/app/shared/utils/numeracion-hallazgos.util';
 
 // `Validators.required` no detecta el HTML vacío que deja Quill (`<p><br></p>`)
 const descripcionRequerida: ValidatorFn = (control) => esHtmlVacio(control.value) ? { required: true } : null;
@@ -69,6 +70,9 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
   private readonly descripcionesHallazgo = new Map<string, { guardada: string; html: string }>();
   // Hallazgos cuya descripción no se pudo descargar del gestor documental: al guardar se conserva su enlace original
   private readonly descripcionesHallazgoNoCargadas = new Map<string, string>();
+  // Los hallazgos rechazados se muestran sin número, porque no salen en el informe
+  private readonly hallazgosRechazados = new Set<string>();
+  readonly numeroTema = numeroTema;
   errorMatcher: ErrorStateMatcher = {
     isErrorState(control: FormControl | null, _form: FormGroupDirective | NgForm | null): boolean {
       return !!(control?.invalid && (control?.dirty || control?.touched));
@@ -217,6 +221,7 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
     this.descripcionesSubtemaNoCargadas.clear();
     this.descripcionesHallazgo.clear();
     this.descripcionesHallazgoNoCargadas.clear();
+    this.hallazgosRechazados.clear();
 
     this.observadores.forEach(o => o.disconnect());
     this.observadores = [];
@@ -254,6 +259,9 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
         );
 
         hallazgosActivos.forEach((hallazgo: any, indice: number) => {
+          if (hallazgo.rechazado && hallazgo._id) {
+            this.hallazgosRechazados.add(hallazgo._id.toString());
+          }
           hallazgosArray.push(this.fb.group({
             _id: [hallazgo._id ?? null],
             criterio: [hallazgo.criterio ?? '', Validators.required],
@@ -374,6 +382,24 @@ export class AspectosEvaluadosComponent implements OnInit, OnChanges, OnDestroy 
 
   getHallazgos(temaIndex: number, subtemaIndex: number): UntypedFormArray {
     return this.getSubtemas(temaIndex).at(subtemaIndex).get('hallazgos') as UntypedFormArray;
+  }
+
+  /**
+   * Número del hallazgo según su posición en el formulario (incluye los que aún no se guardan).
+   * El consecutivo sigue entre los ejes temáticos del tema; un hallazgo rechazado no lleva número.
+   */
+  numeroHallazgo(temaIndex: number, subtemaIndex: number, hallazgoIndex: number): string {
+    const esNumerable = (hallazgo: AbstractControl) =>
+      !this.hallazgosRechazados.has(String(hallazgo.get('_id')?.value));
+
+    const hallazgosDelEje = this.getHallazgos(temaIndex, subtemaIndex).controls;
+    if (!esNumerable(hallazgosDelEje[hallazgoIndex])) return '';
+
+    let consecutivo = hallazgosDelEje.slice(0, hallazgoIndex + 1).filter(esNumerable).length;
+    for (let j = 0; j < subtemaIndex; j++) {
+      consecutivo += this.getHallazgos(temaIndex, j).controls.filter(esNumerable).length;
+    }
+    return `${numeroTema(temaIndex)}.${consecutivo}`;
   }
 
   agregarHallazgo(temaIndex: number, subtemaIndex: number): void {
