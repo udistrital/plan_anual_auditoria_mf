@@ -204,6 +204,25 @@ export async function sembrarPlanDelCiclo(d: DatosSemilla): Promise<PlanSembrado
 }
 
 /**
+ * Pasa el plan a «En revisión del auditor» por el CRUD (historial `plan-mejoramiento-estado`, que también actualiza el
+ * `estado_id` del plan). Desde #979 un plan de auditoría interna llega al auditor sólo con la última firma electrónica de
+ * las dependencias sobre el PDF del plan, que no se puede automatizar ni limpiar del gestor documental; la confirmación y
+ * la firma se cubren con los escenarios del panel de firma.
+ */
+export async function pasarARevision(api: ApiCrud, plan: PlanSembrado, usuarioId: number, estadoRevision: number): Promise<void> {
+  await api.crear('plan-mejoramiento-estado', {
+    plan_mejoramiento_id: plan.planId,
+    usuario_id: usuarioId,
+    usuario_rol: environment.ROL.JEFE_DEPENDENCIA,
+    observacion: `${plan.marcador} Enviado a revisión del auditor (semilla e2e)`,
+    estado_id: estadoRevision,
+    fase_id: AUDITORIA_FASE.PLAN_MEJORAMIENTO,
+    fecha_ejecucion_estado: new Date().toISOString(),
+    activo: true,
+  });
+}
+
+/**
  * Crea una acción de mejora por hallazgo, por el CRUD, como las dejaba el flujo antes de #959 F2 (con la dependencia
  * auditada como líder y el cargue habilitado). En el ambiente de pruebas el gateway aún no tiene registrados
  * `POST/PUT accion-mejora` del MID (405), que es por donde las crea la interfaz desde #959 F2. Se borran con el plan.

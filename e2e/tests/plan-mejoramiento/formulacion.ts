@@ -99,3 +99,31 @@ export async function simularInicioPlan(page: Page, apertura: string = INICIO_PL
     await route.fulfill({ response: respuesta, json: { ...cuerpo, Data: { ...cuerpo.Data, fecha_apertura: apertura } } });
   });
 }
+
+/** Resumen del panel de confirmación y firma (#979), tal como lo devuelve `GET plan-mejoramiento/firmas/:id` del MID. */
+export type ResumenFirmaSimulado = Record<string, any> & { dependencias?: Record<string, any>[] };
+
+/**
+ * Simula el resumen del panel de firma a partir de la respuesta real del MID: en formulación, sin turno ni documento,
+ * con todas las dependencias como requeridas y sin confirmar (así la del usuario puede confirmar). `cambios` ajusta el
+ * resultado (tipo, pendientes_generar, …). La respuesta viene con o sin la envoltura `Data`: se respetan ambas. @simulado.
+ */
+export async function simularResumenFirma(page: Page, cambios: (r: ResumenFirmaSimulado) => ResumenFirmaSimulado = (r) => r) {
+  await page.route(/\/plan-mejoramiento\/firmas\/[0-9a-f]{24}(\?|$)/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const respuesta = await route.fetch();
+    const cuerpo = await respuesta.json().catch(() => null);
+    const envuelto = !!cuerpo?.Data && !Array.isArray(cuerpo.Data);
+    const real: ResumenFirmaSimulado = (envuelto ? cuerpo.Data : cuerpo) ?? {};
+    const base: ResumenFirmaSimulado = {
+      ...real,
+      estado_id: ESTADO_CREANDO,
+      turno: null,
+      documento: null,
+      pendientes_generar: [],
+      dependencias: (real.dependencias ?? []).map((d) => ({ ...d, requerida: true, confirmacion: null, firma: null })),
+    };
+    const resumen = cambios(base);
+    await route.fulfill({ response: respuesta, json: envuelto ? { ...cuerpo, Data: resumen } : resumen });
+  });
+}

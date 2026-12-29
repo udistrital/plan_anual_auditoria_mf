@@ -21,7 +21,7 @@
       <div>
         <div class="d-flex flex-wrap align-items-center espacio-2 mb-1">
           @if (estadoPlanNombre) {
-            <span class="chip chip-estado">
+            <span class="chip chip-estado" [class.chip-firma]="planEstadoId === estadoEnFirma">
               <span class="punto"></span>{{ estadoPlanNombre }}
             </span>
           }
@@ -161,9 +161,8 @@
           </div>
           <div class="col-lg-2 col-md-4 col-6">
             <div class="dato">
-              <span class="etiqueta">Fechas auditoría</span>
-              <span class="valor d-block">Inicio: {{ (auditoria?.fecha_inicio | date:'dd/MM/yyyy':'UTC') || '—' }}</span>
-              <span class="valor d-block">Fin: {{ (auditoria?.fecha_fin | date:'dd/MM/yyyy':'UTC') || '—' }}</span>
+              <span class="etiqueta">Fin del plan</span>
+              <span class="valor">{{ (fechaFinPlan | date:'dd/MM/yyyy') || '—' }}</span>
             </div>
           </div>
         </div>
@@ -182,7 +181,7 @@
         }
       </div>
       <div class="tarjeta-cuerpo">
-        @if (planMejoramientoId) {
+        @if (planMejoramientoId && alcanceResuelto) {
           <app-tabla-hallazgos
             [auditoriaId]="auditoriaId"
             [planMejoramientoId]="planMejoramientoId"
@@ -191,15 +190,28 @@
             [permitirExportar]="true"
             [modoRevision]="modoRevision"
             [vistaDictamen]="true"
+            [alcance]="alcance"
+            [remitidos]="remitidos"
             [esExterna]="esExterna"
-            (estadoAccionCambiado)="cargarEstadosAcciones()"
+            (estadoAccionCambiado)="alCambiarTabla()"
             (estadoPlanCambiado)="actualizarEstadoPlan($event)"
           ></app-tabla-hallazgos>
+        } @else if (planMejoramientoId) {
+          <div class="text-center py-3"><mat-spinner diameter="32" class="mx-auto"></mat-spinner></div>
         } @else {
           <p class="texto-secundario mb-0">No se encontró un plan de mejoramiento para esta auditoría.</p>
         }
       </div>
     </section>
+
+    <!-- Confirmaciones y firmas de las dependencias (#979), en consulta -->
+    @if (planMejoramientoId && planEstadoId !== null && planEstadoId !== estadoSinPlan) {
+      <app-panel-firma-plan
+        [planMejoramientoId]="planMejoramientoId"
+        [auditoriaId]="auditoriaId"
+        [soloConsulta]="true"
+      ></app-panel-firma-plan>
+    }
 
     <!-- Barra de acciones -->
     @if (planMejoramientoId) {
@@ -224,7 +236,7 @@
           </div>
         }
         <div class="botones">
-          @if (!esExterna) {
+          @if (!esDestino && !esExterna) {
             <button mat-stroked-button color="primary" class="boton-secundario" (click)="verFormato()">
               <mat-icon>description</mat-icon> Ver formato
             </button>

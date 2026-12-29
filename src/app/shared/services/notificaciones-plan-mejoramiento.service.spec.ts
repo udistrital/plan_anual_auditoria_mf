@@ -201,6 +201,49 @@ describe('NotificacionesPlanMejoramientoService: Fase 5', () => {
     expect(variables).toEqual({ finding_number: '2.1.3', audit_code: 'OCI-019', audit_name: 'Auditoría de Contratación' });
   });
 
+  it('NOT-019 va a las dependencias de la auditoría y nombra a la dependencia destino que terminó', async () => {
+    const { servicio, notificaciones, terceros } = crear();
+    await servicio.notificar({
+      evento: 'remitido_terminado',
+      planId: PLAN,
+      findingNumber: '2.1',
+      destinationDependencyName: 'Oficina Asesora de Planeación',
+    });
+    const [destinatarios, plantilla, variables] = llamada(notificaciones);
+    expect(terceros.getCorreosDependencia).not.toHaveBeenCalled();
+    expect(destinatarios.ToAddresses).toEqual(['jefe@u.co', 'asist@u.co', 'dep@u.co']);
+    expect(plantilla).toBe('SISIFO_PM_REMITIDO_TERMINADO');
+    expect(variables).toEqual({
+      finding_number: '2.1',
+      audit_code: 'OCI-019',
+      audit_name: 'Auditoría de Contratación',
+      dependency_name: 'Oficina Asesora de Planeación',
+    });
+  });
+
+  it('NOT-005 va solo a la dependencia que remitió, con quien rechaza y el motivo', async () => {
+    const { servicio, notificaciones, terceros } = crear();
+    await servicio.notificar({
+      evento: 'remision_rechazada',
+      planId: PLAN,
+      dependenciaIds: [99],
+      findingNumber: '2.1',
+      destinationDependencyName: 'Oficina Jurídica',
+      observaciones: 'No es de nuestra competencia',
+    });
+    const [destinatarios, plantilla, variables] = llamada(notificaciones);
+    expect(terceros.getCorreosDependencia).toHaveBeenCalledWith(99);
+    expect(destinatarios.ToAddresses).toEqual(['jefe-99@u.co', 'asist-99@u.co']);
+    expect(plantilla).toBe('SISIFO_PM_REMISION_RECHAZADA');
+    expect(variables).toEqual({
+      finding_number: '2.1',
+      audit_code: 'OCI-019',
+      audit_name: 'Auditoría de Contratación',
+      target_dependency_name: 'Oficina Jurídica',
+      rejection_reason: 'No es de nuestra competencia',
+    });
+  });
+
   it('una dependencia que ya viene en la auditoría usa esos correos y no consulta Terceros', async () => {
     const { servicio, notificaciones, terceros } = crear();
     await servicio.notificar({ evento: 'hallazgo_remitido', planId: PLAN, dependenciaIds: [10], findingNumber: '1.1' });

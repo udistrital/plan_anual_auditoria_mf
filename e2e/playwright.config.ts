@@ -5,9 +5,10 @@ import type { MetadatosE2E } from './core/global-setup';
 /**
  * Roles de plan_anual_auditoria_mf con usuario de prueba (RolService / environment.ROL):
  * auditor → AUDITOR, jefe-dependencia → JEFE_DEPENDENCIA, auditor-experto → AUDITOR_EXPERTO,
- * jefe-oci → JEFE_CONTROL_INTERNO, secretario → SECRETARIO_AUDITOR, admin → ADMIN_SISIFO.
+ * jefe-oci → JEFE_CONTROL_INTERNO, secretario → SECRETARIO_AUDITOR, admin → ADMIN_SISIFO,
+ * asistente-dependencia → ASISTENTE_DEPENDENCIA (de otra dependencia que jefe-dependencia: destino de las remisiones, #987).
  */
-const ROLES = ['auditor', 'jefe-dependencia', 'auditor-experto', 'jefe-oci', 'secretario', 'admin'];
+const ROLES = ['auditor', 'jefe-dependencia', 'auditor-experto', 'jefe-oci', 'secretario', 'admin', 'asistente-dependencia'];
 
 const metadatos: MetadatosE2E = {
   roles: ROLES,

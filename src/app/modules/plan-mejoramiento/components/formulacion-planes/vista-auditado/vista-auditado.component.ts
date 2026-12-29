@@ -64,6 +64,8 @@ export class VistaAuditadoComponent
   private cargoId = 0;
 
   override async ngOnInit(): Promise<void> {
+    // El Ejecutor no ve remitidos de otros planes (#987, decisión 11)
+    this.mostrarChipRemitidos = this.rol !== environment.ROL.EJECUTOR;
     this.cargoId = this.rol === environment.ROL.JEFE_DEPENDENCIA
       ? environment.CARGO.JEFE_DEPENDENCIA_ID
       : environment.CARGO.ASISTENTE_DEPENDENCIA_ID;

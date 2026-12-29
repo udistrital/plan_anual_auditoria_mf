@@ -6,6 +6,7 @@ import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-audi
 import { PlanAnualAuditoriaMid } from 'src/app/core/services/plan-anual-auditoria-mid.service';
 import { AlertService } from 'src/app/shared/services/alert.service';
 import { NotificacionesPlanMejoramientoService } from 'src/app/shared/services/notificaciones-plan-mejoramiento.service';
+import { FirmaPlanMejoramientoService } from 'src/app/modules/plan-mejoramiento/services/firma-plan-mejoramiento.service';
 import { DescargaService } from 'src/app/shared/services/descarga.service';
 import { RolService } from 'src/app/core/services/rol.service';
 import { UserService } from 'src/app/core/services/user.service';
@@ -20,6 +21,8 @@ import { Auditoria } from 'src/app/shared/data/models/auditoria';
 import { DatosModalObservacionAccion, ModalObservacionAccionComponent, ResultadoDictamenAccion } from '../modal-observacion-accion/modal-observacion-accion.component';
 import { ModalHistorialObservacionesAccionComponent } from '../modal-historial-observaciones-accion/modal-historial-observaciones-accion.component';
 import { formatearFechaCalendario } from "../../../../../../../shared/utils/fecha-calendario.util";
+import { AlcanceAuditado, RemisionHallazgosService, RemitidoFormulacion } from '../../../../../services/remision-hallazgos.service';
+import { DatosModalResponderRemision, ModalResponderRemisionComponent, ResultadoModalResponderRemision } from '../modal-responder-remision/modal-responder-remision.component';
 
 export interface HallazgoTabla {
   hallazgoId: string;
@@ -28,6 +31,8 @@ export interface HallazgoTabla {
   descripcion: string;
   acciones: AccionPlan[];
   expandido: boolean;
+  /** Dependencias a cargo del hallazgo (#987): vacío = las de la auditoría; con valor = hallazgo remitido */
+  dependenciaResponsableIds?: number[];
 }
 
 export interface AccionPlan {
@@ -69,6 +74,8 @@ export interface ResultadoModalAccion {
   responsablesAEliminar: string[];
   /** Responsables que siguen pero cambian entre líder y apoyo (#947) */
   responsablesActualizar: { _id: string; dependencia_lider: boolean }[];
+  /** Dependencias líderes tras el cambio: pierden su check al guardar (#979) */
+  lideres: number[];
 }
 
 export interface FilaTabla {
@@ -103,6 +110,13 @@ export class TablaHallazgosComponent implements OnInit {
   @Input() modoRevision = false;
   // Vista de Ver Plan: columnas de dictamen y resumen por hallazgo (con o sin modoRevision)
   @Input() vistaDictamen = false;
+  /**
+   * Alcance de la persona en el plan (#987). Si no es dependencia de la auditoría (destino), la tabla
+   * solo trae los hallazgos remitidos a sus dependencias. null = sin alcance (auditor, Ejecutor).
+   */
+  @Input() alcance: AlcanceAuditado | null = null;
+  /** Estado de los hallazgos remitidos del plan (#987): chip «Remitido a …» y acciones en solo lectura. */
+  @Input() remitidos: RemitidoFormulacion[] = [];
 
   // Notifica al contenedor que cambiaron las acciones del plan (para refrescar sus totales)
   @Output() estadoAccionCambiado = new EventEmitter<void>();
@@ -136,7 +150,7 @@ export class TablaHallazgosComponent implements OnInit {
 
   readonly iconosAccion = iconosAccionHallazgo;
   readonly iconosUtilidad = iconosUtilidadHallazgo;
-  readonly utilidadesHallazgo = ['Agregar Acción', 'Remitir Hallazgo', 'Histórico de Remisiones'];
+  utilidadesHallazgo = ['Agregar Acción', 'Remitir Hallazgo', 'Histórico de Remisiones'];
   readonly accionesHallazgo = ['Editar Acción', 'Eliminar Acción'];
 
   esFilaGrupo  = (_i: number, fila: FilaTabla) =>  fila.esGrupo;
@@ -156,6 +170,9 @@ export class TablaHallazgosComponent implements OnInit {
       'Agregar Acción': () => this.abrirModalRegistrarAccion(hallazgo),
       'Remitir Hallazgo': () => this.remitirHallazgo(hallazgo),
       'Histórico de Remisiones': () => this.verHistoricoRemisiones(hallazgo),
+      'Revisar remisión': () => this.revisarRemision(hallazgo),
+      'Marcar formulación terminada': () => this.actualizarFormulacion(hallazgo, true),
+      'Reabrir formulación': () => this.actualizarFormulacion(hallazgo, false),
     };
     acciones[accion]?.();
   }
@@ -186,6 +203,7 @@ export class TablaHallazgosComponent implements OnInit {
     private readonly userService: UserService,
     private readonly nuxeoService: NuxeoService,
     private readonly notificacionesPlan: NotificacionesPlanMejoramientoService,
+    private readonly firmaPlan: FirmaPlanMejoramientoService,
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -199,6 +217,11 @@ export class TablaHallazgosComponent implements OnInit {
       environment.ROL.ASISTENTE_DEPENDENCIA,
       environment.ROL.EJECUTOR,
     ]);
+    // Solo el jefe o el asistente de la dependencia remiten (#987); el Ejecutor no
+    const rolesQueRemiten = [environment.ROL.JEFE_DEPENDENCIA, environment.ROL.ASISTENTE_DEPENDENCIA];
+    if (!this.role || !rolesQueRemiten.includes(this.role)) {
+      this.utilidadesHallazgo = this.utilidadesHallazgo.filter(u => u !== 'Remitir Hallazgo');
+    }
     this.usuarioId = await this.userService.getPersonaId();
     this.cargarDatos();
   }
@@ -207,6 +230,156 @@ export class TablaHallazgosComponent implements OnInit {
 
   getHallazgo(hallazgoId: string): HallazgoTabla | undefined {
     return this.hallazgos.find(h => h.hallazgoId === hallazgoId);
+  }
+
+  // ─── Hallazgos remitidos (#987) ──────────────────────────────────────────────
+
+  /** La persona ve el plan solo por hallazgos remitidos a su dependencia */
+  get esDestino(): boolean {
+    return !!this.alcance && !this.alcance.es_dependencia_auditoria;
+  }
+
+  /**
+   * Hallazgo remitido a una dependencia que no es de la persona (origen, auditor, Ejecutor):
+   * se muestra con el chip «Remitido a …» y sus acciones en solo lectura.
+   */
+  esRemitidoAjeno(hallazgoId: string): boolean {
+    const responsables = this.getHallazgo(hallazgoId)?.dependenciaResponsableIds ?? [];
+    if (!responsables.length) return false;
+    const propias = new Set(this.alcance?.dependencia_ids ?? []);
+    return !responsables.some(id => propias.has(id));
+  }
+
+  /** «Remitido a X · N acciones · En formulación / Terminado», o «Remitido a X · Pendiente de aceptación» */
+  chipRemitido(hallazgoId: string): { texto: string; terminado: boolean } {
+    const remitido = this.remitidos.find(r => r.hallazgo_id === hallazgoId);
+    const hallazgo = this.getHallazgo(hallazgoId);
+    const destino = remitido?.dependencia_responsable_nombre || 'otra dependencia';
+    if (RemisionHallazgosService.pendienteDeAceptacion(remitido)) {
+      return { texto: `Remitido a ${destino} · Pendiente de aceptación`, terminado: false };
+    }
+    const acciones = remitido?.acciones ?? hallazgo?.acciones.length ?? 0;
+    const terminado = !!remitido?.formulacion_terminada;
+    return {
+      texto: `Remitido a ${destino} · ${acciones} ${acciones === 1 ? 'acción' : 'acciones'} · ${terminado ? 'Terminado' : 'En formulación'}`,
+      terminado,
+    };
+  }
+
+  /** Hallazgo remitido a una dependencia de la persona: la destino lo formula y marca su formulación */
+  esRemitidoPropio(hallazgoId: string): boolean {
+    const responsables = this.getHallazgo(hallazgoId)?.dependenciaResponsableIds ?? [];
+    return responsables.length > 0 && !this.esRemitidoAjeno(hallazgoId);
+  }
+
+  /** Remitido a la dependencia de la persona que aún no acepta: solo puede revisar la remisión (decisión 22) */
+  pendienteDeAceptacion(hallazgoId: string): boolean {
+    return this.esRemitidoPropio(hallazgoId)
+      && RemisionHallazgosService.pendienteDeAceptacion(this.remitidos.find(r => r.hallazgo_id === hallazgoId));
+  }
+
+  /** «Formulación terminada» efectiva (posterior al último rechazo del plan), según el MID */
+  formulacionTerminada(hallazgoId: string): boolean {
+    return !!this.remitidos.find(r => r.hallazgo_id === hallazgoId)?.formulacion_terminada;
+  }
+
+  /** Con la formulación terminada, la destino no agrega, edita, elimina ni remite: primero la reabre */
+  private bloqueadoPorTerminado(hallazgoId: string): boolean {
+    return this.esRemitidoPropio(hallazgoId) && this.formulacionTerminada(hallazgoId);
+  }
+
+  /**
+   * Utilidades del menú del hallazgo: en un remitido ajeno solo se consulta el histórico; en uno propio
+   * se agrega marcar o reabrir la formulación (#987).
+   */
+  utilidadesDe(hallazgoId: string): string[] {
+    if (this.esRemitidoAjeno(hallazgoId)) {
+      return this.utilidadesHallazgo.filter(u => u === 'Histórico de Remisiones');
+    }
+    if (!this.esRemitidoPropio(hallazgoId)) return this.utilidadesHallazgo;
+    if (this.pendienteDeAceptacion(hallazgoId)) {
+      return ['Revisar remisión', ...this.utilidadesHallazgo.filter(u => u === 'Histórico de Remisiones')];
+    }
+    if (this.formulacionTerminada(hallazgoId)) {
+      return [...this.utilidadesHallazgo.filter(u => u === 'Histórico de Remisiones'), 'Reabrir formulación'];
+    }
+    return [...this.utilidadesHallazgo, 'Marcar formulación terminada'];
+  }
+
+  /** Editar/eliminar no aplican a un remitido ajeno ni a uno propio con la formulación terminada */
+  accionesDe(hallazgoId: string): string[] {
+    return this.esRemitidoAjeno(hallazgoId) || this.bloqueadoPorTerminado(hallazgoId) || this.pendienteDeAceptacion(hallazgoId)
+      ? []
+      : this.accionesHallazgo;
+  }
+
+  /** Formulación en curso de marcar o reabrir: evita el doble envío */
+  actualizandoFormulacion = false;
+
+  /**
+   * Marca o reabre la formulación de un hallazgo remitido a la dependencia de la persona (#987). El MID valida
+   * rol, dependencia, plan editable y, al marcar, que tenga al menos una acción. Al marcar avisa a las dependencias de la auditoría (NOT-019) si el MID lo pide.
+   */
+  private actualizarFormulacion(hallazgo: HallazgoTabla | undefined, terminada: boolean): void {
+    if (!hallazgo || this.actualizandoFormulacion) return;
+    if (terminada && !hallazgo.acciones.length) {
+      this.alertService.showAlert(
+        'Sin acciones formuladas',
+        'Formule al menos una acción antes de marcar la formulación como terminada.'
+      );
+      return;
+    }
+    const pregunta = terminada
+      ? `¿Marcar como terminada la formulación del hallazgo ${hallazgo.indice}? No podrá agregar, editar ni eliminar acciones hasta reabrirla.`
+      : `¿Reabrir la formulación del hallazgo ${hallazgo.indice}?`;
+
+    this.alertService.showConfirmAlert(pregunta).then(conf => {
+      if (!conf.value) return;
+      const usuarioRol = this.rolService.getRolPrioritario([
+        environment.ROL.JEFE_DEPENDENCIA,
+        environment.ROL.ASISTENTE_DEPENDENCIA,
+      ]);
+      this.actualizandoFormulacion = true;
+      this.planAuditoriaMid
+        .put(`hallazgo-remision/formulacion/${hallazgo.hallazgoId}`, {
+          terminada,
+          usuario_id:  this.usuarioId,
+          usuario_rol: usuarioRol,
+        } as any)
+        .subscribe({
+          next: (res: any) => {
+            this.actualizandoFormulacion = false;
+            if (terminada && res?.Data?.notificar === true) {
+              // NOT-019: aviso a las dependencias de la auditoría, que son las que envían el plan; con
+              // re-remisiones (A → D → E) la intermedia ya no ve el hallazgo (inactivo con NOTIFICACIONES_HABILITADAS en false)
+              void this.notificacionesPlan.notificar({
+                evento: 'remitido_terminado',
+                planId: this.planMejoramientoId,
+                auditoriaId: this.auditoriaId,
+                rol: usuarioRol,
+                findingNumber: hallazgo.indice,
+                destinationDependencyName: this.remitidos.find(r => r.hallazgo_id === hallazgo.hallazgoId)?.dependencia_responsable_nombre ?? '',
+              });
+            }
+            this.recargarTrasCambio();
+            this.alertService.showSuccessAlert(
+              terminada
+                ? `La formulación del hallazgo ${hallazgo.indice} quedó terminada.`
+                : `La formulación del hallazgo ${hallazgo.indice} quedó abierta de nuevo.`,
+              terminada ? 'Formulación terminada' : 'Formulación reabierta'
+            );
+          },
+          error: (error) => {
+            this.actualizandoFormulacion = false;
+            // 400, 403 y 409 traen el motivo del MID (sin acciones, plan no editable, sin permiso)
+            const detalle = error?.error?.message;
+            const motivo = [400, 403, 409].includes(error?.status) && detalle
+              ? (Array.isArray(detalle) ? detalle.join(' ') : String(detalle))
+              : null;
+            this.alertService.showErrorAlert(motivo ?? 'No se pudo actualizar la formulación del hallazgo.');
+          },
+        });
+    });
   }
 
   private reconstruirFilas(): void {
@@ -404,10 +577,15 @@ export class TablaHallazgosComponent implements OnInit {
     offset: number,
     tolerarErrores = true
   ): Observable<{ hallazgos: HallazgoTabla[]; total: number }> {
+    // Destino de una remisión (#987): solo los hallazgos a cargo de sus dependencias
+    const deps = this.alcance?.dependencia_ids ?? [];
+    const filtroDestino = this.esDestino
+      ? `,dependencia_responsable_id__in:${deps.length ? deps.join('|') : '0'}`
+      : '';
     return this.planAuditoriaService
       // rechazado__not:true: los hallazgos rechazados en el preinforme no llegan al plan (igual que en el MID);
       // a diferencia de rechazado:false, incluye los hallazgos antiguos que no tienen el campo.
-      .get(`hallazgo?query=informe_id:${informeId},activo:true,rechazado__not:true&limit=${limit}&offset=${offset}&sortby=_id&order=asc`)
+      .get(`hallazgo?query=informe_id:${informeId},activo:true,rechazado__not:true${filtroDestino}&limit=${limit}&offset=${offset}&sortby=_id&order=asc`)
       .pipe(
         switchMap((resHallazgos) => {
           const hallazgosData: any[] = resHallazgos.Data ?? [];
@@ -480,6 +658,9 @@ export class TablaHallazgosComponent implements OnInit {
         expandido:   this.expansion.get(h._id) ?? this.vistaDictamen,
         acciones:    (accionesPorHallazgo.get(h._id) ?? [])
                        .map((a: any, j: number) => this.mapearAccion(a, j, responsablesPorAccion)),
+        dependenciaResponsableIds: Array.isArray(h.dependencia_responsable_id)
+          ? h.dependencia_responsable_id.map(Number)
+          : [],
       }));
   }
 
@@ -495,13 +676,31 @@ export class TablaHallazgosComponent implements OnInit {
 
   // ─── Modal ───────────────────────────────────────────────────────────────────
 
-  /** Inicio (apertura) vigente del plan; se consulta al abrir el modal porque la Jefatura OCI puede cambiarlo. */
-  private async obtenerInicioPlan(): Promise<string | null> {
+  /**
+   * Inicio (apertura) y fin vigentes del plan; se consultan al abrir el modal porque la Jefatura OCI puede
+   * cambiar el inicio y la dependencia el fin (#979).
+   */
+  private async obtenerFechasPlan(): Promise<{ inicio: string | null; fin: string | null }> {
     try {
       const res: any = await firstValueFrom(this.planAuditoriaService.get(`plan-mejoramiento/${this.planMejoramientoId}`));
-      return res?.Data?.fecha_apertura ?? null;
+      return { inicio: res?.Data?.fecha_apertura ?? null, fin: res?.Data?.fecha_fin ?? null };
     } catch {
-      return null;
+      return { inicio: null, fin: null };
+    }
+  }
+
+  /**
+   * #979: antes de cambiar una acción o sus responsables, el MID comprueba que el plan siga en formulación y
+   * sin nadie generando o firmando, y quita el check de las dependencias que la lideran.
+   * @returns false si no se puede editar (ya se mostró el motivo)
+   */
+  private async prepararEdicion(cambios: { accion_mejora_id?: string; dependencia_ids?: number[] }): Promise<boolean> {
+    try {
+      await this.firmaPlan.prepararEdicion(this.planMejoramientoId, cambios);
+      return true;
+    } catch (error) {
+      this.alertService.showErrorAlert(this.firmaPlan.mensajeError(error, 'No se puede editar el plan en este momento.'));
+      return false;
     }
   }
 
@@ -509,7 +708,7 @@ export class TablaHallazgosComponent implements OnInit {
     if (!hallazgo) return;
     if (this.soloLectura) return;
 
-    const fechaInicioPlan = await this.obtenerInicioPlan();
+    const fechas = await this.obtenerFechasPlan();
     const dialogRef = this.dialog.open(ModalRegistrarAccionComponent, {
       width: '1000px',
       data: {
@@ -518,13 +717,14 @@ export class TablaHallazgosComponent implements OnInit {
         auditoria: this.auditoria,
         planMejoramientoId: this.planMejoramientoId,
         fechaAprobacionInforme: this.fechaAprobacionInforme,
-        fechaInicioPlan,
+        fechaInicioPlan: fechas.inicio,
+        fechaFinPlan: fechas.fin,
       },
     });
 
     dialogRef.afterClosed().subscribe((resultado: ResultadoModalAccion | null) => {
       if (!resultado) return;
-      accion ? this.actualizarAccion(resultado, accion, hallazgo) : this.crearAccion(resultado, hallazgo);
+      void (accion ? this.actualizarAccion(resultado, accion, hallazgo) : this.crearAccion(resultado, hallazgo));
     });
   }
 
@@ -540,6 +740,24 @@ export class TablaHallazgosComponent implements OnInit {
     });
   }
 
+  /** La dependencia destino acepta o rechaza la remisión; al rechazar el hallazgo sale de su vista (#987) */
+  private revisarRemision(hallazgo: HallazgoTabla | undefined): void {
+    if (!hallazgo) return;
+    const dialogRef = this.dialog.open(ModalResponderRemisionComponent, {
+      width: '640px',
+      data: {
+        hallazgo,
+        auditoria: this.auditoria,
+        planId: this.planMejoramientoId,
+        destinoNombre: this.remitidos.find(r => r.hallazgo_id === hallazgo.hallazgoId)?.dependencia_responsable_nombre ?? '',
+      } as DatosModalResponderRemision,
+    });
+    dialogRef.afterClosed().subscribe((resultado?: ResultadoModalResponderRemision) => {
+      if (!resultado) return;
+      this.recargarTrasCambio();
+    });
+  }
+
   private verHistoricoRemisiones(hallazgo: HallazgoTabla | undefined): void {
     if (!hallazgo) return;
 
@@ -549,6 +767,9 @@ export class TablaHallazgosComponent implements OnInit {
         auditoriaId: hallazgo.hallazgoId,
         estadoEndpoint: 'hallazgo-remision',
         auditoriaIdReferencia: 'hallazgo_id',
+        // Remisiones: quién remitió, de qué dependencia a cuál, de la más reciente a la más antigua (F-12 de #898)
+        etiquetaUsuario: 'Remitido por',
+        ordenarPor: 'fecha_creacion',
         titulo: 'Histórico de remisiones',
         descripcion: `Histórico de remisiones para el hallazgo ${hallazgo.indice}`,
       } as HistorialRechazosData,
@@ -557,7 +778,9 @@ export class TablaHallazgosComponent implements OnInit {
 
   // ─── Persistencia ────────────────────────────────────────────────────────────
 
-  private crearAccion(resultado: ResultadoModalAccion, hallazgo: HallazgoTabla): void {
+  private async crearAccion(resultado: ResultadoModalAccion, hallazgo: HallazgoTabla): Promise<void> {
+    if (!(await this.prepararEdicion({ dependencia_ids: resultado.lideres }))) return;
+
     const body = {
       plan_mejoramiento_id: this.planMejoramientoId,
       hallazgo_id:          hallazgo.hallazgoId,
@@ -639,7 +862,10 @@ export class TablaHallazgosComponent implements OnInit {
     return porDefecto;
   }
 
-  private actualizarAccion(resultado: ResultadoModalAccion, accionAnterior: AccionPlan, hallazgo: HallazgoTabla): void {
+  private async actualizarAccion(resultado: ResultadoModalAccion, accionAnterior: AccionPlan, hallazgo: HallazgoTabla): Promise<void> {
+    // Pierden el check quienes lideraban la acción y quienes la liderarán
+    if (!(await this.prepararEdicion({ accion_mejora_id: accionAnterior.accionId, dependencia_ids: resultado.lideres }))) return;
+
     const body = {
       causa:             resultado.accion.causa,
       descripcion:       resultado.accion.accionPlanteada,
@@ -752,10 +978,7 @@ export class TablaHallazgosComponent implements OnInit {
             this.recargarTrasCambio();
           };
           if (this.esExterna && resultado.estadoId === ESTADO_ACCION.RECHAZADA) {
-            void this.registrarEstadoPlanExterno(
-              environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.RECHAZADO_PLAN_MEJORAMIENTO,
-              resultado.observacion,
-            ).then(finalizar).catch(() => {
+            void this.devolverPlanExterno(accion.accionId!, resultado.observacion).then(finalizar).catch(() => {
               this.alertService.showErrorAlert(
                 'La acción fue rechazada, pero no se pudo actualizar el estado del plan. Contacte al administrador para regularizarlo.'
               );
@@ -778,6 +1001,17 @@ export class TablaHallazgosComponent implements OnInit {
         }
       );
     });
+  }
+
+  /**
+   * Una acción externa no conforme devuelve el plan (#955). Por el MID: cambia el estado solo si sigue en
+   * revisión y quita el check de las dependencias del hallazgo, que deben corregir y confirmar de nuevo.
+   */
+  private async devolverPlanExterno(accionId: string, observacion: string): Promise<void> {
+    const { estado_id } = await firstValueFrom(
+      this.firmaPlan.devolverPorAccion(this.planMejoramientoId, accionId, this.usuarioId, this.role, observacion),
+    );
+    this.estadoPlanCambiado.emit(estado_id);
   }
 
   private async aprobarPlanExternoSiTodasLasAccionesEstanAprobadas(observacion: string): Promise<void> {
@@ -884,8 +1118,9 @@ export class TablaHallazgosComponent implements OnInit {
   eliminarAccion(hallazgo: HallazgoTabla | undefined, accion: AccionPlan | undefined): void {
     if (!hallazgo || !accion?.accionId) return;
 
-    this.alertService.showConfirmAlert('¿Eliminar esta acción de mejora?').then(conf => {
+    this.alertService.showConfirmAlert('¿Eliminar esta acción de mejora?').then(async conf => {
       if (!conf.value) return;
+      if (!(await this.prepararEdicion({ accion_mejora_id: accion.accionId }))) return;
 
       this.planAuditoriaService.delete('accion-mejora', { id: accion.accionId }).subscribe({
         next: () => this.recargarTrasCambio(),

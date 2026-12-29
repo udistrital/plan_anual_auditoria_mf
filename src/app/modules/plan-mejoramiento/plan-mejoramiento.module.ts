@@ -12,6 +12,7 @@ import { ModalRegistrarAccionComponent } from './components/plan-de-mejoramiento
 import { ModalObservacionAccionComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/registrar-plan/modal-observacion-accion/modal-observacion-accion.component';
 import { ModalHistorialObservacionesAccionComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/registrar-plan/modal-historial-observaciones-accion/modal-historial-observaciones-accion.component';
 import { ModalRemitirHallazgoComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/registrar-plan/modal-remitir-hallazgo/modal-remitir-hallazgo.component';
+import { ModalResponderRemisionComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/registrar-plan/modal-responder-remision/modal-responder-remision.component';
 import { ModalRechazoPlanComponent } from './components/plan-de-mejoramiento/ver-plan/modal-rechazo-plan/modal-rechazo-plan.component';
 import { VerPlanComponent } from './components/plan-de-mejoramiento/ver-plan/ver-plan.component';
 import { ModalAprobacionPlanComponent } from './components/plan-de-mejoramiento/ver-plan/modal-aprobacion-plan/modal-aprobacion-plan.component';
@@ -34,6 +35,7 @@ import { ConsultaEjecutoresComponent } from './components/ejecutor-dependencia/c
 import { AsignarEjecutorComponent } from './components/ejecutor-dependencia/asignar-ejecutor/asignar-ejecutor.component';
 import { DetallePlanesDependenciaComponent } from './components/ejecutor-dependencia/detalle-planes-dependencia/detalle-planes-dependencia.component';
 import { AsignarPlanesComponent } from './components/asignar-planes/asignar-planes.component';
+import { PanelFirmaPlanComponent } from './components/plan-de-mejoramiento/panel-firma-plan/panel-firma-plan.component';
 import { TableroControlComponent } from './components/tablero-control/tablero-control.component';
 import { PanelTableroComponent } from './components/tablero-control/panel-tablero/panel-tablero.component';
 
@@ -44,6 +46,7 @@ import { PanelTableroComponent } from './components/tablero-control/panel-tabler
     TablaHallazgosComponent,
     ModalRegistrarAccionComponent,
     ModalRemitirHallazgoComponent,
+    ModalResponderRemisionComponent,
     RegistroAvancesComponent,
     FormularioCalificacionComponent,
     PanelFichaAccionComponent,
@@ -67,6 +70,7 @@ import { PanelTableroComponent } from './components/tablero-control/panel-tabler
     AsignarEjecutorComponent,
     DetallePlanesDependenciaComponent,
     AsignarPlanesComponent,
+    PanelFirmaPlanComponent,
     TableroControlComponent,
     PanelTableroComponent,
   ],

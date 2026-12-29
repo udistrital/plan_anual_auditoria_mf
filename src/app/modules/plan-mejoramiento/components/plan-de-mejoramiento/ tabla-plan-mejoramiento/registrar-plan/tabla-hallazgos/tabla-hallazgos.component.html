@@ -38,7 +38,7 @@
                     <mat-icon>more_vert</mat-icon>
                   </button>
                   <mat-menu #menuAccion="matMenu">
-                    @for (accion of accionesHallazgo; track accion) {
+                    @for (accion of accionesDe(fila.hallazgoId); track accion) {
                       <button mat-menu-item
                         (click)="accion === 'Editar Acción' ? abrirModalRegistrarAccion(getHallazgo(fila.hallazgoId), fila.accion) : eliminarAccion(getHallazgo(fila.hallazgoId), fila.accion)">
                         <mat-icon [color]="accion === 'Eliminar Acción' ? 'warn' : 'primary'">{{ getIconoAccion(accion) }}</mat-icon>
@@ -102,12 +102,36 @@
                 <span class="grupo-texto">{{ fila.hallazgoTitulo || (fila.hallazgoDescripcion | descripcionTexto) }}</span>
               </span>
               @if (vistaDictamen) {
-                <span class="estado-chip" [ngClass]="resumenHallazgo(fila.hallazgoId).clase">
-                  {{ resumenHallazgo(fila.hallazgoId).texto }}
+                <span class="d-flex align-items-center ms-auto espacio-2">
+                  @if (esRemitidoAjeno(fila.hallazgoId)) {
+                    <span class="estado-chip estado-remitido" [class.estado-remitido-terminado]="chipRemitido(fila.hallazgoId).terminado">
+                      <mat-icon>forward_to_inbox</mat-icon> {{ chipRemitido(fila.hallazgoId).texto }}
+                    </span>
+                  }
+                  <span class="estado-chip" [ngClass]="resumenHallazgo(fila.hallazgoId).clase">
+                    {{ resumenHallazgo(fila.hallazgoId).texto }}
+                  </span>
                 </span>
               } @else {
                 <span class="d-flex align-items-center ms-auto me-2 espacio-2">
-                  @if (getHallazgo(fila.hallazgoId)?.acciones?.length) {
+                  @if (esRemitidoAjeno(fila.hallazgoId)) {
+                    <!-- #987: lo formula la dependencia destino; aquí solo se consulta -->
+                    <span class="estado-chip estado-remitido" [class.estado-remitido-terminado]="chipRemitido(fila.hallazgoId).terminado">
+                      <mat-icon>forward_to_inbox</mat-icon> {{ chipRemitido(fila.hallazgoId).texto }}
+                    </span>
+                  } @else if (pendienteDeAceptacion(fila.hallazgoId)) {
+                    <!-- #987: remitido a la dependencia de la persona, aún sin aceptar; se responde desde «Revisar remisión» -->
+                    <span class="estado-chip estado-pendiente-aceptacion">
+                      <mat-icon>fact_check</mat-icon> Pendiente de aceptación
+                    </span>
+                  } @else if (getHallazgo(fila.hallazgoId)?.acciones?.length) {
+                    @if (esRemitidoPropio(fila.hallazgoId)) {
+                      <!-- #987: hallazgo remitido a la dependencia de la persona -->
+                      <span class="estado-chip estado-remitido" [class.estado-remitido-terminado]="formulacionTerminada(fila.hallazgoId)">
+                        <mat-icon>{{ formulacionTerminada(fila.hallazgoId) ? 'task_alt' : 'edit_note' }}</mat-icon>
+                        {{ formulacionTerminada(fila.hallazgoId) ? 'Formulación terminada' : 'Remitido · En formulación' }}
+                      </span>
+                    }
                     <span class="estado-chip estado-formulado">
                       {{ getHallazgo(fila.hallazgoId)?.acciones?.length }} acción(es) formulada(s)
                     </span>
@@ -127,8 +151,9 @@
                   <mat-icon>more_vert</mat-icon>
                 </button>
                 <mat-menu #menuUtilidad="matMenu">
-                  @for (utilidad of utilidadesHallazgo; track utilidad) {
-                    <button mat-menu-item (click)="realizarAccionHallazgo(fila.hallazgoId, utilidad)">
+                  @for (utilidad of utilidadesDe(fila.hallazgoId); track utilidad) {
+                    <button mat-menu-item (click)="realizarAccionHallazgo(fila.hallazgoId, utilidad)"
+                      [disabled]="actualizandoFormulacion && (utilidad === 'Marcar formulación terminada' || utilidad === 'Reabrir formulación')">
                       <mat-icon color="primary">{{ getIconoUtilidad(utilidad) }}</mat-icon>
                       {{ utilidad }}
                     </button>

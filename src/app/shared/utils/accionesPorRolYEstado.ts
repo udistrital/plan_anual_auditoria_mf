@@ -761,6 +761,12 @@ export const accionesPlanMejoramiento: {
     [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.CREANDO_PLAN_MEJORAMIENTO]: [
       "Asignar Auditor(es)",
     ],
+    // #979: las dependencias confirman y sus jefes firman antes de que el plan pase al auditor
+    [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.FIRMA_DEPENDENCIAS_PLAN_MEJORAMIENTO]: [
+      "Asignar Auditor(es)",
+      "Ver Plan",
+      "Ver Observaciones",
+    ],
     [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.REVISION_PLAN_MEJORAMIENTO_AUDITOR]: [
       "Asignar Auditor(es)",
       "Ver Plan",
@@ -790,6 +796,12 @@ export const accionesPlanMejoramiento: {
     [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.CREANDO_PLAN_MEJORAMIENTO]: [
       "Asignar Auditor(es)",
     ],
+    // #979: las dependencias confirman y sus jefes firman antes de que el plan pase al auditor
+    [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.FIRMA_DEPENDENCIAS_PLAN_MEJORAMIENTO]: [
+      "Asignar Auditor(es)",
+      "Ver Plan",
+      "Ver Observaciones",
+    ],
     [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.REVISION_PLAN_MEJORAMIENTO_AUDITOR]: [
       "Asignar Auditor(es)",
       "Ver Plan",
@@ -815,6 +827,11 @@ export const accionesPlanMejoramiento: {
   [environment.ROL.AUDITOR]: {
     [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.SIN_PLAN_MEJORAMIENTO]: [],
     [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.CREANDO_PLAN_MEJORAMIENTO]: [],
+    // #979: las dependencias confirman y sus jefes firman antes de que el plan pase al auditor
+    [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.FIRMA_DEPENDENCIAS_PLAN_MEJORAMIENTO]: [
+      "Ver Plan",
+      "Ver Observaciones",
+    ],
     [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.REVISION_PLAN_MEJORAMIENTO_AUDITOR]: [
       "Ver Plan",
       "Ver Observaciones",
@@ -837,6 +854,11 @@ export const accionesPlanMejoramiento: {
   [environment.ROL.AUDITOR_ASISTENTE]: {
     [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.SIN_PLAN_MEJORAMIENTO]: [],
     [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.CREANDO_PLAN_MEJORAMIENTO]: [],
+    // #979: las dependencias confirman y sus jefes firman antes de que el plan pase al auditor
+    [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.FIRMA_DEPENDENCIAS_PLAN_MEJORAMIENTO]: [
+      "Ver Plan",
+      "Ver Observaciones",
+    ],
     [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.REVISION_PLAN_MEJORAMIENTO_AUDITOR]: [
       "Ver Plan",
       "Ver Observaciones",
@@ -865,6 +887,12 @@ export const accionesPlanMejoramiento: {
       "Registrar Plan",
       "Enviar a Revisión",
       "Ver Documentos Auditoría",
+    ],
+    // #979: las dependencias confirman y sus jefes firman antes de que el plan pase al auditor
+    [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.FIRMA_DEPENDENCIAS_PLAN_MEJORAMIENTO]: [
+      "Registrar Plan",
+      "Ver Documentos Auditoría",
+      "Ver Observaciones",
     ],
     [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.REVISION_PLAN_MEJORAMIENTO_AUDITOR]: [
       "Ver Documentos Auditoría",
@@ -897,6 +925,12 @@ export const accionesPlanMejoramiento: {
       "Registrar Plan",
       "Enviar a Revisión",
       "Ver Documentos Auditoría",
+    ],
+    // #979: las dependencias confirman y sus jefes firman antes de que el plan pase al auditor
+    [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.FIRMA_DEPENDENCIAS_PLAN_MEJORAMIENTO]: [
+      "Registrar Plan",
+      "Ver Documentos Auditoría",
+      "Ver Observaciones",
     ],
     [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.REVISION_PLAN_MEJORAMIENTO_AUDITOR]: [
       "Ver Documentos Auditoría",
@@ -931,6 +965,12 @@ export const accionesPlanMejoramiento: {
       "Registrar Plan",
       "Enviar a Revisión",
       "Ver Documentos Auditoría",
+    ],
+    // #979: las dependencias confirman y sus jefes firman antes de que el plan pase al auditor
+    [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.FIRMA_DEPENDENCIAS_PLAN_MEJORAMIENTO]: [
+      "Registrar Plan",
+      "Ver Documentos Auditoría",
+      "Ver Observaciones",
     ],
     [environment.AUDITORIA_ESTADO.PLAN_MEJORAMIENTO.REVISION_PLAN_MEJORAMIENTO_AUDITOR]: [
       "Ver Documentos Auditoría",

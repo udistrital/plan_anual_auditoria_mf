@@ -29,16 +29,18 @@ test(
       await testInfo.attach('encabezado y avance de la formulación', { body: await page.screenshot(), contentType: 'image/png' });
     });
 
-    await test.step('la barra inferior ofrece Vista previa, Guardar borrador y Enviar a auditor, con su mensaje', async () => {
+    await test.step('la barra inferior ofrece Vista previa y Guardar borrador con su mensaje, y el panel de firma reemplaza el envío (#979)', async () => {
       await expect(plan.botonVistaPrevia).toBeVisible();
       await expect(plan.botonGuardarBorrador).toBeVisible();
-      await expect(plan.botonEnviar).toBeEnabled();
+      await expect(plan.panel.raiz).toBeVisible();
+      await expect(page.locator('.barra-acciones button', { hasText: 'Enviar a auditor' })).toHaveCount(0);
       await expect(plan.mensajeBarra).toContainText('Modo de edición activo.');
       await testInfo.attach('barra de acciones del plan en edición', { body: await page.screenshot(), contentType: 'image/png' });
     });
 
     await test.step('«Ocultar» y «Mostrar» pliegan la información del plan', async () => {
-      const tarjeta = page.locator('mat-form-field.campo-fuente');
+      // desde #979 hay tres .campo-fuente (Fuente, inicio y fin del plan): se toma el de la fuente
+      const tarjeta = page.locator('mat-form-field.campo-fuente').filter({ has: page.locator('mat-select') });
       await expect(tarjeta).toBeVisible();
       await page.getByRole('button', { name: /Ocultar/ }).click();
       await expect(tarjeta).toBeHidden();

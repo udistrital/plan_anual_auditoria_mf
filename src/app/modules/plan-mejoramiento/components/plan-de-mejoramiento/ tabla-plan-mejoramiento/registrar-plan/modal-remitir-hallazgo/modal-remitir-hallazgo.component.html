@@ -8,41 +8,41 @@
 ></plantilla-modal>
 
 <ng-template #contenidoDeModal>
-  <!-- Info del hallazgo -->
-  <p class="intro mt-3">
-    Remitiendo el <b>hallazgo No. {{ data.hallazgo.indice }}</b> a otra dependencia responsable por competencia temática.
-  </p>
-  <div class="info-hallazgo mb-4">
-    <div class="info-row">
-      <mat-icon class="info-icon">description</mat-icon>
-      <span class="info-label">Hallazgo:</span>
+  <div class="mt-3">
+    <div class="resumen info-hallazgo mb-3">
       <div class="hallazgo">
         <span class="chip-hallazgo">Hallazgo {{ data.hallazgo.indice }}</span>
         @if (data.hallazgo.titulo) {
-          <span class="info-valor">{{ data.hallazgo.titulo }}</span>
+          <span>{{ data.hallazgo.titulo }}</span>
         } @else {
-          <app-descripcion-hallazgo class="info-valor" [valor]="data.hallazgo.descripcion"></app-descripcion-hallazgo>
+          <app-descripcion-hallazgo [valor]="data.hallazgo.descripcion"></app-descripcion-hallazgo>
         }
       </div>
+      <dl class="datos">
+        <div class="completo">
+          <dt>Dependencia actual</dt>
+          <dd>{{ dependenciaActual }}</dd>
+        </div>
+      </dl>
     </div>
-    <div class="info-row mt-2">
-      <mat-icon class="info-icon">apartment</mat-icon>
-      <span class="info-label">Dependencia actual:</span>
-      <span class="info-valor">{{ dependenciaActual }}</span>
-    </div>
-  </div>
 
-  <form [formGroup]="form" class="row">
-    <!-- Dependencia destino -->
-    <div class="col-12 mb-3">
-      <mat-form-field appearance="outline" class="ancho-completo">
-        <mat-label>Dependencia destino <span class="texto-requerido">*</span></mat-label>
+    @if (tieneAcciones) {
+      <div class="aviso-remision d-flex align-items-start espacio-2 mb-3">
+        <mat-icon class="aviso-icon">block</mat-icon>
+        <span>
+          El hallazgo tiene {{ data.hallazgo.acciones.length }} acción(es) formulada(s). Para remitirlo,
+          elimine primero sus acciones: la dependencia destino formulará las suyas.
+        </span>
+      </div>
+    }
+
+    <form [formGroup]="form">
+      <mat-form-field appearance="outline" class="ancho-completo mb-1">
+        <mat-label>Dependencia destino</mat-label>
         @if (cargandoDependencias) {
-          <mat-spinner matPrefix diameter="18" class="me-2"></mat-spinner>
-        } @else {
-          <mat-icon matPrefix color="primary">business</mat-icon>
+          <mat-spinner matPrefix diameter="18" class="ms-2 me-2"></mat-spinner>
         }
-        <mat-select formControlName="dependenciaDestino">
+        <mat-select formControlName="dependenciaDestino" required>
           @for (dep of dependencias; track dep.id) {
             <mat-option [value]="dep">{{ dep.nombre }}</mat-option>
           }
@@ -51,33 +51,24 @@
           <mat-error>Campo requerido</mat-error>
         }
       </mat-form-field>
-    </div>
 
-    <!-- Observación / justificación -->
-    <div class="col-12 mb-3">
       <mat-form-field appearance="outline" class="ancho-completo">
-        <mat-label>Justificación técnica de la remisión <span class="texto-requerido">*</span></mat-label>
-        <mat-icon matPrefix color="warn">note</mat-icon>
-        <textarea matInput formControlName="observacion" rows="4"
+        <mat-label>Justificación técnica de la remisión</mat-label>
+        <textarea matInput formControlName="observacion" rows="3" class="observacion" required
+          [maxlength]="longitudMaximaObservacion"
           placeholder="Observaciones"></textarea>
+        <mat-hint align="end">{{ form.get('observacion')?.value?.length || 0 }} / {{ longitudMaximaObservacion }}</mat-hint>
         @if (form.get('observacion')?.hasError('required') && form.get('observacion')?.touched) {
           <mat-error>Campo requerido</mat-error>
         }
       </mat-form-field>
-    </div>
+    </form>
 
-    <!-- Aviso -->
-    <div class="col-12">
-      <div class="aviso-remision d-flex align-items-start espacio-2 p-3">
-        <mat-icon class="aviso-icon">warning_amber</mat-icon>
-        <p class="mb-0">
-          Una vez remitido, el hallazgo quedará registrado en el historial y la
-          dependencia destino recibirá una notificación. Esta acción no se puede
-          deshacer.
-        </p>
-      </div>
-    </div>
-  </form>
+    <p class="nota mt-2 mb-0">
+      <mat-icon class="nota-icon">warning_amber</mat-icon>
+      La dependencia destino deberá aceptar el hallazgo y recibirá una notificación. Esta acción no se puede deshacer.
+    </p>
+  </div>
 </ng-template>
 
 <ng-template #footerDeModal>
@@ -85,8 +76,13 @@
     <button mat-stroked-button color="primary" class="boton-secundario" [mat-dialog-close]>
       <mat-icon>close</mat-icon> Cancelar
     </button>
-    <button mat-raised-button color="primary" (click)="remitir()">
-      <mat-icon>send</mat-icon> Confirmar remisión
+    <button mat-raised-button color="primary" (click)="remitir()" [disabled]="enviando || tieneAcciones">
+      @if (enviando) {
+        <mat-spinner diameter="18" class="d-inline-block me-2"></mat-spinner>
+      } @else {
+        <mat-icon>send</mat-icon>
+      }
+      Confirmar remisión
     </button>
   </div>
 </ng-template>

@@ -3,8 +3,9 @@
  * de la acción (modal-registrar-accion), #905 y #947.
  * Ruta: /gestion-auditoria/plan-mejoramiento/registrar-plan/:auditoriaId
  */
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page, type Response } from '@playwright/test';
 import { BasePage } from '../core/base.page';
+import { PanelFirmaPlan } from './panel-firma-plan.page';
 
 export const RUTA_REGISTRAR_PLAN = '/gestion-auditoria/plan-mejoramiento/registrar-plan';
 
@@ -28,7 +29,8 @@ export class FormularPlanPage extends BasePage {
   readonly mensajeBarra: Locator;
   readonly botonVistaPrevia: Locator;
   readonly botonGuardarBorrador: Locator;
-  readonly botonEnviar: Locator;
+  /** Panel de confirmación y firma por dependencia (#979): reemplaza el botón «Enviar a auditor». */
+  readonly panel: PanelFirmaPlan;
   readonly botonExportarMatriz: Locator;
   readonly botonFormularPrimeraAccion: Locator;
   /** Paginador de la tabla (paginación por hallazgo, 5/10/20). */
@@ -45,8 +47,7 @@ export class FormularPlanPage extends BasePage {
     this.mensajeBarra = page.locator('.barra-acciones .mensaje-revision span');
     this.botonVistaPrevia = page.getByRole('button', { name: /Vista previa/ });
     this.botonGuardarBorrador = page.getByRole('button', { name: /Guardar borrador/ });
-    // por CSS: tras una alerta con un modal cerrado el <main> del root queda aria-hidden y getByRole no lo encuentra
-    this.botonEnviar = page.locator('.barra-acciones button', { hasText: 'Enviar a auditor' });
+    this.panel = new PanelFirmaPlan(page);
     this.botonExportarMatriz = page.getByRole('button', { name: /Exportar matriz/ });
     this.botonFormularPrimeraAccion = page.getByRole('button', { name: /Formular primera acción/ });
     this.paginador = page.locator('mat-paginator[aria-label="Paginación de hallazgos"]');
@@ -56,12 +57,54 @@ export class FormularPlanPage extends BasePage {
     this.filasAccion = page
       .locator('tr.mat-mdc-row')
       .filter({ has: page.locator('td.mat-column-causa'), hasNot: page.locator('td[colspan]') });
+    // desde #979 la tarjeta tiene tres campos .campo-fuente (Fuente, inicio y fin del plan): solo el del select
     this.selectFuente = page.locator('mat-form-field.campo-fuente mat-select');
   }
 
+  /**
+   * Abre Registrar plan en modo edición. Desde #987 la tabla espera el alcance del auditado y los hallazgos remitidos (MID):
+   * si el MID los responde con error, el plan queda en solo lectura y el título no aparece; el error lo dice.
+   */
   async abrir(auditoriaId: string) {
-    await this.abrirRuta(`${RUTA_REGISTRAR_PLAN}/${auditoriaId}`, this.titulo);
+    const fallos: string[] = [];
+    const vigilar = (r: Response) => {
+      if (r.status() >= 400 && /plan-mejoramiento\/alcance\/auditado\/|hallazgo-remision\/formulacion/.test(r.url())) fallos.push(`${r.status()} ${new URL(r.url()).pathname}`);
+    };
+    this.page.on('response', vigilar);
+    try {
+      await this.abrirRuta(`${RUTA_REGISTRAR_PLAN}/${auditoriaId}`, this.titulo);
+    } catch (error) {
+      if (fallos.length) {
+        throw new Error(`Registrar plan quedó en solo lectura: el MID respondió con error al alcance o a los remitidos (${fallos.join('; ')}). ¿Está arriba el MID con las rutas de #987 y el MF apunta a él?`, { cause: error });
+      }
+      throw error;
+    } finally {
+      this.page.off('response', vigilar);
+    }
     await expect(this.filasHallazgo.first()).toBeVisible({ timeout: 60_000 });
+  }
+
+  /** Expande el hallazgo solo si está cerrado (ícono «add»); si ya está abierto no lo toca. */
+  async asegurarExpandido(fila: Locator) {
+    if ((await fila.locator('.icono-grupo').innerText()).trim() === 'add') await this.expandirHallazgo(fila);
+  }
+
+  /** Fila del hallazgo cuyo texto incluye ese título. */
+  filaHallazgo(titulo: string): Locator {
+    return this.filasHallazgo.filter({ hasText: titulo });
+  }
+
+  /**
+   * Chip del hallazgo remitido (#987). En el origen: «Remitido a <dependencia> · N acción(es) · En formulación/Terminado»;
+   * en el destino: «Remitido · En formulación» o «Formulación terminada».
+   */
+  chipRemitido(fila: Locator): Locator {
+    return fila.locator('.estado-remitido');
+  }
+
+  /** Chip «Pendiente de aceptación» del destino, mientras no responde la remisión (#987). */
+  chipPendienteAceptacion(fila: Locator): Locator {
+    return fila.locator('.estado-pendiente-aceptacion');
   }
 
   /** Causa que muestra la tabla en una fila de acción. */

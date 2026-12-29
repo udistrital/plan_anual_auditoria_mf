@@ -1,5 +1,5 @@
 <plantilla-modal
-  [icono]="'report'"
+  [icono]="esRemision ? 'history' : 'report'"
   [titulo]="titulo"
   [descripcion]="descripcion"
   [contenido]="contenidoDeModal"
@@ -7,10 +7,12 @@
 ></plantilla-modal>
 
 <ng-template #contenidoDeModal>
-  <div class="d-flex align-items-center mb-3">
-    <mat-icon color="primary">restore</mat-icon>
-    <h3 class="mx-2">{{ titulo }}</h3>
-  </div>
+  @if (!esRemision) {
+    <div class="d-flex align-items-center mb-3">
+      <mat-icon color="primary">restore</mat-icon>
+      <h3 class="mx-2">{{ titulo }}</h3>
+    </div>
+  }
 
   @if (cargando) {
     <div class="spinner-container">
@@ -22,6 +24,51 @@
       <div class="sin-rechazos">
         No se encontraron observaciones.
       </div>
+    }
+
+    @else if (esRemision) {
+      <!-- #987: remisiones como línea de tiempo, de la más reciente a la más antigua -->
+      <ol class="linea-tiempo mt-3">
+        @for (observacion of observaciones; track observacion; let i = $index; let total = $count) {
+          @let respuesta = respuestaRemision(observacion);
+          <li class="salto">
+            <span class="punto" [class.punto--rechazada]="respuesta?.estado === 'rechazada'"
+              [class.punto--aceptada]="respuesta?.estado === 'aceptada'"></span>
+            <div class="salto-encabezado">
+              <span class="salto-numero">Remisión {{ total - i }}</span>
+              <span class="salto-fecha">{{ (observacion.fecha_creacion || observacion.fecha_ejecucion_estado) | date : 'dd/MM/yyyy' }}</span>
+            </div>
+            @if (trasladoDependencias(observacion); as traslado) {
+              <p class="salto-ruta">{{ traslado }}</p>
+            }
+            <p class="salto-meta">
+              <span>{{ etiquetaUsuario }}:</span> {{ observacion.usuario?.nombre || 'Usuario' }}{{ observacion.usuario_rol ? ' · ' + observacion.usuario_rol : '' }}
+            </p>
+            <p class="salto-texto">{{ observacion.observacion || 'Sin observación' }}</p>
+
+            @if (respuesta) {
+              <div class="salto-respuesta">
+                <span class="estado-remision" [class.estado-remision--rechazada]="respuesta.estado === 'rechazada'"
+                  [class.estado-remision--aceptada]="respuesta.estado === 'aceptada'">
+                  <mat-icon>{{ respuesta.estado === 'rechazada' ? 'block' : respuesta.estado === 'aceptada' ? 'task_alt' : 'hourglass_empty' }}</mat-icon>
+                  {{ respuesta.texto }}
+                </span>
+                @if (observacion.respondida_por_rol || respuesta.fecha) {
+                  <span class="salto-meta">
+                    {{ observacion.respondida_por_rol || '' }}{{ observacion.respondida_por_rol && respuesta.fecha ? ' · ' : '' }}{{ respuesta.fecha | date : 'dd/MM/yyyy' }}
+                  </span>
+                }
+                @if (respuesta.motivo) {
+                  <p class="salto-texto mt-1 mb-0">
+                    <span class="salto-etiqueta">{{ respuesta.estado === 'rechazada' ? 'Motivo del rechazo:' : 'Observación:' }}</span>
+                    {{ respuesta.motivo }}
+                  </p>
+                }
+              </div>
+            }
+          </li>
+        }
+      </ol>
     }
 
     @else{
@@ -41,9 +88,15 @@
                     <div class="chip mb-sm">
                       <b>
                         <mat-icon class="icon-chip">{{ isRechazo(observacion) ? 'cancel' : 'rate_review' }}</mat-icon>
-                        Revisado por: {{ observacion.usuario?.nombre || 'Usuario' }}
+                        {{ etiquetaUsuario }}: {{ observacion.usuario?.nombre || 'Usuario' }}
                       </b>
                     </div>
+                    @if (trasladoDependencias(observacion); as traslado) {
+                      <div class="chip mb-sm">
+                        <mat-icon class="icon-chip">apartment</mat-icon>
+                        <b>{{ traslado }}</b>
+                      </div>
+                    }
                     <div class="chip mb-sm">
                       <mat-icon class="icon-chip">person</mat-icon>
                       <b>Rol: {{ observacion.usuario_rol || 'No definido' }}</b>

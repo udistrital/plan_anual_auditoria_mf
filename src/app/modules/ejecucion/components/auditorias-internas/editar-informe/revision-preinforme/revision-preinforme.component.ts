@@ -4,6 +4,7 @@ import { PlanAnualAuditoriaService } from 'src/app/core/services/plan-anual-audi
 import { NuxeoService } from 'src/app/core/services/nuxeo.service';
 import { AlertService } from 'src/app/shared/services/alert.service';
 import { contieneImagen, descripcionAHtml, esEnlaceNuxeo, esHtmlVacio, tamanoImagenAEstilo } from 'src/app/shared/utils/html.util';
+import { numerarHallazgos, numeroTema } from 'src/app/shared/utils/numeracion-hallazgos.util';
 import { environment } from 'src/environments/environment';
 import { formatearFechaCalendario } from "../../../../../../shared/utils/fecha-calendario.util";
 
@@ -51,6 +52,8 @@ export class RevisionPreinformeComponent implements OnChanges {
   }
 
   temas: TemaObs[] = [];
+  numerosHallazgos = new Map<string, string>();
+  readonly numeroTema = numeroTema;
   cargando = false;
 
   textoInline = new Map<string, string>();
@@ -79,6 +82,9 @@ export class RevisionPreinformeComponent implements OnChanges {
   private async cargarObservacionesYReconstruir(): Promise<void> {
     if (!this.temasRaw || !this.hallazgosRaw) return;
     this.cargando = true;
+    this.numerosHallazgos = new Map(
+      numerarHallazgos(this.temasRaw, this.hallazgosRaw).map((h) => [h.hallazgoId, h.numero]),
+    );
     try {
       const obsMap = await this.cargarObservaciones(this.hallazgosRaw.map((h: any) => h._id));
       this.temas = this.temasRaw
@@ -174,10 +180,6 @@ export class RevisionPreinformeComponent implements OnChanges {
       map.get(hid)!.push(obs);
     }
     return map;
-  }
-
-  hallazgoNumeral(hallazgos: HallazgoObs[], k: number): number {
-    return hallazgos.slice(0, k + 1).filter(h => !h.hallazgo.rechazado).length;
   }
 
   miObservacionAuditado(item: HallazgoObs): any {
