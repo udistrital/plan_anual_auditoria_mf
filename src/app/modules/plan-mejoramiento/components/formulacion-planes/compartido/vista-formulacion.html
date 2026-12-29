@@ -102,6 +102,19 @@
           {{ op.chip }}@if (op.campoResumen && resumen) { ({{ resumen[op.campoResumen] }}) }
         </button>
       }
+      @if (mostrarChipRemitidos) {
+        <!-- #987: auditorías que la persona ve solo por hallazgos remitidos a su dependencia -->
+        <button
+          type="button"
+          class="chip-acceso"
+          [class.activo]="soloRemitidos"
+          [attr.aria-pressed]="soloRemitidos"
+          (click)="alternarRemitidos()"
+        >
+          <mat-icon class="icono-chip">forward_to_inbox</mat-icon>
+          Hallazgos remitidos@if (totalSoloRemitidos !== null) { ({{ totalSoloRemitidos }}) }
+        </button>
+      }
     </div>
   </form>
 
@@ -142,6 +155,12 @@
                     } @else {
                       <small class="detalle-auditoria">
                         <mat-icon>flag</mat-icon> {{ row.total_hallazgos | i18nPlural: pluralHallazgos }}
+                      </small>
+                    }
+                    @if (row.hallazgos_remitidos) {
+                      <small class="detalle-auditoria texto-remitidos">
+                        <mat-icon>forward_to_inbox</mat-icon>
+                        {{ row.hallazgos_remitidos }} {{ row.hallazgos_remitidos === 1 ? 'hallazgo remitido' : 'hallazgos remitidos' }} a su dependencia
                       </small>
                     }
                     @if (row.total_acciones) {

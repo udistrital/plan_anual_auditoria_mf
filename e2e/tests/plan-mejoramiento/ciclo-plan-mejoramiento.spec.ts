@@ -6,13 +6,13 @@ import { FormularPlanPage } from '../../pages/formular-plan.page';
 import { VerPlanPage } from '../../pages/ver-plan.page';
 import { personaDe, tokenDe } from '../programacion/limpieza';
 import { ACCION, ESTADO_RECHAZADO, ESTADO_REVISION } from './revision';
-import { ApiCrud, sembrarAcciones, sembrarPlanDelCiclo } from './semilla-ciclo';
+import { ApiCrud, pasarARevision, sembrarAcciones, sembrarPlanDelCiclo } from './semilla-ciclo';
 
 const ESTADO_APROBADO = Number(process.env['E2E_ESTADO_APROBADO'] || 7084);
 
 /**
- * Ciclo del plan de mejoramiento entre los tres roles, con escrituras reales en la vigencia dedicada de E2E: el auditado
- * envía el plan con dos acciones, el auditor dictamina una conforme y otra no conforme y devuelve el plan, el auditado lo
+ * Ciclo del plan de mejoramiento entre los tres roles, con escrituras reales en la vigencia dedicada de E2E: el plan
+ * llega al auditor con dos acciones (por la semilla: desde #979 el envío del plan interno exige firma electrónica), el auditor dictamina una conforme y otra no conforme y devuelve el plan, el auditado lo
  * reenvía, y el auditor cambia el dictamen de la no conforme y aprueba el plan. Cada corrida crea su propia auditoría (con
  * marcador) y la borra al terminar; los correos salen solo a los buzones de prueba (`NOTIFICACIONES_DESTINATARIOS_DE_PRUEBA`), no a terceros.
  *
@@ -49,9 +49,9 @@ test(
       await testInfo.attach('auditado: las dos acciones formuladas', { body: await auditado.screenshot(), contentType: 'image/png' });
     });
 
-    await test.step('auditado: «Enviar a auditor» deja el plan en revisión', async () => {
-      await registrar.botonEnviar.click();
-      await resolverAlertas(auditado);
+    // Desde #979 el plan interno llega al auditor con la firma electrónica de las dependencias: se envía por la semilla
+    await test.step('el plan pasa a revisión del auditor (semilla: la firma electrónica no se automatiza)', async () => {
+      await pasarARevision(api, plan, asignadoPor, ESTADO_REVISION);
       await expect.poll(estadoDelPlan, { timeout: 60_000 }).toBe(ESTADO_REVISION);
     });
 
@@ -90,11 +90,10 @@ test(
     });
 
     // ── 3. El auditado ve el plan devuelto y lo reenvía ───────────────────────────────────────
-    await test.step('auditado: ve el plan devuelto y lo reenvía a revisión', async () => {
+    await test.step('auditado: ve el plan devuelto; vuelve a revisión por la semilla', async () => {
       await registrar.abrir(plan.auditoriaId);
       await expect(registrar.chipEstado).toContainText(/devuelto|rechazado|observaciones/i);
-      await registrar.botonEnviar.click();
-      await resolverAlertas(auditado);
+      await pasarARevision(api, plan, asignadoPor, ESTADO_REVISION);
       await expect.poll(estadoDelPlan, { timeout: 60_000 }).toBe(ESTADO_REVISION);
     });
 

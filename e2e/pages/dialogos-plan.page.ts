@@ -107,10 +107,11 @@ export class HistorialObservacionesDialog extends BasePage {
       const texto = (await item.innerText()).replace(/\s+/g, ' ');
       const fecha = texto.match(/Fecha:\s*(\d{2})\/(\d{2})\/(\d{4})/);
       lista.push({
-        // El ícono del chip (cancel / rate_review) se lee como texto antes de "Revisado por".
-        observacion: texto.match(/Observaciones:\s*(.*?)\s*(?:cancel|rate_review)?\s*Revisado por:/)?.[1]?.trim() ?? '',
+        // El ícono del chip (cancel / rate_review) se lee como texto antes de "Revisado por" ("Remitido por" en el
+        // histórico de remisiones, #987, que además trae el chip «Origen → Destino» con el ícono apartment).
+        observacion: texto.match(/Observaciones:\s*(.*?)\s*(?:cancel|rate_review)?\s*(?:Revisado|Remitido) por:/)?.[1]?.trim() ?? '',
         rechazo: ((await item.getAttribute('class')) ?? '').includes('fondo-chip--rechazo'),
-        revisadoPor: texto.match(/Revisado por:\s*(.+?)\s+(?:person|Rol:)/)?.[1]?.trim() ?? '',
+        revisadoPor: texto.match(/(?:Revisado|Remitido) por:\s*(.+?)\s+(?:person|apartment|Rol:)/)?.[1]?.trim() ?? '',
         rol: texto.match(/Rol:\s*(\S+)/)?.[1] ?? '',
         fecha: fecha ? new Date(Number(fecha[3]), Number(fecha[2]) - 1, Number(fecha[1])) : null,
       });

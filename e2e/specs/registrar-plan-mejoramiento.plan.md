@@ -11,7 +11,7 @@ Contexto: `registrar-plan/:auditoriaId` en modo edición (plan en Creando) y en 
 | Escenario | Rol | Etiquetas | Archivo |
 |---|---|---|---|
 | Encabezado, avance de la formulación, contadores y barra inferior; ocultar y mostrar la información | jefe-dependencia | `@lectura @simulado` | `tests/plan-mejoramiento/registrar-resumen-y-barra.spec.ts` |
-| No se puede enviar al auditor sin acciones formuladas | jefe-dependencia | `@lectura @simulado` | `tests/plan-mejoramiento/registrar-enviar-sin-acciones.spec.ts` |
+| Sin acciones formuladas el panel de firma (#979) lo indica y no ofrece confirmar ni generar | jefe-dependencia | `@lectura @simulado` | `tests/plan-mejoramiento/registrar-enviar-sin-acciones.spec.ts` |
 | No se puede enviar a revisión sin un auditor asignado | jefe-dependencia | `@lectura @simulado` | `tests/plan-mejoramiento/registrar-enviar-sin-auditor.spec.ts` |
 | Editar y eliminar una acción: el menú, el modal precargado y la confirmación cancelada | jefe-dependencia | `@lectura @simulado` | `tests/plan-mejoramiento/registrar-editar-eliminar-accion.spec.ts` |
 | Remitir hallazgo: dependencia y justificación obligatorias, aviso de irreversibilidad | jefe-dependencia | `@lectura @simulado` | `tests/plan-mejoramiento/registrar-remitir-hallazgo.spec.ts` |

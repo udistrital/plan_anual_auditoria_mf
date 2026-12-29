@@ -1,0 +1,85 @@
+<plantilla-modal
+  [icono]="'fact_check'"
+  [titulo]="'Revisar remisión'"
+  [descripcion]="data.auditoria?.titulo + ' - Hallazgo No. ' + data.hallazgo.indice + ' - Vigencia ' + (data.auditoria?.vigencia_nombre ?? '')"
+  [contenido]="contenidoDeModal"
+  [footer]="footerDeModal"
+  [alignFooter]="'end'"
+></plantilla-modal>
+
+<ng-template #contenidoDeModal>
+  <div class="mt-3">
+    <div class="resumen info-hallazgo mb-3">
+      <div class="hallazgo">
+        <span class="chip-hallazgo">Hallazgo {{ data.hallazgo.indice }}</span>
+        @if (data.hallazgo.titulo) {
+          <span>{{ data.hallazgo.titulo }}</span>
+        } @else {
+          <app-descripcion-hallazgo [valor]="data.hallazgo.descripcion"></app-descripcion-hallazgo>
+        }
+      </div>
+
+      @if (cargando) {
+        <mat-spinner diameter="24" class="mx-auto my-2"></mat-spinner>
+      } @else if (errorCarga) {
+        <div class="d-flex align-items-center espacio-2 texto-error">
+          <span>No se pudo consultar quién remitió el hallazgo.</span>
+          <button mat-button color="primary" (click)="cargarRemision()">Reintentar</button>
+        </div>
+      } @else if (remision) {
+        <dl class="datos">
+          <div>
+            <dt>Remitido desde</dt>
+            <dd>{{ remision.dependencia_origen?.nombre || 'Sin dependencia' }}</dd>
+          </div>
+          <div>
+            <dt>Remitido por</dt>
+            <dd>
+              {{ remision.usuario?.nombre || 'Usuario' }}
+              <small class="d-block texto-secundario">{{ remision.usuario_rol ? remision.usuario_rol + ' · ' : '' }}{{ remision.fecha_creacion | date : 'dd/MM/yyyy' }}</small>
+            </dd>
+          </div>
+          <div class="completo">
+            <dt>Justificación</dt>
+            <dd>{{ remision.observacion || 'Sin observación' }}</dd>
+          </div>
+        </dl>
+      }
+
+      <button mat-button color="primary" class="enlace" (click)="verHistorico()" [disabled]="cargando">
+        <mat-icon>history</mat-icon> Ver histórico de remisiones
+      </button>
+    </div>
+
+    <form [formGroup]="form">
+      <mat-form-field appearance="outline" class="ancho-completo">
+        <mat-label>Observación (obligatoria para rechazar)</mat-label>
+        <textarea matInput formControlName="observacion" rows="3" class="observacion"
+          [maxlength]="longitudMaximaObservacion"
+          placeholder="Motivo del rechazo u observación de la aceptación"></textarea>
+        <mat-hint>Si la rechaza, el hallazgo vuelve a quien lo remitió y se le notifica el motivo.</mat-hint>
+        <mat-hint align="end">{{ form.get('observacion')?.value?.length || 0 }} / {{ longitudMaximaObservacion }}</mat-hint>
+      </mat-form-field>
+    </form>
+  </div>
+</ng-template>
+
+<ng-template #footerDeModal>
+  <div class="d-flex justify-content-end espacio-2 mb-3 me-3">
+    <button mat-stroked-button color="primary" class="boton-secundario" [mat-dialog-close] [disabled]="enviando">
+      <mat-icon>close</mat-icon> Cancelar
+    </button>
+    <button mat-stroked-button color="warn" class="boton-rechazar" (click)="responder(false)" [disabled]="!puedeRechazar"
+      [title]="puedeRechazar ? '' : 'Escriba el motivo del rechazo'">
+      <mat-icon>block</mat-icon> Rechazar remisión
+    </button>
+    <button mat-raised-button color="primary" (click)="responder(true)" [disabled]="!puedeAceptar">
+      @if (enviando) {
+        <mat-spinner diameter="18" class="d-inline-block me-2"></mat-spinner>
+      } @else {
+        <mat-icon>task_alt</mat-icon>
+      }
+      Aceptar remisión
+    </button>
+  </div>
+</ng-template>

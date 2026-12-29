@@ -114,6 +114,24 @@ export abstract class VistaFormulacionBase<
   }
 
   resumen: R | null = null;
+
+  /**
+   * Chip «Hallazgos remitidos» (#987): solo lo muestra la vista del auditado. Activo, la tabla trae solo
+   * las auditorías que la persona ve por hallazgos remitidos (`solo_remitidos=true`, filtrado en el MID).
+   */
+  mostrarChipRemitidos = false;
+  soloRemitidos = false;
+
+  /** Conteo del chip «Hallazgos remitidos», del resumen del MID */
+  get totalSoloRemitidos(): number | null {
+    const valor = (this.resumen as { solo_remitidos?: number } | null)?.solo_remitidos;
+    return typeof valor === "number" ? valor : null;
+  }
+
+  alternarRemitidos(): void {
+    this.soloRemitidos = !this.soloRemitidos;
+    this.aplicarFiltros();
+  }
   dataSource = new MatTableDataSource<A & DatosFilaVista>([]);
 
   // Paginación server-side
@@ -235,6 +253,7 @@ export abstract class VistaFormulacionBase<
   }
 
   limpiarFiltros(): void {
+    this.soloRemitidos = false;
     this.filtrosForm.patchValue({ busqueda: "", grupoEstado: "TODOS" }, { emitEvent: false });
     this.aplicarFiltros();
   }
@@ -279,6 +298,7 @@ export abstract class VistaFormulacionBase<
     const estados = this.estadosDeGrupo(v.grupoEstado);
     if (estados.length)     params.set("estado_ids", estados.join(","));
     if (v.busqueda?.trim()) params.set("busqueda", v.busqueda.trim());
+    if (this.mostrarChipRemitidos && this.soloRemitidos) params.set("solo_remitidos", "true");
 
     return params;
   }

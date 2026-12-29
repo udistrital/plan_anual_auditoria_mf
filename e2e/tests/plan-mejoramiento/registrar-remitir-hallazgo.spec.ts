@@ -2,12 +2,16 @@
 import { test, expect } from '../../core/fixtures';
 import { FormularPlanPage } from '../../pages/formular-plan.page';
 import { AUDITORIA_FORMULACION, GET_PLAN, planEnCreando } from './formulacion';
+import { GET_ACCIONES } from './revision';
 
 test(
   'remitir un hallazgo exige dependencia destino y justificación y avisa que no se puede deshacer',
   { tag: ['@plan-mejoramiento', '@jefe-dependencia', '@lectura', '@simulado'] },
   async ({ page, escriturasBloqueadas, simularGet }, testInfo) => {
     await simularGet(GET_PLAN, planEnCreando);
+    // #987: un hallazgo con acciones no se puede remitir (el modal lo avisa y deshabilita «Confirmar remisión»); este escenario
+    // valida el formulario, así que se simulan los hallazgos sin acciones. El caso con acciones está en remision-hallazgos-flujo-real.
+    await simularGet(GET_ACCIONES, () => []);
     const plan = new FormularPlanPage(page);
     await test.step('abre Registrar plan de un plan en Creando (simulado)', () => plan.abrir(AUDITORIA_FORMULACION));
 
@@ -21,7 +25,7 @@ test(
       await plan.elegirOpcionHallazgo(hallazgo, /Remitir Hallazgo/);
       await expect(modal.getByText('Remitir Hallazgo').first()).toBeVisible({ timeout: 30_000 });
       await expect(modal).toContainText('Esta acción no se puede deshacer.');
-      await expect(modal.getByText('Dependencia actual:')).toBeVisible();
+      await expect(modal.getByText('Dependencia actual')).toBeVisible();
     });
 
     await test.step('confirmar sin completar avisa «Campo requerido» en ambos campos y no escribe', async () => {

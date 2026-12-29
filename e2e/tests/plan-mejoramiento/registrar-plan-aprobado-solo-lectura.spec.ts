@@ -17,7 +17,9 @@ test(
     });
 
     await test.step('no hay barra de acciones ni «Formular primera acción»', async () => {
-      await expect(plan.botonEnviar).toHaveCount(0);
+      // el panel de firma (#979) queda en consulta: sin confirmar ni generar el documento
+      await expect(plan.panel.botonConfirmar).toHaveCount(0);
+      await expect(plan.panel.botonGenerar).toHaveCount(0);
       await expect(plan.botonGuardarBorrador).toHaveCount(0);
       await expect(plan.botonVistaPrevia).toHaveCount(0);
       await expect(plan.botonFormularPrimeraAccion).toHaveCount(0);

@@ -113,6 +113,8 @@ export interface ResumenFormulacionPlanes {
   en_formulacion: number;
   en_revision: number;
   aprobados: number;
+  /** Auditado (#987): auditorías que la persona ve solo por hallazgos remitidos a sus dependencias. */
+  solo_remitidos?: number;
 }
 
 // Elemento de plan-mejoramiento/formulacion/auditado/{persona_id}/{cargo_id} (MID)
@@ -130,6 +132,10 @@ export interface AuditoriaFormulacionPlan {
   estado_plan_nombre: string;
   total_hallazgos: number;
   total_observaciones: number;
+  /** Auditado (#987): la persona ve la auditoría solo por hallazgos remitidos a sus dependencias. */
+  solo_remitidos?: boolean;
+  /** Auditado (#987): hallazgos de la auditoría remitidos a las dependencias de la persona. */
+  hallazgos_remitidos?: number;
 }
 
 // Respuesta de plan-mejoramiento/formulacion/auditor/{persona_id}/resumen (MID)

@@ -25,7 +25,8 @@ test(
       await expect(bandeja.campoTipo).toContainText('Auditoría Interna');
       await expect(bandeja.busqueda).toBeVisible();
       await expect(bandeja.campoEstado).toContainText('Todos los estados');
-      await expect(bandeja.chipsAccesoRapido).toHaveText([/Todos/, /Sin Formular \(\d+\)/, /En Formulación \(\d+\)/, /Enviados para Aprobación \(\d+\)/, /Aprobados \(\d+\)/]);
+      // #987: el Jefe y el Asistente de dependencia tienen además «Hallazgos remitidos (N)»
+      await expect(bandeja.chipsAccesoRapido).toHaveText([/Todos/, /Sin Formular \(\d+\)/, /En Formulación \(\d+\)/, /Enviados para Aprobación \(\d+\)/, /Aprobados \(\d+\)/, /Hallazgos remitidos \(\d+\)/]);
     });
 
     await test.step('la tabla titula «Auditorías Finalizadas» y cuenta sus registros', async () => {

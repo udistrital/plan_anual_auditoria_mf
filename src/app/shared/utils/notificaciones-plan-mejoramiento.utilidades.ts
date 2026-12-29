@@ -17,12 +17,13 @@ export type EventoNotificacionPlan =
   | 'auditor_asignado' // NOT-002
   | 'ejecutor_asignado' // propuesta fuera del catálogo
   | 'hallazgo_remitido' // NOT-004
+  | 'remision_rechazada' // NOT-005 (#987)
+  | 'remitido_terminado' // NOT-019 (#987)
   | 'inicio_plan_modificado' // NOT-018 (propuesta fuera del catálogo)
   | 'dependencia_apoyo' // NOT-003 (por acción)
   | 'cargue_bloqueado' // NOT-009 (por acción)
   | 'cargue_habilitado' // NOT-010 (por acción)
   | 'calificacion_registrada'; // NOT-011 (por acción)
-// NOT-005 (rechazo de remisión) no se implementa: no existe la pantalla; solo está su plantilla.
 
 /** Quién recibe cada evento. */
 export interface AudienciaNotificacion {
@@ -49,6 +50,8 @@ export interface ContextoPlantillaPlan {
   findingNumber: string;
   /** Nombre de la dependencia de apoyo vinculada. */
   supportDependencyName: string;
+  /** Dependencia a la que se remitió el hallazgo: la que terminó su formulación (NOT-019) o la que rechazó la remisión (NOT-005). */
+  destinationDependencyName: string;
   /** Calificación de la acción (0 a 100). */
   compliancePercentage: string;
   /** Fecha de inicio del plan antes y después del cambio, ya formateadas. */
@@ -144,6 +147,31 @@ export const NOTIFICACIONES_PLAN: Record<EventoNotificacionPlan, DefinicionNotif
     tipoNotificacion: 'plan_mejoramiento_hallazgo_remitido',
     audiencia: { dependencias: true, ejecutores: false, auditores: false },
     variables: (c) => ({ finding_number: c.findingNumber, audit_code: c.auditCode, audit_name: c.auditName }),
+  },
+  // NOT-005 (#987): la dependencia destino rechazó la remisión; va solo a la dependencia que remitió (`dependenciaIds`), con el motivo
+  remision_rechazada: {
+    plantilla: 'SISIFO_PM_REMISION_RECHAZADA',
+    tipoNotificacion: 'plan_mejoramiento_remision_rechazada',
+    audiencia: { dependencias: true, ejecutores: false, auditores: false },
+    variables: (c) => ({
+      finding_number: c.findingNumber,
+      audit_code: c.auditCode,
+      audit_name: c.auditName,
+      target_dependency_name: c.destinationDependencyName,
+      rejection_reason: c.reviewComments,
+    }),
+  },
+  // NOT-019 (#987): la dependencia destino terminó la formulación del hallazgo remitido; va a las dependencias de la auditoría
+  remitido_terminado: {
+    plantilla: 'SISIFO_PM_REMITIDO_TERMINADO',
+    tipoNotificacion: 'plan_mejoramiento_remitido_terminado',
+    audiencia: { dependencias: true, ejecutores: false, auditores: false },
+    variables: (c) => ({
+      finding_number: c.findingNumber,
+      audit_code: c.auditCode,
+      audit_name: c.auditName,
+      dependency_name: c.destinationDependencyName,
+    }),
   },
   // NOT-018 (propuesta fuera del catálogo)
   inicio_plan_modificado: {

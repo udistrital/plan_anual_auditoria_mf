@@ -288,6 +288,19 @@
   color: #c62828;
 }
 
+/* #987: hallazgos remitidos a la dependencia de la persona */
+.texto-remitidos {
+  color: #8d6e00;
+}
+
+.chip-acceso .icono-chip {
+  font-size: 14px;
+  width: 14px;
+  height: 14px;
+  vertical-align: text-bottom;
+  margin-right: 2px;
+}
+
 /* ── Columna fecha y plazo ───────────────────────────────── */
 .celda-plazo {
   display: flex;

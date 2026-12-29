@@ -26,6 +26,8 @@ const auditorias = [
   fila('1', ESTADO.SIN_PLAN_MEJORAMIENTO),
   fila('2', ESTADO.CREANDO_PLAN_MEJORAMIENTO, { plan_mejoramiento_id: 'p2' }),
   fila('3', ESTADO.RECHAZADO_PLAN_MEJORAMIENTO, { plan_mejoramiento_id: 'p3', total_observaciones: 2 }),
+  // #987: auditoría de otra dependencia que la persona ve solo por un hallazgo remitido
+  fila('4', ESTADO.CREANDO_PLAN_MEJORAMIENTO, { plan_mejoramiento_id: 'p4', solo_remitidos: true, hallazgos_remitidos: 1 }),
 ];
 
 // Resumen del auditado: `.../resumen/{persona}/{cargo}?...`; del ejecutor: `.../resumen/{id}?...`.
@@ -34,10 +36,12 @@ const esResumen = (endpoint: string) => /\/resumen(\/\d+){1,2}\?/.test(endpoint)
 /** Simula el MID: filtra por estado_ids como lo hace el endpoint real. */
 const midGet = jest.fn((endpoint: string) => {
   if (esResumen(endpoint)) {
-    return of({ Data: { auditorias_finalizadas: 3, sin_formular: 1, en_formulacion: 2, en_revision: 0, aprobados: 0 } });
+    return of({ Data: { auditorias_finalizadas: 3, sin_formular: 1, en_formulacion: 2, en_revision: 0, aprobados: 0, solo_remitidos: 1 } });
   }
-  const estados = (new URLSearchParams(endpoint.split('?')[1]).get('estado_ids') ?? '').split(',').filter(Boolean).map(Number);
-  const data = auditorias.filter((a) => !estados.length || estados.includes(a.estado_plan_id));
+  const params = new URLSearchParams(endpoint.split('?')[1]);
+  const estados = (params.get('estado_ids') ?? '').split(',').filter(Boolean).map(Number);
+  const data = auditorias.filter((a) => (!estados.length || estados.includes(a.estado_plan_id))
+    && (params.get('solo_remitidos') !== 'true' || (a as any).solo_remitidos));
   return of({ Data: data, MetaData: { Count: data.length } });
 });
 
@@ -103,6 +107,27 @@ describe('VistaAuditadoComponent', () => {
     const estados = component.dataSource.data.map((f) => f.estado_plan_id);
     expect(estados.length).toBeGreaterThan(0);
     expect(estados.every((e) => [ESTADO.CREANDO_PLAN_MEJORAMIENTO, ESTADO.RECHAZADO_PLAN_MEJORAMIENTO].includes(e))).toBe(true);
+  });
+
+  it('el chip «Hallazgos remitidos» muestra su conteo y filtra en el MID con solo_remitidos=true (#987)', () => {
+    expect(component.mostrarChipRemitidos).toBe(true);
+    expect(component.totalSoloRemitidos).toBe(1);
+
+    component.alternarRemitidos();
+
+    expect(endpoints().some((e) => e.includes('solo_remitidos=true'))).toBe(true);
+    expect(component.dataSource.data.map((f) => f.auditoria_id)).toEqual(['a4']);
+
+    component.alternarRemitidos();
+    expect(component.dataSource.data.length).toBe(auditorias.length);
+  });
+
+  it('limpiar filtros quita también el chip «Hallazgos remitidos»', () => {
+    component.alternarRemitidos();
+    component.limpiarFiltros();
+
+    expect(component.soloRemitidos).toBe(false);
+    expect(component.dataSource.data.length).toBe(auditorias.length);
   });
 
   it('limpiar filtros vuelve a todos los estados', () => {
@@ -173,6 +198,12 @@ describe('VistaAuditadoComponent', () => {
       const tipo = environment.TIPO_EVALUACION.AUDITORIA_INTERNA_ID;
       expect(endpoints()).toContain(`plan-mejoramiento/formulacion/ejecutor/resumen/10?vigencia_id=1&tipo_evaluacion_id=${tipo}`);
       expect(endpoints().some((e) => e.startsWith('plan-mejoramiento/formulacion/ejecutor/10?') && e.includes('limit=10&offset=0'))).toBe(true);
+    });
+
+    it('no muestra el chip «Hallazgos remitidos» (#987, decisión 11)', () => {
+      expect(component.mostrarChipRemitidos).toBe(false);
+      component.alternarRemitidos();
+      expect(endpoints().every((e) => !e.includes('solo_remitidos'))).toBe(true);
     });
 
     it('no consulta la ruta del resumen con la convención ${rutaBase}/resumen', () => {

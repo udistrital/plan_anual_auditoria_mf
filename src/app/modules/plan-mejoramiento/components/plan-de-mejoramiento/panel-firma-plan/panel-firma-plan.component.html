@@ -44,6 +44,13 @@
         </div>
       }
 
+      @if (enFormulacion && bloqueoRemitidos) {
+        <div class="aviso aviso-pendiente" role="status">
+          <mat-icon>forward_to_inbox</mat-icon>
+          <span>{{ bloqueoRemitidos }}</span>
+        </div>
+      }
+
       @if (enFormulacion && resumen.pendientes_generar.length) {
         <div class="aviso aviso-pendiente">
           <mat-icon>info</mat-icon>
@@ -137,7 +144,7 @@
                           <mat-icon>undo</mat-icon> Quitar confirmación
                         </button>
                       } @else {
-                        <button mat-raised-button color="primary" class="boton-fila" [disabled]="procesando" (click)="confirmar(dep)">
+                        <button mat-raised-button color="primary" class="boton-fila" [disabled]="procesando || !!bloqueoRemitidos" (click)="confirmar(dep)">
                           <mat-icon>task_alt</mat-icon> Confirmar acciones
                         </button>
                       }
@@ -169,7 +176,7 @@
             </button>
           }
           @if (puedeGenerar) {
-            <button mat-stroked-button color="primary" class="boton-secundario" [disabled]="procesando" (click)="generarDocumento()">
+            <button mat-stroked-button color="primary" class="boton-secundario" [disabled]="procesando || !!bloqueoRemitidos" (click)="generarDocumento()">
               <mat-icon>{{ esExterna ? 'send' : 'description' }}</mat-icon> {{ esExterna ? 'Enviar al auditor' : 'Generar documento' }}
             </button>
           }

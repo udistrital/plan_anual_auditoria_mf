@@ -1,84 +1,23 @@
-.info-hallazgo {
-  border-radius: 10px;
-  border: 1px solid #e8e8e8;
-  border-left: 6px solid var(--md-primary-500);
-  padding: 12px 16px;
-  font-size: 14px;
-  color: var(--md-accent-900);
-}
+/*
+ * Hoja compartida por «Remitir Hallazgo» y «Revisar remisión» (#987).
+ * Un solo resumen del hallazgo, sin cajas anidadas, y luego el formulario.
+ */
 
-.info-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.info-icon {
-  font-size: 18px;
-  width: 18px;
-  height: 18px;
-  color: var(--md-primary-500);
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.info-label {
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.info-valor {
-  color: var(--md-accent-700, #455a64);
-}
-
-.aviso-remision {
-  background-color: #fff8e1;
-  border: 1px solid #ffe082;
+/* Resumen del hallazgo */
+.resumen {
+  background-color: #fafafa;
+  border: 1px solid #eeeeee;
   border-radius: 8px;
-  font-size: 13px;
-  color: #5d4037;
+  padding: 12px 14px 4px;
 }
 
-.aviso-icon {
-  color: #f9a825;
-  flex-shrink: 0;
-  font-size: 20px;
-  width: 20px;
-  height: 20px;
-  margin-top: 1px;
-}
-
-.intro {
-  font-size: 13px;
-  color: #616161;
-}
-
-.boton-secundario {
-  border: 1px solid var(--md-primary-500);
-}
-
-.texto-requerido { color: #b71c1c; }
-
-/* Utilidades locales (el tema solo incluye el grid de Bootstrap) */
-.espacio-2 { gap: 0.5rem; }
-.ancho-completo { width: 100%; }
-
-/* En pantallas angostas el valor hace salto de línea en vez de salirse de la caja */
-.info-row {
-  flex-wrap: wrap;
-}
-
-.info-valor {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* Mismo formato del hallazgo que «Agregar acción» */
 .hallazgo {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
 .chip-hallazgo {
@@ -90,3 +29,94 @@
   font-weight: 600;
   color: var(--md-primary-700);
 }
+
+/* Datos en dos columnas, sin recuadros */
+.datos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin: 12px 0 4px;
+}
+
+.datos .completo {
+  grid-column: 1 / -1;
+}
+
+.datos dt {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #757575;
+  margin-bottom: 2px;
+}
+
+.datos dd {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.87);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 576px) {
+  .datos { grid-template-columns: minmax(0, 1fr); }
+}
+
+.texto-secundario {
+  color: #757575;
+  font-size: 12px;
+}
+
+/* «Ver histórico» como enlace al pie del resumen */
+.enlace {
+  margin-left: -8px;
+}
+
+.texto-error {
+  color: #b71c1c;
+  font-size: 13px;
+  margin-top: 8px;
+}
+
+/* Aviso bloqueante (hallazgo con acciones) */
+.aviso-remision {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #ffe082;
+  background-color: #fff8e1;
+  color: #5d4a00;
+  font-size: 13px;
+}
+
+.aviso-icon {
+  color: #8d6e00;
+  flex-shrink: 0;
+}
+
+/* Nota de una línea, sin caja */
+.nota {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  color: #616161;
+}
+
+.nota-icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  color: #8d6e00;
+  flex-shrink: 0;
+}
+
+.observacion {
+  resize: none;
+}
+
+.boton-secundario {
+  border: 1px solid var(--md-primary-500);
+}
+
+/* Utilidades locales (el tema solo incluye el grid de Bootstrap) */
+.espacio-2 { gap: 0.5rem; }
+.ancho-completo { width: 100%; }

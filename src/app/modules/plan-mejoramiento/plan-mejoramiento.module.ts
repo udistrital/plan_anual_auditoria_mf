@@ -12,6 +12,7 @@ import { ModalRegistrarAccionComponent } from './components/plan-de-mejoramiento
 import { ModalObservacionAccionComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/registrar-plan/modal-observacion-accion/modal-observacion-accion.component';
 import { ModalHistorialObservacionesAccionComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/registrar-plan/modal-historial-observaciones-accion/modal-historial-observaciones-accion.component';
 import { ModalRemitirHallazgoComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/registrar-plan/modal-remitir-hallazgo/modal-remitir-hallazgo.component';
+import { ModalResponderRemisionComponent } from './components/plan-de-mejoramiento/ tabla-plan-mejoramiento/registrar-plan/modal-responder-remision/modal-responder-remision.component';
 import { ModalRechazoPlanComponent } from './components/plan-de-mejoramiento/ver-plan/modal-rechazo-plan/modal-rechazo-plan.component';
 import { VerPlanComponent } from './components/plan-de-mejoramiento/ver-plan/ver-plan.component';
 import { ModalAprobacionPlanComponent } from './components/plan-de-mejoramiento/ver-plan/modal-aprobacion-plan/modal-aprobacion-plan.component';
@@ -43,6 +44,7 @@ import { PanelFirmaPlanComponent } from './components/plan-de-mejoramiento/panel
     TablaHallazgosComponent,
     ModalRegistrarAccionComponent,
     ModalRemitirHallazgoComponent,
+    ModalResponderRemisionComponent,
     RegistroAvancesComponent,
     FormularioCalificacionComponent,
     PanelFichaAccionComponent,

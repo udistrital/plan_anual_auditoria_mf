@@ -163,8 +163,11 @@ export class ModalRegistrarAccionComponent implements OnInit {
 
   readonly mesesMaximos = environment.MESES_MAXIMOS_EJECUCION;
 
-  // dependencia_id puede llegar como número o como arreglo
+  // dependencia_id puede llegar como número o como arreglo.
+  // En un hallazgo remitido (#987) las líderes son sus dependencias responsables, no las de la auditoría.
   private get idsDependenciasAuditoria(): number[] {
+    const responsables: number[] = this.data.hallazgo?.dependenciaResponsableIds ?? [];
+    if (responsables.length) return responsables.map(Number);
     const ids: any = this.data.auditoria?.dependencia_id;
     if (ids === null || ids === undefined) return [];
     return (Array.isArray(ids) ? ids : [ids]).map(Number);
