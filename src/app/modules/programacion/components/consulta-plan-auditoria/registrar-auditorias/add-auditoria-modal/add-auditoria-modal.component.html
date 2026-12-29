@@ -1,13 +1,24 @@
 <plantilla-modal
   [icono]="'add_circle'"
-  [titulo]="'Añadir Auditoría'"
-  [descripcion]="'Añadir Auditoría al Plan Anual de Auditoría'"
+  [titulo]="esAuditoriaEspecial && isEditMode ? 'Editar Auditoría Especial' : 'Añadir Auditoría'"
+  [descripcion]="
+    soloCronograma
+      ? 'Modificar el cronograma de actividades y la cantidad de auditorías'
+      : esAuditoriaEspecial && isEditMode
+        ? 'Editar Auditoría Especial'
+        : 'Añadir Auditoría al Plan Anual de Auditoría'
+  "
   [contenido]="contenidoDeModal"
 ></plantilla-modal>
 
 <ng-template #contenidoDeModal>
   <div class="row sui-botones-rectos">
     <div class="col-12" data-tour="form-add-auditoria">
+      @if (soloCronograma) {
+        <p class="alert alert-info" role="status">
+          La planeación ya inició. Puede modificar el cronograma de actividades y la cantidad de auditorías.
+        </p>
+      }
       <form [formGroup]="auditoriaForm" class="form-container">
         <div class="row mt-2">
 
@@ -222,7 +233,7 @@
         </form>
         <div class="d-flex justify-content-center align-items-center my-2">
           <mat-icon color="primary"> info </mat-icon>
-          <p class="mx-2">¿Añadir Auditoría?</p>
+          <p class="mx-2">{{ esAuditoriaEspecial && isEditMode ? '¿Actualizar Auditoría?' : '¿Añadir Auditoría?' }}</p>
         </div>
         <mat-dialog-actions align="center">
           <button
@@ -243,7 +254,7 @@
             data-tour="guardar-auditoria"
             >
             <mat-icon>save</mat-icon>
-            Sí, guardar y cerrar
+            {{ esAuditoriaEspecial && isEditMode ? 'Sí, actualizar y cerrar' : 'Sí, guardar y cerrar' }}
           </button>
         </mat-dialog-actions>
       </div>

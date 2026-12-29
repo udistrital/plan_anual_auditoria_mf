@@ -1,4 +1,5 @@
 import { Auditoria, etiquetaSinSubtitulo, subtituloReal } from "src/app/shared/data/models/auditoria";
+import { environment } from "src/environments/environment";
 
 export interface AuditoriaEspecialTablaRow extends Partial<Auditoria> {
   numero: string;
@@ -31,6 +32,15 @@ export interface ColumnaTablaAuditoriaEspecial {
   cell: (auditoria: AuditoriaEspecialTablaRow) => string;
   sortable: boolean;
 }
+
+export const planeacionAuditoriaEspecialIniciada = (
+  auditorias: Array<{ estado_id?: number | null }>,
+): boolean =>
+  auditorias.some(
+    (auditoria) =>
+      typeof auditoria.estado_id !== "number" ||
+      auditoria.estado_id >= environment.AUDITORIA_ESTADO.PLANEACION.CREANDO_PROGRAMA,
+  );
 
 export const tituloAuditoriaEspecial = (
   auditoria: AuditoriaEspecialTablaRow,

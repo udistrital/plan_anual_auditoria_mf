@@ -13,6 +13,7 @@ import { ModalAgregarAuditorComponent } from '../../asignar-auditorias/modal-agr
 import {
   AuditoriaEspecialTablaRow,
   colocacionesContructorTablaEspeciales,
+  planeacionAuditoriaEspecialIniciada,
 } from "./tabla-auditorias-especiales.utilidades";
 import { catchError, firstValueFrom, map, Observable, of, throwError } from 'rxjs';
 import { environment } from "src/environments/environment";
@@ -129,7 +130,31 @@ export class TablaAuditoriasEspecialesComponent {
       });
   }
 
-  editarAuditoria(auditoria?: AuditoriaEspecialTablaRow) {
+  async editarAuditoria(auditoria?: AuditoriaEspecialTablaRow) {
+    let soloCronograma = false;
+
+    if (auditoria?._id) {
+      try {
+        const respuesta = await firstValueFrom(
+          this.planAuditoriaMid.get(
+            `auditoria?query=activo:true,auditoria_padre_id:${auditoria._id}&limit=0`
+          )
+        );
+
+        if (!Array.isArray(respuesta?.Data)) {
+          throw new Error("La respuesta de auditorías concretas no tiene el formato esperado.");
+        }
+
+        soloCronograma = planeacionAuditoriaEspecialIniciada(respuesta.Data);
+      } catch (error) {
+        console.error("Error al verificar el estado de planeación:", error);
+        this.alertaService.showErrorAlert(
+          "No fue posible verificar el estado de planeación. Inténtelo nuevamente."
+        );
+        return;
+      }
+    }
+
     const auditoriaPadre: AuditoriaPadreRequest | undefined = auditoria
       ? {
           id: auditoria._id ?? '',
@@ -162,6 +187,8 @@ export class TablaAuditoriasEspecialesComponent {
         planAuditoriaId: null,
         vigenciaId: this.vigenciaId,
         isEditExtraordinario: false,
+        esAuditoriaEspecial: true,
+        soloCronograma,
         auditoria: auditoriaPadre,
       },
     });
