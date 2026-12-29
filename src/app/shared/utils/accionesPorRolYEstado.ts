@@ -133,12 +133,10 @@ export const accionesPlaneacion: {
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.REVISION_PROGRAMA_AUDITADO]: [
       "Ver Auditoría",
-      "Revisar Auditoría",
       "Historial de Observaciones",
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.APROBADO_PROGRAMA_AUDITADO]: [
       "Ver Auditoría",
-      "Revisar Auditoría",
       "Iniciar Ejecución",
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.RECHAZADO_PROGRAMA_JEFE]: [
@@ -156,32 +154,26 @@ export const accionesPlaneacion: {
       "Ver Auditoría",
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.REVISION_PROGRAMA_JEFE]: [
-      "Ver Auditoría",
       "Editar Auditoría",
       "Revisar Auditoría",
-      "Ver Documentos",
       "Historial de Observaciones",
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.REVISION_PROGRAMA_AUDITADO]: [
       "Ver Auditoría",
-      "Revisar Auditoría",
       "Iniciar Ejecución",
       "Ver Documentos",
       "Historial de Observaciones",
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.APROBADO_PROGRAMA_AUDITADO]: [
       "Ver Auditoría",
-      "Revisar Auditoría",
       "Iniciar Ejecución",
       "Ver Documentos",
       "Historial de Observaciones",
       "Ver Cartas de representación",
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.RECHAZADO_PROGRAMA_JEFE]: [
-      "Ver Auditoría",
       "Editar Auditoría",
       "Revisar Auditoría",
-      "Ver Documentos",
       "Historial de Observaciones",
     ],
     [environment.AUDITORIA_ESTADO.EJECUCION.POR_EJECUTAR]: [
@@ -193,12 +185,10 @@ export const accionesPlaneacion: {
   [environment.ROL.AUDITOR_EXPERTO]: {
     [environment.AUDITORIA_ESTADO.PROGRAMACION.AUDITOR_ASIGNADO]: [
       "Editar Auditoría",
-      "Ver Documentos",
       "Enviar a Aprobación por Jefe",
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.CREANDO_PROGRAMA]: [
       "Editar Auditoría",
-      "Ver Documentos",
       "Enviar a Aprobación por Jefe",
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.REVISION_PROGRAMA_JEFE]: [
@@ -220,7 +210,6 @@ export const accionesPlaneacion: {
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.RECHAZADO_PROGRAMA_JEFE]: [
       "Editar Auditoría",
-      "Ver Documentos",
       "Historial de Observaciones",
       "Enviar a Aprobación por Jefe",
     ],
@@ -232,12 +221,10 @@ export const accionesPlaneacion: {
   [environment.ROL.AUDITOR]: {
     [environment.AUDITORIA_ESTADO.PROGRAMACION.AUDITOR_ASIGNADO]: [
       "Editar Auditoría",
-      "Ver Documentos",
       "Enviar a Aprobación por Jefe",
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.CREANDO_PROGRAMA]: [
       "Editar Auditoría",
-      "Ver Documentos",
       "Enviar a Aprobación por Jefe",
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.REVISION_PROGRAMA_JEFE]: [
@@ -260,23 +247,21 @@ export const accionesPlaneacion: {
     [environment.AUDITORIA_ESTADO.PLANEACION.RECHAZADO_PROGRAMA_JEFE]: [
       "Editar Auditoría",
       "Enviar a Aprobación por Jefe",
-      "Ver Documentos",
       "Historial de Observaciones",
     ],
     [environment.AUDITORIA_ESTADO.EJECUCION.POR_EJECUTAR]: [
       "Ver Auditoría",
+      "Ver Documentos",
     ],
   },
 
   [environment.ROL.AUDITOR_ASISTENTE]: {
     [environment.AUDITORIA_ESTADO.PROGRAMACION.AUDITOR_ASIGNADO]: [
       "Editar Auditoría",
-      "Ver Documentos",
       "Enviar a Aprobación por Jefe",
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.CREANDO_PROGRAMA]: [
       "Editar Auditoría",
-      "Ver Documentos",
       "Enviar a Aprobación por Jefe",
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.REVISION_PROGRAMA_JEFE]: [
@@ -297,7 +282,6 @@ export const accionesPlaneacion: {
     ],
     [environment.AUDITORIA_ESTADO.PLANEACION.RECHAZADO_PROGRAMA_JEFE]: [
       "Editar Auditoría",
-      "Ver Documentos",
       "Historial de Observaciones",
       "Enviar a Aprobación por Jefe",
     ],
