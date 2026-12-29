@@ -98,6 +98,8 @@ test(
     await test.step('origen: el panel de firma bloquea «Confirmar acciones» con el remitido pendiente y el plan no cambia', async () => {
       const antes = await estadoDelPlan();
       await confirmacionBloqueada(origen, nombreDestino, true);
+      // El MID también lo exige: el resumen lo lista entre lo que falta para generar (#987)
+      await expect(origen.panel.avisoPendientesGenerar).toContainText('remitido(s) sin formulación terminada', { timeout: 60_000 });
       await origen.panel.raiz.scrollIntoViewIfNeeded();
       await evidencia(page, testInfo, 'origen: confirmación bloqueada por el remitido');
       expect(await estadoDelPlan()).toBe(antes);

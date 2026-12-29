@@ -12,8 +12,10 @@ import type { Locator, Page } from '@playwright/test';
 export class PanelFirmaPlan {
   readonly raiz: Locator;
   readonly avisos: Locator;
-  /** Aviso de remitidos pendientes (#987) */
+  /** Aviso del MF con los remitidos pendientes (#987); es el único con el ícono `forward_to_inbox` */
   readonly avisoRemitidos: Locator;
+  /** Lo que falta para generar o enviar según el MID (`pendientes_generar` del resumen) */
+  readonly avisoPendientesGenerar: Locator;
   readonly botonConfirmar: Locator;
   readonly botonQuitarConfirmacion: Locator;
   readonly botonGenerar: Locator;
@@ -23,7 +25,8 @@ export class PanelFirmaPlan {
   constructor(page: Page) {
     this.raiz = page.locator('app-panel-firma-plan');
     this.avisos = this.raiz.locator('.aviso');
-    this.avisoRemitidos = this.avisos.filter({ hasText: 'sin formulación terminada' });
+    this.avisoRemitidos = this.avisos.filter({ has: page.locator('mat-icon', { hasText: 'forward_to_inbox' }) });
+    this.avisoPendientesGenerar = this.avisos.filter({ hasText: /Para (generar el documento|enviar el plan al auditor) falta/ });
     this.botonConfirmar = this.raiz.locator('button', { hasText: 'Confirmar acciones' });
     this.botonQuitarConfirmacion = this.raiz.locator('button', { hasText: 'Quitar confirmación' });
     this.botonGenerar = this.raiz.locator('button', { hasText: 'Generar documento' });
