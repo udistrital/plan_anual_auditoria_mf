@@ -6,6 +6,10 @@ import { MAT_DIALOG_DATA, MatDialogRef } from "@angular/material/dialog";
 export interface ModalEnviarAprobacionData {
   /** Activa la línea gráfica homologada del encabezado (`plantilla-modal [homologado]`). */
   homologado?: boolean;
+  /** Texto bajo el título. Por defecto, el de envío de la auditoría. */
+  descripcion?: string;
+  /** Pregunta de confirmación. Por defecto, la de envío de la auditoría. */
+  pregunta?: string;
 }
 
 @Component({
@@ -16,7 +20,8 @@ export interface ModalEnviarAprobacionData {
 })
 export class ModalEnviarAprobacionComponent {
   form: FormGroup;
-  readonly preguntaConfirmacion = "¿Está seguro(a) de enviar esta auditoría a aprobación por Jefe?";
+  readonly preguntaConfirmacion: string;
+  readonly descripcion: string;
   readonly homologado: boolean;
 
   constructor(
@@ -25,6 +30,9 @@ export class ModalEnviarAprobacionComponent {
     @Optional() @Inject(MAT_DIALOG_DATA) data: ModalEnviarAprobacionData | null
   ) {
     this.homologado = data?.homologado ?? false;
+    this.descripcion = data?.descripcion ?? "Enviar la auditoría al Jefe para su aprobación";
+    this.preguntaConfirmacion =
+      data?.pregunta ?? "¿Está seguro(a) de enviar esta auditoría a aprobación por Jefe?";
     this.form = this.fb.group({
       observacion: [""],
     });
