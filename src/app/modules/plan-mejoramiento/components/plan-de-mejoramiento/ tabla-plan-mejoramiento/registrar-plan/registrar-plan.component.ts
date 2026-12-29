@@ -187,6 +187,16 @@ export class RegistrarPlanComponent implements OnInit {
       'La(s) dependencia(s) destino deben marcar su formulación como terminada antes de confirmar las acciones.';
   }
 
+  /**
+   * El panel la llama antes de confirmar o generar (#987): se consultan de nuevo los remitidos, porque la destino pudo
+   * marcar o reabrir su formulación con esta pantalla abierta. Si la consulta falla, lanza el error y el panel no deja seguir.
+   */
+  verificarRemitidos = async (): Promise<string | null> => {
+    if (!this.planMejoramientoId) return this.bloqueoRemitidos;
+    this.remitidos = await firstValueFrom(this.remisionHallazgos.remitidos(this.planMejoramientoId, false));
+    return this.bloqueoRemitidos;
+  };
+
   get mensajeBarra(): string {
     if (this.remitidosPendientes.length) {
       return `Modo de edición activo. Hay hallazgos remitidos sin formulación terminada: ${RemisionHallazgosService.listaPendientes(this.remitidos)}. Las dependencias podrán confirmar cuando la(s) destino termine(n).`;

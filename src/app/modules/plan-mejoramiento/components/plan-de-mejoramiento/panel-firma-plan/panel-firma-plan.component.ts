@@ -41,6 +41,8 @@ export class PanelFirmaPlanComponent implements OnChanges, OnDestroy {
   @Input() soloConsulta = false;
   /** Motivo que impide confirmar o enviar mientras haya hallazgos remitidos sin formulación terminada (#987) */
   @Input() bloqueoRemitidos: string | null = null;
+  /** Reconsulta los remitidos y devuelve el motivo de bloqueo vigente; si falla, no se confirma ni se envía (#987) */
+  @Input() verificarRemitidos: (() => Promise<string | null>) | null = null;
   /** El plan cambió de estado: el contenedor debe recargarse */
   @Output() estadoCambiado = new EventEmitter<number>();
 
@@ -195,7 +197,7 @@ export class PanelFirmaPlanComponent implements OnChanges, OnDestroy {
   }
 
   async confirmar(dependencia: DependenciaFirmaPlan): Promise<void> {
-    if (this.avisarBloqueoRemitidos()) return;
+    if (await this.avisarBloqueoRemitidos()) return;
     const conf = await this.alertService.showConfirmAlert(
       `¿Confirma las acciones de ${dependencia.nombre}? Si después se edita alguna de sus acciones, deberá confirmar de nuevo.`,
     );
@@ -225,10 +227,19 @@ export class PanelFirmaPlanComponent implements OnChanges, OnDestroy {
     }, "No se pudo registrar la confirmación.");
   }
 
-  /** #987: con remitidos pendientes no se confirma ni se envía; avisa el motivo */
-  private avisarBloqueoRemitidos(): boolean {
-    if (!this.bloqueoRemitidos) return false;
-    this.alertService.showAlert("Hallazgos remitidos sin formulación terminada", this.bloqueoRemitidos);
+  /** #987: con remitidos pendientes no se confirma ni se envía; se reconsultan antes y, si la consulta falla, tampoco */
+  private async avisarBloqueoRemitidos(): Promise<boolean> {
+    let motivo = this.bloqueoRemitidos;
+    if (this.verificarRemitidos) {
+      try {
+        motivo = await this.verificarRemitidos();
+      } catch {
+        this.alertService.showErrorAlert("No se pudo verificar el estado de los hallazgos remitidos. Intente nuevamente.");
+        return true;
+      }
+    }
+    if (!motivo) return false;
+    this.alertService.showAlert("Hallazgos remitidos sin formulación terminada", motivo);
     return true;
   }
 
@@ -246,7 +257,7 @@ export class PanelFirmaPlanComponent implements OnChanges, OnDestroy {
 
   /** Reintento cuando todas confirmaron: genera el documento (internas) o envía al auditor (externas) */
   async generarDocumento(): Promise<void> {
-    if (this.avisarBloqueoRemitidos()) return;
+    if (await this.avisarBloqueoRemitidos()) return;
     if (this.esExterna) {
       await this.ejecutar(async () => {
         await firstValueFrom(this.firmaPlan.enviarAlAuditor(this.planMejoramientoId, this.usuarioId, this.rol));
