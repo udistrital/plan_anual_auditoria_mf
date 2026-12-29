@@ -4,7 +4,6 @@ import { environment } from '../../../src/environments/environment';
 import { FormularPlanPage } from '../../pages/formular-plan.page';
 import { resolverAlertas } from '../../pages/alertas';
 import { esperarCorreo, sembrarEscenario, vigilarCorreos } from './correos';
-import { ESTADO_REVISION } from './revision';
 import {
   PLANTILLA_REMITIDO,
   PLANTILLA_REMITIDO_TERMINADO,
@@ -18,6 +17,7 @@ import {
   remitidosDelPlan,
   remitir,
   vigilarRegistros,
+  confirmarSinBloqueo,
 } from './remision';
 import { sembrarAcciones } from './semilla-ciclo';
 
@@ -128,15 +128,15 @@ test(
       expect(enviados.filter((c) => c.plantilla === PLANTILLA_REMITIDO_TERMINADO), 'un solo NOT-019').toHaveLength(1);
     });
 
-    await test.step('A ve «Terminado» y envía el plan al auditor', async () => {
+    await test.step('A ve «Terminado» y confirma sus acciones sin bloqueo (#979)', async () => {
       await A.abrir(plan.auditoriaId);
       const chip = A.chipRemitido(A.filaHallazgo(h1.titulo));
       await expect(chip).toContainText(`Remitido a ${nombreD}`);
       await expect(chip).toContainText('Terminado');
       await evidencia(page, testInfo, 'A: remitido terminado tras tres saltos');
-      await A.botonEnviar.click();
-      await resolverAlertas(page);
-      await expect.poll(estadoDelPlan, { timeout: 60_000 }).toBe(ESTADO_REVISION);
+      const antes = await estadoDelPlan();
+      await confirmarSinBloqueo(page, A);
+      expect(await estadoDelPlan(), 'el plan sigue en formulación: faltan confirmaciones y firmas').toBe(antes);
     });
   },
 );

@@ -32,7 +32,7 @@ test(
     });
 
     await test.step('no ve avance, fuente, ejecutores, vista previa, guardar ni enviar; la barra explica qué hacer', async () => {
-      for (const oculto of [plan.avance, plan.selectFuente, plan.botonAsignarEjecutores, plan.botonVistaPrevia, plan.botonGuardarBorrador, plan.botonEnviar]) {
+      for (const oculto of [plan.avance, plan.selectFuente, plan.botonAsignarEjecutores, plan.botonVistaPrevia, plan.botonGuardarBorrador, plan.panel.botonGenerar]) {
         await expect(oculto).toHaveCount(0);
       }
       await expect(plan.mensajeBarra).toContainText('Formule las acciones de los hallazgos remitidos a su dependencia');

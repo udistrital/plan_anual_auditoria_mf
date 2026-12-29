@@ -11,6 +11,7 @@ import { environment } from '../../../src/environments/environment.development';
 import { environment as entornoLocal } from '../../../src/environments/environment';
 import { personaDe, tokenDe } from '../programacion/limpieza';
 import type { ApiCrud, PlanSembrado } from './semilla-ciclo';
+import type { FormularPlanPage } from '../../pages/formular-plan.page';
 
 const MID = entornoLocal.PLAN_ANUAL_AUDITORIA_MID.replace(/\/$/, '');
 const OIKOS = environment.OIKOS_SERVICE.replace(/\/$/, '');
@@ -215,4 +216,30 @@ export async function evidencia(page: Page, testInfo: TestInfo, nombre: string) 
   } finally {
     if (ventana) await page.setViewportSize(ventana);
   }
+}
+
+/**
+ * Panel de firma (#979) con remitidos sin formulación terminada (#987): el aviso nombra la dependencia y
+ * «Confirmar acciones» queda deshabilitado en todas las filas de la persona. Si su dependencia aún no lidera acciones,
+ * el panel no le ofrece confirmar y el bloqueo es solo el aviso; `conBoton` exige que el botón esté.
+ */
+export async function confirmacionBloqueada(plan: FormularPlanPage, nombreDependencia: string, conBoton = false) {
+  await expect(plan.panel.avisoRemitidos).toContainText(nombreDependencia, { timeout: 60_000 });
+  if (conBoton) await expect(plan.panel.botonConfirmar.first()).toBeVisible();
+  for (const boton of await plan.panel.botonConfirmar.all()) await expect(boton).toBeDisabled();
+}
+
+/**
+ * Sin remitidos pendientes, la dependencia de la persona confirma sus acciones en el panel de firma (#979).
+ * No se llega a generar ni firmar el documento: faltan las confirmaciones de las demás dependencias.
+ */
+export async function confirmarSinBloqueo(pagina: Page, plan: FormularPlanPage) {
+  await expect(plan.panel.avisoRemitidos).toHaveCount(0, { timeout: 60_000 });
+  const boton = plan.panel.botonConfirmar.first();
+  await expect(boton).toBeEnabled();
+  const confirmacion = pagina.waitForResponse((r) => /\/plan-mejoramiento\/confirmaciones\/[0-9a-f]{24}/.test(r.url()) && r.request().method() === 'POST');
+  await boton.click();
+  await resolverAlertas(pagina);
+  expect((await confirmacion).status(), 'el MID registra la confirmación').toBeLessThan(300);
+  await expect(plan.panel.botonQuitarConfirmacion.first()).toBeVisible({ timeout: 60_000 });
 }

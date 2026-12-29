@@ -8,7 +8,7 @@ Un hallazgo del plan de mejoramiento se remite a otra dependencia (`POST hallazg
   marca la formulación como terminada, o la reabre (`PUT hallazgo-remision/formulacion/:hallazgo_id`). Al marcarla sale el
   correo NOT-019 (`SISIFO_PM_REMITIDO_TERMINADO`) a las dependencias de la auditoría (con re-remisión A → D → E le llega a A; la cadena se cubre en pruebas unitarias del MID y del MF);
 - la **dependencia de origen** ve en cada remitido el chip «Remitido a <dependencia> · N acciones · En formulación/Terminado»
-  y no puede «Enviar a auditor» mientras haya remitidos en formulación;
+  y, en el panel de confirmación y firma (#979), no puede «Confirmar acciones» mientras haya remitidos sin formulación terminada;
 - la **bandeja de Formulación** del auditado tiene el acceso rápido «Hallazgos remitidos (N)» (`solo_remitidos=true` en el MID).
 
 Las rutas nuevas del MID no están desplegadas en el ambiente de pruebas: estos escenarios se corren con **todo el stack local**.
@@ -53,19 +53,20 @@ Rol: jefe-dependencia + asistente-dependencia + auditor (`comoRol`) · `@plan-me
    con `dependencia_responsable_id: [165]` y `formulacion_terminada: false`.
 2. Origen: chip «Remitido a … · Pendiente de aceptación» (la remisión nace `pendiente`) y el histórico lo dice; el hallazgo
    remitido no tiene acciones de edición.
-3. Origen: «Enviar a auditor» se bloquea con el aviso que lista el remitido pendiente; el plan no cambia de estado.
+3. Origen: el panel de firma avisa el remitido pendiente y deshabilita «Confirmar acciones»; el plan no cambia de estado.
 4. Destino: en la bandeja de Formulación, el acceso rápido «Hallazgos remitidos (N)» muestra la auditoría sembrada con
    «1 hallazgo remitido a su dependencia».
 5. Destino: en «Registrar plan» ve solo el hallazgo 1 con el chip «Pendiente de aceptación», sin «Formular primera acción» y con
    el menú «Revisar remisión» · «Histórico de Remisiones»; sin avance, fuente, «Asignar ejecutores», «Vista previa», «Guardar
-   borrador» ni «Enviar a auditor». En «Revisar remisión» ve la justificación, «Rechazar remisión» está deshabilitado sin motivo,
+   borrador» ni «Generar documento». En «Revisar remisión» ve la justificación, «Rechazar remisión» está deshabilitado sin motivo,
    y la acepta: queda «Pendiente de formulación» con «Formular primera acción».
 6. Destino: «Marcar formulación terminada» sin acciones muestra el aviso y no escribe.
 7. Destino: agrega una acción (POST real del MID) y marca la formulación terminada → chip «Formulación terminada», sale NOT-019 solo
    al buzón con `finding_number` y `dependency_name`, y la acción queda sin opciones de edición.
 8. Destino: «Reabrir formulación» → vuelve a «En formulación»; el origen queda bloqueado otra vez. Marca de nuevo.
-9. Origen: chip «Terminado · 1 acción» y «Enviar a auditor» pasa: el plan queda en revisión del auditor (comprobado en el CRUD).
-10. Auditor: en «Ver plan» ve los dos hallazgos, con el chip del remitido.
+9. Origen: chip «Terminado · 1 acción», sin aviso de remitidos, y confirma sus acciones (`POST plan-mejoramiento/confirmaciones`); el plan
+   sigue en formulación porque faltan las demás confirmaciones y la firma (#979). No se genera ni firma el documento: dejaría un PDF
+   en Nuxeo que no se puede limpiar. La vista del auditor queda en el escenario simulado `hallazgo-remitido-auditor`.
 
 ### 2. Origen con un remitido (simulado) — `hallazgo-remitido-origen.spec.ts`
 Rol: jefe-dependencia · `@plan-mejoramiento @jefe-dependencia @lectura @simulado`
@@ -77,10 +78,10 @@ Rol: jefe-dependencia como destino (alcance simulado con `es_dependencia_auditor
 - Solo se listan los hallazgos remitidos a su dependencia; no ve avance, fuente, vista previa, guardar ni enviar; con formulación
   terminada la acción no se edita y el menú ofrece «Reabrir formulación». Las escrituras quedan bloqueadas.
 
-### 4. Bloqueo del envío (simulado) — `hallazgo-remitido-enviar.spec.ts`
+### 4. Bloqueo de la confirmación (simulado) — `hallazgo-remitido-enviar.spec.ts`
 Rol: jefe-dependencia · `@plan-mejoramiento @jefe-dependencia @lectura @simulado`
-- Con un remitido en formulación, «Enviar a auditor» muestra el aviso con la lista de pendientes y no escribe; la barra menciona
-  los remitidos pendientes.
+- Con un remitido en formulación, el panel de firma (#979, resumen simulado) muestra el aviso con la dependencia y deshabilita
+  «Confirmar acciones»; no escribe. La barra menciona los remitidos pendientes.
 
 ### 5. Auditor (simulado) — `hallazgo-remitido-auditor.spec.ts`
 Rol: auditor · `@plan-mejoramiento @auditor @lectura @simulado`
@@ -93,7 +94,7 @@ Rol: jefe-dependencia (A, auditada) + asistente-dependencia (D) · `@escritura` 
 1. A remite los dos hallazgos a D (NOT-004 por cada uno). D acepta las dos remisiones (sin aceptar no puede remitir).
 2. D remite el hallazgo 1 a una tercera dependencia E (la primera del selector que no es A ni D, o `E2E_DEPENDENCIA_TERCERA`): el selector excluye a D y ofrece a A; sale NOT-004.
 3. D deja de ver el hallazgo 1 (Registrar plan con un solo hallazgo).
-4. A: el histórico muestra los dos saltos (A → D y D → E); chip «Remitido a E · Pendiente de aceptación»; menú solo «Histórico de Remisiones»; «Enviar a auditor» bloqueado nombrando a E.
+4. A: el histórico muestra los dos saltos (A → D y D → E); chip «Remitido a E · Pendiente de aceptación»; menú solo «Histórico de Remisiones»; «Confirmar acciones» bloqueado nombrando a E.
 5. D devuelve el hallazgo 2 a A y deja de tener remitidos en la bandeja.
 6. A acepta la vuelta (también es una remisión), formula el hallazgo 2 y marca terminado: el PUT responde `notificar: false` y no sale NOT-019.
 

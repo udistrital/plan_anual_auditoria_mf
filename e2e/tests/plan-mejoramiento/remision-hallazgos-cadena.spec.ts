@@ -16,6 +16,7 @@ import {
   remitidosDelPlan,
   remitir,
   vigilarRegistros,
+  confirmacionBloqueada,
 } from './remision';
 
 /**
@@ -122,12 +123,9 @@ test(
       await expect(A.chipRemitido(fila)).toContainText('Pendiente de aceptación');
       expect(await A.opcionesMenuHallazgo(fila)).toEqual(['Histórico de Remisiones']);
       await evidencia(page, testInfo, 'A: chip «Remitido a E» pendiente de aceptación');
-      await A.botonEnviar.click();
-      await expect(alerta(page)).toContainText('Hallazgos remitidos sin formulación terminada');
-      await expect(alerta(page)).toContainText(nombreE);
-      await evidencia(page, testInfo, 'A: envío bloqueado por el remitido a E');
-      await page.locator('.swal2-confirm').click();
-      await expect(alerta(page)).toBeHidden();
+      await confirmacionBloqueada(A, nombreE);
+      await A.panel.raiz.scrollIntoViewIfNeeded();
+      await evidencia(page, testInfo, 'A: confirmación bloqueada por el remitido a E');
     });
 
     // ── Hallazgo 2: D → A y A lo formula ───────────────────────────────────────────────────────
@@ -167,12 +165,9 @@ test(
       await evidencia(page, testInfo, 'A: hallazgo devuelto y formulado por la auditada');
     });
 
-    await test.step('el envío sigue bloqueado solo por el hallazgo de E y no salió ningún NOT-019', async () => {
+    await test.step('la confirmación sigue bloqueada solo por el hallazgo de E y no salió ningún NOT-019', async () => {
       await A.abrir(plan.auditoriaId);
-      await A.botonEnviar.click();
-      await expect(alerta(page)).toContainText(nombreE);
-      await page.locator('.swal2-confirm').click();
-      await expect(alerta(page)).toBeHidden();
+      await confirmacionBloqueada(A, nombreE);
       expect(enviados.filter((c) => c.plantilla === PLANTILLA_REMITIDO_TERMINADO)).toEqual([]);
       expect(registros.filter((r) => r.plantilla === PLANTILLA_REMITIDO_TERMINADO)).toEqual([]);
     });

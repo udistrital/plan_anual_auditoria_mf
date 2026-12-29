@@ -5,6 +5,7 @@
  */
 import { expect, type Locator, type Page, type Response } from '@playwright/test';
 import { BasePage } from '../core/base.page';
+import { PanelFirmaPlan } from './panel-firma-plan.page';
 
 export const RUTA_REGISTRAR_PLAN = '/gestion-auditoria/plan-mejoramiento/registrar-plan';
 
@@ -28,7 +29,8 @@ export class FormularPlanPage extends BasePage {
   readonly mensajeBarra: Locator;
   readonly botonVistaPrevia: Locator;
   readonly botonGuardarBorrador: Locator;
-  readonly botonEnviar: Locator;
+  /** Panel de confirmación y firma por dependencia (#979): reemplaza el botón «Enviar a auditor». */
+  readonly panel: PanelFirmaPlan;
   readonly botonExportarMatriz: Locator;
   readonly botonFormularPrimeraAccion: Locator;
   /** Paginador de la tabla (paginación por hallazgo, 5/10/20). */
@@ -45,8 +47,7 @@ export class FormularPlanPage extends BasePage {
     this.mensajeBarra = page.locator('.barra-acciones .mensaje-revision span');
     this.botonVistaPrevia = page.getByRole('button', { name: /Vista previa/ });
     this.botonGuardarBorrador = page.getByRole('button', { name: /Guardar borrador/ });
-    // por CSS: tras una alerta con un modal cerrado el <main> del root queda aria-hidden y getByRole no lo encuentra
-    this.botonEnviar = page.locator('.barra-acciones button', { hasText: 'Enviar a auditor' });
+    this.panel = new PanelFirmaPlan(page);
     this.botonExportarMatriz = page.getByRole('button', { name: /Exportar matriz/ });
     this.botonFormularPrimeraAccion = page.getByRole('button', { name: /Formular primera acción/ });
     this.paginador = page.locator('mat-paginator[aria-label="Paginación de hallazgos"]');
@@ -56,6 +57,7 @@ export class FormularPlanPage extends BasePage {
     this.filasAccion = page
       .locator('tr.mat-mdc-row')
       .filter({ has: page.locator('td.mat-column-causa'), hasNot: page.locator('td[colspan]') });
+    // desde #979 la tarjeta tiene tres campos .campo-fuente (Fuente, inicio y fin del plan): solo el del select
     this.selectFuente = page.locator('mat-form-field.campo-fuente mat-select');
   }
 

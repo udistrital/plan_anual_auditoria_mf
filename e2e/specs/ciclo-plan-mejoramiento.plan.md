@@ -12,7 +12,7 @@ Contexto: recorrido real entre auditado, auditor y Jefatura OCI con escrituras e
 | Escenario | Rol | Etiquetas | Archivo |
 |---|---|---|---|
 | La semilla deja un plan «Sin plan» visible para el auditado y el auditor, y se limpia | jefe-oci | `@escritura` | `tests/plan-mejoramiento/ciclo-semilla.spec.ts` |
-| Enviar, dictaminar (conforme / no conforme), devolver, reenviar, cambiar el dictamen y aprobar; el plan queda aprobado y las acciones numeradas | jefe-oci (+ auditado y auditor con `comoRol`) | `@escritura` | `tests/plan-mejoramiento/ciclo-plan-mejoramiento.spec.ts` |
+| Enviar (por la semilla: desde #979 el plan interno llega al auditor con la firma electrónica de las dependencias), dictaminar (conforme / no conforme), devolver, reenviar (por la semilla), cambiar el dictamen y aprobar; el plan queda aprobado y las acciones numeradas | jefe-oci (+ auditado y auditor con `comoRol`) | `@escritura` | `tests/plan-mejoramiento/ciclo-plan-mejoramiento.spec.ts` |
 
 ## Verificación posterior a cada corrida
 Consulta de solo lectura: 0 auditorías, padres y planes activos con marcador `E2E-` en 2010 (las 5 `SEMILLA-E2E` fijas de Ejecución siguen). Lo que la API no borra queda informado en el adjunto «limpieza» del reporte.

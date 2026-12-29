@@ -4,9 +4,7 @@ import { environment } from '../../../src/environments/environment';
 import { resolverAlertas } from '../../pages/alertas';
 import { FormulacionPlanesPage } from '../../pages/formulacion-planes.page';
 import { FormularPlanPage } from '../../pages/formular-plan.page';
-import { VerPlanPage } from '../../pages/ver-plan.page';
 import { esperarCorreo, sembrarEscenario, vigilarCorreos } from './correos';
-import { ESTADO_REVISION } from './revision';
 import {
   PLANTILLA_REMITIDO,
   PLANTILLA_REMITIDO_TERMINADO,
@@ -15,7 +13,7 @@ import {
   responderRemision,
   limpiarRemisiones,
   nombreDependencia,
-  remitidosDelPlan, evidencia } from './remision';
+  remitidosDelPlan, evidencia, confirmacionBloqueada, confirmarSinBloqueo } from './remision';
 import { sembrarAcciones } from './semilla-ciclo';
 
 /**
@@ -29,7 +27,7 @@ test(
   { tag: ['@plan-mejoramiento', '@jefe-dependencia', '@escritura', '@notificaciones'] },
   async ({ page, request, comoRol, limpieza }, testInfo) => {
     test.setTimeout(20 * 60_000);
-    const { plan, api, asignadoPor, paginaAuditor } = await sembrarEscenario({ page, request, comoRol, limpieza });
+    const { plan, api, asignadoPor } = await sembrarEscenario({ page, request, comoRol, limpieza });
     limpiarRemisiones(api, plan, limpieza);
     const [h1, h2] = plan.hallazgos;
     // El hallazgo 2 queda formulado por el origen: el plan se puede enviar cuando el remitido esté terminado
@@ -97,13 +95,11 @@ test(
       await evidencia(page, testInfo, 'origen: hallazgo remitido pendiente de aceptación');
     });
 
-    await test.step('origen: «Enviar a auditor» se bloquea con el remitido pendiente y el plan no cambia', async () => {
+    await test.step('origen: el panel de firma bloquea «Confirmar acciones» con el remitido pendiente y el plan no cambia', async () => {
       const antes = await estadoDelPlan();
-      await origen.botonEnviar.click();
-      await expect(alerta(page)).toContainText('Hallazgos remitidos sin formulación terminada');
-      await expect(alerta(page)).toContainText(nombreDestino);
-      await evidencia(page, testInfo, 'origen: envío bloqueado por el remitido');
-      await cerrarAlerta(page);
+      await confirmacionBloqueada(origen, nombreDestino, true);
+      await origen.panel.raiz.scrollIntoViewIfNeeded();
+      await evidencia(page, testInfo, 'origen: confirmación bloqueada por el remitido');
       expect(await estadoDelPlan()).toBe(antes);
     });
 
@@ -129,7 +125,7 @@ test(
       await expect(registrarDestino.botonFormularPrimeraAccion).toHaveCount(0);
       expect(await registrarDestino.opcionesMenuHallazgo(filaDestino)).toEqual(['Revisar remisión', 'Histórico de Remisiones']);
       for (const oculto of [registrarDestino.avance, registrarDestino.selectFuente, registrarDestino.botonAsignarEjecutores,
-        registrarDestino.botonVistaPrevia, registrarDestino.botonGuardarBorrador, registrarDestino.botonEnviar]) {
+        registrarDestino.botonVistaPrevia, registrarDestino.botonGuardarBorrador, registrarDestino.panel.botonGenerar]) {
         await expect(oculto).toHaveCount(0);
       }
       await expect(registrarDestino.mensajeBarra).toContainText('Formule las acciones de los hallazgos remitidos a su dependencia');
@@ -194,31 +190,23 @@ test(
       await expect(registrarDestino.chipRemitido(filaDestino)).toContainText('Remitido · En formulación', { timeout: 60_000 });
       await expect.poll(async () => (await remitidoH1())?.formulacion_terminada, { timeout: 60_000 }).toBe(false);
       await origen.abrir(plan.auditoriaId);
-      await origen.botonEnviar.click();
-      await expect(alerta(page)).toContainText('Hallazgos remitidos sin formulación terminada');
-      await cerrarAlerta(page);
+      await confirmacionBloqueada(origen, nombreDestino, true);
     });
 
     await test.step('destino: vuelve a marcar la formulación terminada', marcarTerminada);
 
-    // ── Origen: envía; auditor: lo revisa ────────────────────────────────────────────────────────
-    await test.step('origen: el chip dice «Terminado» y «Enviar a auditor» deja el plan en revisión', async () => {
+    // ── Origen: confirma sus acciones (#979); el envío al auditor sigue con las demás confirmaciones y la firma ──
+    await test.step('origen: el chip dice «Terminado» y la dependencia confirma sus acciones sin bloqueo', async () => {
       await origen.abrir(plan.auditoriaId);
       const chip = origen.chipRemitido(origen.filaHallazgo(h1.titulo));
       await expect(chip).toContainText('Terminado');
       await expect(chip).toContainText('1 acción');
       await evidencia(page, testInfo, 'origen: remitido terminado');
-      await origen.botonEnviar.click();
-      await resolverAlertas(page);
-      await expect.poll(estadoDelPlan, { timeout: 60_000 }).toBe(ESTADO_REVISION);
-    });
-
-    await test.step('auditor: en Ver plan ve los dos hallazgos y el chip del remitido', async () => {
-      const verPlan = new VerPlanPage(paginaAuditor);
-      await verPlan.abrir(plan.auditoriaId);
-      await expect(verPlan.filasHallazgo).toHaveCount(2);
-      await expect(verPlan.filasHallazgo.filter({ hasText: h1.titulo }).locator('.estado-remitido')).toContainText(`Remitido a ${nombreDestino}`);
-      await evidencia(paginaAuditor, testInfo, 'auditor: plan con el remitido');
+      const antes = await estadoDelPlan();
+      await confirmarSinBloqueo(page, origen);
+      await origen.panel.raiz.scrollIntoViewIfNeeded();
+      await evidencia(page, testInfo, 'origen: confirmación registrada sin bloqueo');
+      expect(await estadoDelPlan(), 'el plan sigue en formulación: faltan confirmaciones y firmas').toBe(antes);
     });
   },
 );
