@@ -25,6 +25,8 @@ export class AddAuditoriaModalComponent implements OnInit {
   dependencias: Parametro[] = [];
   cantidadesAuditorias: Parametro[] = [];
   isEditMode = false;
+  esAuditoriaEspecial = false;
+  soloCronograma = false;
   TODOS = "Todos";
 
   constructor(
@@ -41,9 +43,13 @@ export class AddAuditoriaModalComponent implements OnInit {
       planAuditoriaId: string;
       vigenciaId: number;
       isEditExtraordinario: boolean;
+      esAuditoriaEspecial?: boolean;
+      soloCronograma?: boolean;
       auditoria?: Auditoria
     }
   ) {
+    this.esAuditoriaEspecial = !!this.data.esAuditoriaEspecial;
+    this.soloCronograma = !!this.data.soloCronograma;
     this.auditoriaForm = this.fb.group({
       tituloActividad: [
         this.data.auditoria?.auditoria ?? '',
@@ -74,6 +80,14 @@ export class AddAuditoriaModalComponent implements OnInit {
         Validators.required,
       ]
     });
+
+    if (this.soloCronograma) {
+      Object.entries(this.auditoriaForm.controls).forEach(([nombre, control]) => {
+        if (nombre !== "cronogramaActividades" && nombre !== "cantidadAuditorias") {
+          control.disable({ emitEvent: false });
+        }
+      });
+    }
   }
 
   getControl(nombre: string): FormControl {
@@ -232,19 +246,20 @@ export class AddAuditoriaModalComponent implements OnInit {
         )
         .then((result) => {
           if (result.isConfirmed) {
-            const cronogramaSeleccionado = this.auditoriaForm.value.cronogramaActividades;
+            const valoresFormulario = this.auditoriaForm.getRawValue();
+            const cronogramaSeleccionado = valoresFormulario.cronogramaActividades;
             const cronogramaIds = cronogramaSeleccionado.includes(this.TODOS)
               ? this.meses.map(mes => mes.Id)
               : cronogramaSeleccionado;
 
             const formData = {
               plan_auditoria_id: this.data.planAuditoriaId,
-              titulo: this.auditoriaForm.value.tituloActividad,
-              tipo_evaluacion_id: this.auditoriaForm.value.tipoEvaluacion,
-              macroproceso_id: this.auditoriaForm.value.macroprocesos,
-              proceso_id: this.auditoriaForm.value.procesos,
-              dependencia_id: this.auditoriaForm.value.dependencias,
-              cantidad_auditorias: this.auditoriaForm.value.cantidadAuditorias,
+              titulo: valoresFormulario.tituloActividad,
+              tipo_evaluacion_id: valoresFormulario.tipoEvaluacion,
+              macroproceso_id: valoresFormulario.macroprocesos,
+              proceso_id: valoresFormulario.procesos,
+              dependencia_id: valoresFormulario.dependencias,
+              cantidad_auditorias: valoresFormulario.cantidadAuditorias,
               cronograma_id: cronogramaIds,
               vigencia_id: this.data.vigenciaId
             };
@@ -315,7 +330,7 @@ export class AddAuditoriaModalComponent implements OnInit {
     );
     this.dialogRef.close({
       saved: true,
-      cantidad: this.auditoriaForm.value.cantidadAuditorias,
+      cantidad: this.auditoriaForm.getRawValue().cantidadAuditorias,
       nuevoEstado,
     });
   }
