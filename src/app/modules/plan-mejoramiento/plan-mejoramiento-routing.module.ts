@@ -8,6 +8,7 @@ import { FormulacionPlanesComponent } from './components/formulacion-planes/form
 import { ConsultaEjecutoresComponent } from './components/ejecutor-dependencia/consulta-ejecutores/consulta-ejecutores.component';
 import { AsignarEjecutorComponent } from './components/ejecutor-dependencia/asignar-ejecutor/asignar-ejecutor.component';
 import { AsignarPlanesComponent } from './components/asignar-planes/asignar-planes.component';
+import { TableroControlComponent } from './components/tablero-control/tablero-control.component';
 
 /** No se abandona el registro de avances mientras se están guardando evidencias (#980). */
 const salirSinPerderCargue: CanDeactivateFn<RegistroAvancesComponent> = (componente) => componente.puedeSalir();
@@ -24,6 +25,10 @@ const routes: Routes = [
     // Los roles que no asignan auditores se redirigen a formulacion-planes (AsignarPlanesComponent).
     path: 'asignar-auditores',
     component: AsignarPlanesComponent,
+  },
+  {
+    path: 'tablero-control',
+    component: TableroControlComponent,
   },
   {
     path: 'registrar-plan/:id',

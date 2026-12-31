@@ -1,0 +1,159 @@
+<div class="panel-cabecera">
+  @if (planId && datos.lista) {
+    <button mat-icon-button type="button" aria-label="Volver a la lista" (click)="volverALista()"><mat-icon>arrow_back</mat-icon></button>
+  }
+  <div>
+    @if (planId) {
+      <h2 class="panel-titulo">{{ detalle ? nombrePlan(detalle) : 'Detalle del plan' }}</h2>
+      @if (detalle) {
+        <p class="pista">
+          {{ detalle.codigo }} · Auditoría {{ etiquetaOrigen[detalle.origen].toLowerCase() }} · Vigencia {{ datos.nombreVigencia }}
+          @if (detalle.nombre_entidad) { · {{ detalle.nombre_entidad }} }
+        </p>
+      }
+    } @else {
+      <h2 class="panel-titulo">{{ datos.titulo }}</h2>
+      <p class="pista">
+        {{ total }} {{ datos.lista === 'planes' ? 'planes' : 'acciones' }} · Vigencia {{ datos.nombreVigencia }} ·
+        {{ datos.lista === 'planes' ? 'por plazo más próximo' : 'por vencimiento más próximo' }}
+      </p>
+    }
+  </div>
+  <button mat-icon-button type="button" mat-dialog-close aria-label="Cerrar"><mat-icon>close</mat-icon></button>
+</div>
+
+<div class="panel-cuerpo">
+  @if (planId) {
+    @if (detalle; as d) {
+      <ol class="recorrido" aria-label="Recorrido del plan">
+        @for (paso of pasos; track paso; let i = $index) {
+          <li [class.hecho]="i < pasoActual" [class.actual]="i === pasoActual" [attr.aria-current]="i === pasoActual ? 'step' : null">
+            <span>@if (i < pasoActual) {<mat-icon>check</mat-icon>} @else {{{ i + 1 }}}</span>{{ paso }}
+          </li>
+        }
+      </ol>
+
+      <div class="datos">
+        <div><span class="etiqueta">Estado</span>{{ estadoDePlan[d.grupo] }}</div>
+        <div><span class="etiqueta">Fuente</span>{{ d.fuente?.nombre ?? 'Sin fuente' }}</div>
+        <div><span class="etiqueta">Auditor líder</span>{{ auditorLider }}</div>
+        <div>
+          <span class="etiqueta">Plazo</span>
+          @if (d.plazo) {
+            <span [class.texto-rojo]="d.fuera_de_plazo">{{ d.plazo | date: 'dd/MM/yyyy' : 'UTC' }}{{ d.fuera_de_plazo ? ' · fuera de plazo' : '' }}</span>
+          } @else { No aplica }
+        </div>
+        <div class="ancho-total"><span class="etiqueta">Dependencias auditadas</span>
+          @for (dep of d.dependencias; track dep.id; let ultima = $last) {{{ dep.nombre }}{{ ultima ? '' : ', ' }}} @empty { Sin registrar }
+        </div>
+      </div>
+
+      <h3 class="etiqueta subtitulo-panel">Avance del plan</h3>
+      <p class="avance"><b>{{ textoPorcentaje(d.avance_pct) }}</b> {{ d.acciones_eficaces }} de {{ d.total_acciones }} acciones eficaces</p>
+      <div class="barra-panel" aria-hidden="true"><span [style.width.%]="d.avance_pct ?? 0"></span></div>
+
+      <h3 class="etiqueta subtitulo-panel">Acciones ({{ d.acciones.length }})</h3>
+      @for (a of d.acciones; track a.accion_id) {
+        <div class="fila-accion">
+          <div><b>Acción {{ a.no_accion || 'sin número' }}</b><p>{{ a.descripcion }}</p></div>
+          <span class="texto-{{ textoVencimiento(a).clase }}">{{ textoVencimiento(a).texto }}@if (a.calificacion !== null) { · {{ a.calificacion }} % }</span>
+        </div>
+      } @empty {
+        <p class="pista">Las acciones se muestran cuando el auditor aprueba el plan.</p>
+      }
+
+      <h3 class="etiqueta subtitulo-panel">Trazabilidad del plan</h3>
+      <ul class="trazabilidad">
+        @for (t of d.trazabilidad; track $index) {
+          <li [class.devolucion]="esDevolucion(t.estado_id)">
+            <b>{{ t.estado }}</b> <small>{{ t.fecha | date: 'dd/MM/yyyy' }}</small>
+            <p class="pista">{{ t.usuario }}{{ t.rol ? ' · ' + t.rol : '' }}</p>
+            @if (t.observacion) { <p class="texto-largo">{{ t.observacion }}</p> }
+          </li>
+        } @empty {
+          <li class="pista">Sin cambios de estado registrados.</li>
+        }
+      </ul>
+
+      <div class="pie-panel">
+        <button mat-flat-button color="primary" type="button" (click)="ir(accesoPlan(datos.vista, d))"><mat-icon>description</mat-icon> Ver plan</button>
+        @if (datos.vista.usaModulos) {
+          <button mat-stroked-button color="primary" type="button" (click)="ir(accesoGestion)">Ir a Gestión de Acciones</button>
+        }
+      </div>
+    }
+  } @else {
+    @for (a of acciones; track a.accion_id) {
+      <article class="tarjeta-panel">
+        <header>
+          <b>{{ nombreAccion(a) }}</b>
+          <span class="chip chip-neutro">{{ etiquetaOrigen[a.origen] }}</span>
+          <span class="vence texto-{{ textoVencimiento(a).clase }}">{{ textoVencimiento(a).texto }}</span>
+          <button mat-icon-button color="primary" type="button" [matMenuTriggerFor]="menuAccion" [attr.aria-label]="'Opciones de ' + nombreAccion(a)"><mat-icon>more_vert</mat-icon></button>
+          <mat-menu #menuAccion="matMenu">
+            <button mat-menu-item type="button" (click)="verDetalle(a.plan_id)"><mat-icon color="primary">segment</mat-icon> Ver detalle del plan</button>
+            <button mat-menu-item type="button" (click)="ir(accesoPlan(datos.vista, a))"><mat-icon color="primary">description</mat-icon> Ver plan de mejoramiento</button>
+            @if (datos.vista.usaModulos) {
+              <button mat-menu-item type="button" (click)="ir(accesoGestion)"><mat-icon color="primary">checklist</mat-icon> Ir a Gestión de Acciones</button>
+            }
+            @if (accesoEvidencias(datos.vista, a); as acceso) {
+              <button mat-menu-item type="button" (click)="ir(acceso)"><mat-icon color="primary">{{ acceso.icono }}</mat-icon> {{ acceso.texto }}</button>
+            }
+          </mat-menu>
+        </header>
+        <p class="texto-largo">{{ a.descripcion }}</p>
+        <p class="pista">{{ a.nombre_plan }}</p>
+        <footer>
+          <span>{{ a.dependencia_lider || 'Sin dependencia líder' }}</span>
+          @if (a.fecha_fin) { <span>Fecha fin {{ a.fecha_fin | date: 'dd/MM/yyyy' : 'UTC' }}</span> }
+          <span>{{ etiquetaGrupoAccion[a.grupo].texto }}</span>
+        </footer>
+      </article>
+    }
+    @for (p of planes; track p.auditoria_id) {
+      <article class="tarjeta-panel">
+        <header>
+          <b>{{ p.codigo || 'Sin código' }}</b>
+          <span class="chip chip-neutro">{{ etiquetaOrigen[p.origen] }}</span>
+          @if (p.plazo) {
+            <span class="vence" [class.texto-rojo]="p.fuera_de_plazo">{{ p.fuera_de_plazo ? 'Venció' : 'Plazo' }} {{ p.plazo | date: 'dd/MM/yyyy' : 'UTC' }}</span>
+          }
+        </header>
+        <p class="texto-largo">{{ nombrePlan(p) }}</p>
+        <p class="pista">
+          @for (dep of p.dependencias; track dep.id; let ultima = $last) {{{ dep.nombre }}{{ ultima ? '' : ', ' }}} @empty { Sin dependencia }
+        </p>
+        <footer>
+          <span>{{ estadoDePlan[p.grupo] }}</span>
+          <span>Auditor: @for (au of p.auditores; track au.id; let ultima = $last) {{{ au.nombre }}{{ ultima ? '' : ', ' }}} @empty { sin asignar }</span>
+          @if (p.total_acciones) { <span>Avance {{ textoPorcentaje(p.avance_pct) }}</span> }
+        </footer>
+        @if (p.plan_id; as id) {
+          <button mat-button color="primary" type="button" (click)="verDetalle(id)">Ver detalle</button>
+        } @else if (datos.vista.usaModulos) {
+          <button mat-button color="primary" type="button" (click)="ir(accesoFormulacion)">Ir a Formulación de Planes</button>
+        }
+      </article>
+    }
+    @if (!cargando && !error && !mostrados) {
+      <p class="vacio">No hay registros en este grupo.</p>
+    }
+  }
+
+  @if (cargando) {
+    <div class="vacio"><mat-spinner diameter="40" aria-label="Cargando"></mat-spinner></div>
+  } @else if (error) {
+    <div class="vacio" role="alert">
+      <p>No se pudo cargar la información.</p>
+      <button mat-stroked-button color="primary" type="button" (click)="reintentar()">Reintentar</button>
+    </div>
+  } @else if (!planId && mostrados) {
+    <div class="pie-panel">
+      <span class="pista">Mostrando {{ mostrados }} de {{ total }}</span>
+      @if (mostrados < total) {
+        <button mat-button color="primary" type="button" (click)="cargarMas()">Cargar más</button>
+      }
+      <button mat-stroked-button color="primary" type="button" (click)="exportar()"><mat-icon>file_download</mat-icon> Exportar lista</button>
+    </div>
+  }
+</div>

@@ -1,0 +1,52 @@
+/* Complementa panel-lateral.css */
+.texto-verde { color: #2e7d32; }
+.texto-rojo { color: #c62828; }
+.texto-ambar { color: #8d6e00; }
+.texto-gris { color: #616161; }
+
+.vacio mat-spinner { margin: 0 auto; }
+
+.tarjeta-panel { margin-bottom: 12px; padding: 12px; border: 1px solid #e0e0e0; border-radius: 8px; }
+.tarjeta-panel header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.tarjeta-panel header > b { color: var(--md-primary-700); }
+.tarjeta-panel footer { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; color: #555; }
+.vence { margin-left: auto; font-size: 12px; font-weight: 600; text-align: right; }
+
+.pie-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+.pie-panel .pista { flex: 1; }
+
+/* ── Detalle del plan ────────────────────────────────────── */
+.recorrido { display: flex; margin: 0 0 20px; padding: 0; list-style: none; }
+.recorrido li { flex: 1; font-size: 11px; text-align: center; color: #757575; }
+.recorrido li > span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin: 0 auto 4px;
+  border-radius: 50%;
+  background-color: #eee;
+  font-weight: 700;
+}
+.recorrido mat-icon { font-size: 16px; width: 16px; height: 16px; }
+.recorrido .hecho > span { background-color: #e8f5e9; color: #1b5e20; }
+.recorrido .actual { font-weight: 700; color: var(--md-primary-700); }
+.recorrido .actual > span { background-color: var(--md-primary-700); color: #fff; }
+
+.datos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ancho-total { grid-column: 1 / -1; }
+.subtitulo-panel { margin: 22px 0 6px; padding-top: 14px; border-top: 1px solid #eee; }
+.avance { margin: 0 0 6px; }
+.avance b { margin-right: 6px; font-size: 22px; color: #2e7d32; }
+.barra-panel { overflow: hidden; height: 8px; border-radius: 4px; background-color: #f0f0f0; }
+.barra-panel span { display: block; height: 100%; background-color: #2e7d32; }
+
+.fila-accion { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f0f0f0; }
+.fila-accion p { display: -webkit-box; margin: 2px 0 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.fila-accion > span { flex: none; max-width: 170px; font-size: 12px; font-weight: 600; text-align: right; }
+
+.trazabilidad { margin: 0; padding: 0; list-style: none; }
+.trazabilidad li { padding: 0 0 14px 14px; border-left: 2px solid var(--md-primary-100); }
+.trazabilidad small { color: #666; }
+.trazabilidad .devolucion { border-left-color: #c62828; }
+.trazabilidad .devolucion b, .trazabilidad .devolucion .texto-largo { color: #b71c1c; }

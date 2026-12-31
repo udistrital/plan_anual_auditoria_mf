@@ -36,6 +36,8 @@ import { AsignarEjecutorComponent } from './components/ejecutor-dependencia/asig
 import { DetallePlanesDependenciaComponent } from './components/ejecutor-dependencia/detalle-planes-dependencia/detalle-planes-dependencia.component';
 import { AsignarPlanesComponent } from './components/asignar-planes/asignar-planes.component';
 import { PanelFirmaPlanComponent } from './components/plan-de-mejoramiento/panel-firma-plan/panel-firma-plan.component';
+import { TableroControlComponent } from './components/tablero-control/tablero-control.component';
+import { PanelTableroComponent } from './components/tablero-control/panel-tablero/panel-tablero.component';
 
 @NgModule({
   declarations: [
@@ -69,6 +71,8 @@ import { PanelFirmaPlanComponent } from './components/plan-de-mejoramiento/panel
     DetallePlanesDependenciaComponent,
     AsignarPlanesComponent,
     PanelFirmaPlanComponent,
+    TableroControlComponent,
+    PanelTableroComponent,
   ],
   imports: [
     CommonModule,

@@ -11,6 +11,8 @@
     <span class="valor">{{ valor ?? 0 }}</span>
     <span class="subtitulo">{{ subtitulo }}</span>
   </div>
+  <!-- Contenido opcional entre la cifra y la nota (p. ej. un desglose) -->
+  <ng-content></ng-content>
   @if (nota) {
     <div class="nota">
       @if (notaIcono) {

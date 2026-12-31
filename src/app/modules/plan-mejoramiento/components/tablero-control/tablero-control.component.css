@@ -1,0 +1,206 @@
+/* Estilos propios del tablero (#985); la base viene de formulacion-planes.css */
+
+/* ── Colores compartidos por barras, puntos y bordes ─────── */
+.color-INTERNA, .color-flujo-4 { background-color: var(--md-primary-900); }
+.color-EXTERNA, .color-flujo-2 { background-color: var(--md-primary-300); }
+.color-ejecucion, .color-flujo-3 { background-color: var(--md-primary-700); }
+.color-pendiente, .color-flujo-1 { background-color: var(--md-primary-100); }
+.color-verde { background-color: #2e7d32; }
+.color-rojo { background-color: #c62828; }
+.color-ambar { background-color: #f9a825; }
+.color-gris { background-color: #9e9e9e; }
+
+.texto-verde { color: #2e7d32; }
+.texto-rojo { color: #c62828; }
+.texto-ambar { color: #8d6e00; }
+.texto-gris { color: #616161; }
+
+/* Los botones del tablero son tarjetas o filas: sin el aspecto del navegador. :where() deja que cualquier
+   otra clase (color, tamaño) prevalezca sobre esta base */
+:where(.aviso-plazo, .flecha, .barra-estados button, .leyenda-estados button, .semaforo button,
+button.fila-avance, .fila-barra, .columnas-mes button) {
+  box-sizing: border-box;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button:disabled { cursor: default; }
+
+.aviso-plazo:focus-visible, .flecha:focus-visible, .barra-estados button:focus-visible,
+.leyenda-estados button:focus-visible, .semaforo button:focus-visible, button.fila-avance:focus-visible,
+.fila-barra:focus-visible, .columnas-mes button:focus-visible {
+  outline: 2px solid var(--md-primary-700);
+  outline-offset: 2px;
+}
+
+i { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 2px; }
+
+.alto-completo { height: 100%; }
+.centrado { display: flex; justify-content: center; }
+.bloque-cargando { display: flex; justify-content: center; align-items: center; min-height: 160px; }
+
+.nota-vista, .nota-pie { display: flex; align-items: center; gap: 6px; margin: 12px 0 0; font-size: 12px; color: #666; }
+.nota-vista { margin: 0 0 14px; }
+.nota-vista mat-icon, .nota-pie mat-icon { flex: none; font-size: 16px; width: 16px; height: 16px; }
+
+/* ── Filtros ─────────────────────────────────────────────── */
+.encabezado-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.chips-filtros { display: flex; flex: 1; flex-wrap: wrap; gap: 6px; }
+.chip-quitar { display: inline-flex; align-items: center; gap: 4px; }
+.chip-quitar button { display: inline-flex; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.chip-quitar mat-icon { font-size: 14px; width: 14px; height: 14px; }
+.cuerpo-filtros { margin-top: 16px; }
+.acciones-filtros { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+/* ── Tarjetas ────────────────────────────────────────────── */
+.barra { display: flex; overflow: hidden; height: 6px; border-radius: 3px; background-color: #f0f0f0; }
+.desglose { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0; }
+.desglose > div { display: flex; flex-direction: column; padding-left: 8px; border-left: 2px solid; }
+.desglose small { font-size: 10px; font-weight: 600; text-transform: uppercase; color: #666; }
+.borde-INTERNA { border-color: var(--md-primary-900) !important; }
+.borde-EXTERNA { border-color: var(--md-primary-300) !important; }
+
+/* ── Aviso de plazos ─────────────────────────────────────── */
+.aviso-plazo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid #ef9a9a;
+  border-radius: 8px;
+  background-color: #ffebee;
+  font-size: 13px;
+  color: #b71c1c;
+}
+.aviso-plazo > span:nth-child(2) { flex: 1; }
+.ver-lista { display: inline-flex; align-items: center; font-weight: 600; white-space: nowrap; }
+
+/* ── Estado de los planes ────────────────────────────────── */
+.flujo-planes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.etapa { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.flecha {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 92px;
+  padding: 10px 18px 10px 22px;
+  font-size: 12px;
+  font-weight: 600;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%, 12px 50%);
+}
+.flecha b { font-size: 24px; line-height: 1.1; }
+.flecha small { display: flex; align-items: center; gap: 3px; font-size: 11px; }
+.flecha small mat-icon { font-size: 13px; width: 13px; height: 13px; }
+/* clip-path recorta el contorno exterior: el foco se marca por dentro */
+.flecha:focus-visible { outline-offset: -6px; outline-color: currentColor; }
+.etapa-SIN_FORMULAR { background-color: var(--md-primary-100); color: #3b0a0a; }
+.etapa-EN_FORMULACION { background-color: var(--md-primary-200); color: #3b0a0a; }
+.etapa-EN_REVISION { background-color: var(--md-primary-700); color: #fff; }
+.etapa-CON_OBSERVACIONES { background-color: var(--md-primary-800); color: #fff; }
+.etapa-APROBADO { background-color: var(--md-primary-900); color: #fff; }
+.etapa-FINALIZADO { background-color: #c8e6c9; color: #1b5e20; }
+.desglose-etapa { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px; border: 1px solid #eee; border-radius: 6px; font-size: 12px; }
+.desglose-etapa span { display: flex; align-items: center; gap: 6px; }
+.desglose-etapa b { margin-left: auto; }
+
+/* ── Estado de las acciones y semáforo ───────────────────── */
+.barra-estados { display: flex; gap: 2px; margin: 16px 0; border-radius: 6px; overflow: hidden; }
+.barra-estados button { flex-basis: 0; min-width: 32px; padding: 9px 4px; font-weight: 700; text-align: center; color: #fff; }
+.barra-estados .color-pendiente { color: #3b0a0a; }
+.barra-estados button:focus-visible { outline-offset: -4px; outline-color: currentColor; }
+.leyenda-estados { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 24px; }
+.leyenda-estados button { display: flex; align-items: center; gap: 8px; padding: 4px; font-size: 13px; }
+.leyenda-estados span { flex: 1; }
+.leyenda-estados small { color: #666; }
+.semaforo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.semaforo button { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border: 1px solid #e0e0e0; border-left-width: 4px; border-radius: 8px; }
+.semaforo span { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; }
+.semaforo i { border-radius: 50%; }
+.semaforo b { font-size: 24px; line-height: 1; }
+.semaforo small { color: #666; }
+.semaforo .borde-rojo { border-left-color: #c62828; }
+.semaforo .borde-ambar { border-left-color: #f9a825; }
+.semaforo .borde-verde { border-left-color: #2e7d32; }
+.semaforo .borde-gris { border-left-color: #9e9e9e; }
+
+/* ── Gráficas de seguimiento ─────────────────────────────── */
+.grafica { box-sizing: border-box; display: flex; flex-direction: column; height: 100%; padding: 16px; border: 1px solid #e0e0e0; border-radius: 8px; }
+.resumen-grafica { margin: 10px 0; font-size: 13px; color: #555; }
+.resumen-grafica b { font-size: 17px; color: var(--md-primary-700); }
+.fila-avance { box-sizing: border-box; display: grid; grid-template-columns: minmax(90px, 1.2fr) 2fr 36px 52px; align-items: center; gap: 10px; width: 100%; padding: 7px 4px; font-size: 13px; }
+.fila-avance > :nth-child(n + 3) { text-align: right; }
+.cabecera-avance { font-size: 11px; font-weight: 600; text-transform: uppercase; color: #666; }
+.nombre-avance { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fila-avance .barra, .fila-barra .barra { height: 10px; }
+.fila-barra { display: grid; grid-template-columns: minmax(120px, 1fr) 2fr 36px; align-items: center; gap: 10px; width: 100%; padding: 8px 4px; font-size: 13px; }
+.fila-barra > b { text-align: right; }
+button.fila-avance:hover, .fila-barra:hover:enabled, .leyenda-estados button:hover:enabled, .semaforo button:hover:enabled, .columnas-mes button:hover { background-color: #fafafa; }
+.leyenda { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: auto 0 0; padding-top: 12px; font-size: 12px; color: #555; }
+.leyenda span { display: inline-flex; align-items: center; gap: 5px; }
+.grafica .nota-pie { margin-top: auto; padding-top: 12px; }
+.tipos-eficaces { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: #555; }
+
+/* Con muchos meses la gráfica se desplaza en horizontal */
+.columnas-mes { display: flex; gap: 4px; overflow-x: auto; }
+.columnas-mes button { display: flex; flex: 1 0 40px; flex-direction: column; padding: 0 2px; text-align: center; }
+.area-columna { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 170px; font-size: 11px; }
+.columna { display: flex; flex-direction: column; width: 80%; max-width: 36px; overflow: hidden; border-radius: 3px 3px 0 0; }
+.columna i { flex: 0 0 0; width: 100%; height: auto; border-radius: 0; }
+.columnas-mes small { min-height: 32px; padding-top: 4px; border-top: 1px solid #e0e0e0; font-size: 10px; line-height: 1.3; color: #666; }
+.mes-actual small { font-weight: 700; color: var(--md-primary-700); }
+
+.tabla-atencion .mat-column-fecha, .tabla-atencion .mat-column-vencimiento { white-space: nowrap; }
+
+/* ── Anchos medianos ─────────────────────────────────────── */
+@media (max-width: 1199px) {
+  .tabla-atencion .mat-column-fuente, .tabla-atencion .mat-column-seguimiento { display: none; }
+}
+
+@media (max-width: 991px) {
+  .flujo-planes { grid-template-columns: repeat(3, 1fr); gap: 8px 4px; }
+}
+
+/* ── Móvil: el flujo pasa a lista y la tabla a tarjetas ──── */
+@media (max-width: 767px) {
+  .flujo-planes { grid-template-columns: 1fr; }
+  .flecha { display: grid; grid-template-columns: 1fr auto; align-items: center; min-height: 44px; padding: 8px 14px; border-radius: 6px; clip-path: none; }
+  .flecha b { font-size: 18px; }
+  .flecha small { grid-column: 1 / -1; }
+  .desglose-etapa { flex-direction: row; gap: 16px; }
+  .desglose-etapa b { margin-left: 0; }
+  .leyenda-estados { grid-template-columns: 1fr; }
+  /* El nombre ocupa su propia línea para que la barra tenga ancho útil */
+  .fila-avance { grid-template-columns: 1fr 36px 52px; row-gap: 4px; }
+  .fila-avance > :first-child { grid-column: 1 / -1; }
+
+  .tabla-atencion, .tabla-atencion ::ng-deep tbody { display: block; }
+  .tabla-atencion .mat-mdc-header-row { display: none; }
+  .tabla-atencion .mat-mdc-row { position: relative; display: block; height: auto; padding: 12px 48px 12px 4px; border-bottom: 1px solid #e0e0e0; }
+  .tabla-atencion td.mat-mdc-cell { display: block; padding: 2px 8px; border: 0; }
+  .tabla-atencion td.mat-column-fuente, .tabla-atencion td.mat-column-seguimiento { display: none; }
+  .tabla-atencion td.mat-column-opciones { position: absolute; top: 4px; right: 0; }
+}
+
+/* ── Impresión ───────────────────────────────────────────── */
+/* core-mf pinta el menú y el encabezado fuera de este componente: se ocultan solo mientras se imprime */
+@media print {
+  ::ng-deep body.imprimiendo-tablero * { visibility: hidden; }
+  ::ng-deep body.imprimiendo-tablero .tablero-imprimible,
+  ::ng-deep body.imprimiendo-tablero .tablero-imprimible * { visibility: visible; }
+  ::ng-deep body.imprimiendo-tablero .tablero-imprimible {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  ::ng-deep body.imprimiendo-tablero .no-imprimir { display: none !important; }
+  .grafica, .aviso-plazo, .etapa, .semaforo button { break-inside: avoid; }
+}
